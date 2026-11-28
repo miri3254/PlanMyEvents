@@ -14,113 +14,17 @@
         gap: 1rem;
 
         // Header Card
-        .header-card {
-            background: linear-gradient(135deg,
-                rgba(99, 102, 241, 0.08) 0%,
-                rgba(255, 152, 0, 0.08) 50%,
-                rgba(255, 255, 255, 0.9) 100%);
-            border-radius: 16px;
-            padding: 1.5rem 2rem;
-            border: 1px solid rgba(99, 102, 241, 0.15);
-            box-shadow: 0 4px 20px rgba(99, 102, 241, 0.08);
+// Page header, icon tile, title and actions are owned by the global
+// design system (src/styles.scss, section 4). Do not redefine them here.
 
-            .header-inner {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                flex-wrap: wrap;
-                gap: 1rem;
-            }
-
-            .header-content {
-                .title-wrapper {
-                    display: flex;
-                    align-items: center;
-                    gap: 1rem;
-
-                    .title-icon {
-                        width: 56px;
-                        height: 56px;
-                        border-radius: 14px;
-                        background: linear-gradient(135deg, #6366f1, #ff9800);
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        box-shadow: 0 8px 20px rgba(99, 102, 241, 0.3);
-
-                        i {
-                            font-size: 1.5rem;
-                            color: white;
-                        }
-                    }
-
-                    .title-text {
-                        .gradient-title {
-                            font-size: 1.75rem;
-                            font-weight: 700;
-                            background: linear-gradient(135deg, #6366f1, #ff9800);
-                            -webkit-background-clip: text;
-                            -webkit-text-fill-color: transparent;
-                            background-clip: text;
-                            margin: 0;
-                            line-height: 1.2;
-                        }
-
-                        .subtitle {
-                            color: var(--muted-foreground);
-                            font-size: 0.9rem;
-                            margin: 0.25rem 0 0 0;
-                        }
-                    }
-                }
-            }
-
-            .header-actions {
-                display: flex;
-                align-items: center;
-                gap: 0.75rem;
-
-                ::ng-deep .export-shortages-btn {
-                    border-radius: 10px;
-                    font-weight: 600;
-                    padding: 0.75rem 1.25rem;
-                    transition: all 0.3s ease;
-
-                    &:hover {
-                        transform: translateY(-2px);
-                        box-shadow: 0 6px 16px rgba(34, 197, 94, 0.3);
-                    }
-                }
-
-                ::ng-deep .add-tool-btn {
-                    background: linear-gradient(135deg, #6366f1, #8b5cf6) !important;
-                    border: none !important;
-                    padding: 0.75rem 1.5rem;
-                    font-weight: 600;
-                    border-radius: 10px;
-                    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.35);
-                    transition: all 0.3s ease;
-
-                    &:hover {
-                        background: linear-gradient(135deg, #4f46e5, #7c3aed) !important;
-                        transform: translateY(-3px);
-                        box-shadow: 0 10px 28px rgba(99, 102, 241, 0.45);
-                    }
-
-                    .p-button-icon {
-                        margin-left: 0.5rem;
-                    }
-                }
-            }
-        }
 
         // Filters Card
         .filters-card {
             background: var(--card-bg);
-            border-radius: 14px;
+            border-radius: var(--radius-md);
             padding: 1.25rem 1.5rem;
             border: 1px solid var(--border);
-            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+            box-shadow: var(--shadow-sm);
 
             .filters-inner {
                 display: flex;
@@ -148,7 +52,7 @@
 
                             .search-input {
                                 width: 100%;
-                                border-radius: 10px;
+                                border-radius: var(--radius-sm);
                                 border: 2px solid var(--surface-border);
                                 padding: 0.7rem 2.5rem 0.7rem 1rem;
                                 transition: all 0.2s ease;
@@ -156,9 +60,9 @@
                                 height: 42px;
 
                                 &:focus {
-                                    border-color: #6366f1;
-                                    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
-                                    background: white;
+                                    border-color: var(--primary);
+                                    box-shadow: 0 0 0 3px hsla(24, 95%, 53%, 0.1);
+                                    background: var(--card-bg);
                                 }
 
                                 &::placeholder {
@@ -191,18 +95,18 @@
                         min-height: 42px;
 
                         ::ng-deep .clear-btn {
-                            border-radius: 4px !important;
+                            border-radius: var(--radius-xs) !important;
                             font-size: 0.75rem;
                             margin-right: 0.35rem;
                             padding: 0.4rem 0.65rem;
                             border: 1px solid var(--surface-border) !important;
-                            background: white !important;
+                            background: var(--card-bg) !important;
                             color: var(--text-color-secondary) !important;
 
                             &:hover {
                                 background: var(--surface-ground) !important;
-                                border-color: #6366f1 !important;
-                                color: #6366f1 !important;
+                                border-color: var(--primary) !important;
+                                color: var(--primary) !important;
                             }
 
                             .p-button-icon {
@@ -227,11 +131,11 @@
                             gap: 4px;
                             background: var(--surface-ground);
                             padding: 4px;
-                            border-radius: 10px;
+                            border-radius: var(--radius-sm);
                             border: 1px solid var(--surface-border);
 
                             ::ng-deep .p-button {
-                                border-radius: 8px !important;
+                                border-radius: var(--radius-xs) !important;
                                 height: 34px;
                                 padding: 0 0.75rem;
 
@@ -245,8 +149,8 @@
                                 }
 
                                 &.p-button-outlined {
-                                    background: white !important;
-                                    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+                                    background: var(--card-bg) !important;
+                                    box-shadow: var(--shadow-xs);
                                 }
                             }
                         }
@@ -271,7 +175,7 @@
             align-items: center;
             gap: 0.5rem;
             padding: 0.5rem 0.9rem;
-            border-radius: 6px;
+            border-radius: var(--radius-xs);
             border: 1px solid transparent;
             cursor: pointer;
             transition: all 0.2s ease;
@@ -294,29 +198,29 @@
                 font-size: 0.875rem;
                 margin-right: 0.2rem;
                 padding: 0.15rem 0.5rem;
-                border-radius: 4px;
+                border-radius: var(--radius-xs);
                 background: rgba(0, 0, 0, 0.06);
             }
 
             &.filter-stat-success {
-                background: #f0fdf4; border-color: #bbf7d0; color: #15803d;
-                .stat-number { background: rgba(34,197,94,0.15); }
-                &:hover { border-color: #86efac; background: #dcfce7; }
-                &.active { border-color: #22c55e; background: #dcfce7; box-shadow: inset 0 0 0 1px #22c55e; }
+                background: var(--success-soft); border-color: var(--success-soft); color: var(--success-dark);
+                .stat-number { background: hsla(142, 71%, 45%,0.15); }
+                &:hover { border-color: var(--success); background: var(--success-soft); }
+                &.active { border-color: var(--success); background: var(--success-soft); box-shadow: inset 0 0 0 1px var(--success); }
             }
 
             &.filter-stat-warning {
-                background: #fefce8; border-color: #fef08a; color: #a16207;
-                .stat-number { background: rgba(234,179,8,0.15); }
-                &:hover { border-color: #fde047; background: #fef9c3; }
-                &.active { border-color: #eab308; background: #fef9c3; box-shadow: inset 0 0 0 1px #eab308; }
+                background: var(--warning-soft); border-color: var(--warning-soft); color: var(--warning-dark);
+                .stat-number { background: hsla(45, 93%, 47%,0.15); }
+                &:hover { border-color: var(--warning); background: var(--warning-soft); }
+                &.active { border-color: var(--warning); background: var(--warning-soft); box-shadow: inset 0 0 0 1px var(--warning); }
             }
 
             &.filter-stat-danger {
-                background: #fef2f2; border-color: #fecaca; color: #b91c1c;
-                .stat-number { background: rgba(239,68,68,0.15); }
-                &:hover { border-color: #fca5a5; background: #fee2e2; }
-                &.active { border-color: #ef4444; background: #fee2e2; box-shadow: inset 0 0 0 1px #ef4444; }
+                background: var(--danger-soft); border-color: var(--danger-soft); color: var(--danger-dark);
+                .stat-number { background: hsla(0, 84%, 60%,0.15); }
+                &:hover { border-color: var(--danger); background: var(--danger-soft); }
+                &.active { border-color: var(--danger); background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger); }
             }
         }
 
@@ -442,7 +346,7 @@
 
             &:hover {
                 transform: translateY(-4px);
-                box-shadow: 0 12px 24px rgba(0, 0, 0, 0.15);
+                box-shadow: var(--shadow-md);
             }
         }
 
@@ -543,7 +447,7 @@
 
                         &.price {
                             font-size: 1.25rem;
-                            color: #16a34a;
+                            color: var(--success-dark);
                         }
                     }
                 }
@@ -565,7 +469,7 @@
                     margin: 0;
                     padding: 1rem;
                     background: var(--surface-ground);
-                    border-radius: 0.5rem;
+                    border-radius: var(--radius-xs);
                     line-height: 1.6;
                 }
             }
@@ -653,8 +557,8 @@
     // ====================================
     ::ng-deep .custom-dialog {
         .p-dialog-header {
-            background: linear-gradient(135deg, #6366f1, #8b5cf6);
-            color: white;
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: var(--on-primary);
             padding: 1rem 1.5rem;
             border-radius: 12px 12px 0 0;
             
@@ -676,13 +580,13 @@
                     gap: 0.5rem;
                     
                     .p-button {
-                        background: white;
-                        color: #6366f1;
+                        background: var(--card-bg);
+                        color: var(--primary);
                         border: none;
                         
                         &.p-button-outlined {
                             background: transparent;
-                            color: white;
+                            color: var(--on-primary);
                             border: 1px solid white;
                             
                             &:hover {
@@ -691,7 +595,7 @@
                         }
                         
                         &:not(.p-button-outlined):hover {
-                            background: #f8f9fa;
+                            background: var(--surface-subtle);
                         }
                     }
                 }
@@ -699,7 +603,7 @@
             
             .p-dialog-header-icons {
                 button {
-                    color: white !important;
+                    color: var(--on-primary) !important;
                     
                     &:hover {
                         background: rgba(255, 255, 255, 0.2) !important;
@@ -710,19 +614,19 @@
         
         .p-dialog-content {
             padding: 0;
-            background: #fafafa;
+            background: var(--surface-subtle);
         }
         
         .p-dialog-footer {
             padding: 0.875rem 1.5rem;
-            border-top: 1px solid #e5e7eb;
-            background: white;
+            border-top: 1px solid var(--border);
+            background: var(--card-bg);
             border-radius: 0 0 12px 12px;
             
             .p-button {
                 padding: 0.625rem 1.25rem;
                 font-weight: 600;
-                border-radius: 8px;
+                border-radius: var(--radius-xs);
             }
         }
     }
@@ -734,22 +638,22 @@
         
         .form-section {
             &.highlight-section {
-                background: linear-gradient(135deg, rgba(99, 102, 241, 0.05), rgba(255, 152, 0, 0.05));
-                border-radius: 12px;
+                background: linear-gradient(135deg, hsla(24, 95%, 53%, 0.05), hsla(24, 95%, 53%, 0.05));
+                border-radius: var(--radius-md);
                 padding: 1.5rem;
                 margin-bottom: 2rem;
-                border: 1px solid rgba(99, 102, 241, 0.1);
+                border: 1px solid hsla(24, 95%, 53%, 0.1);
                 
                 .primary-input {
                     font-size: 1.25rem !important;
                     font-weight: 600;
                     padding: 1rem !important;
-                    border: 2px solid rgba(99, 102, 241, 0.3) !important;
-                    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+                    border: 2px solid hsla(24, 95%, 53%, 0.3) !important;
+                    box-shadow: var(--shadow-sm);
 
                     &:focus {
-                        border-color: #6366f1 !important;
-                        box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15);
+                        border-color: var(--primary) !important;
+                        box-shadow: 0 0 0 4px hsla(24, 95%, 53%, 0.15);
                     }
                 }
 
@@ -772,10 +676,10 @@
 
         .form-group-card {
             background: var(--card-bg);
-            border-radius: 12px;
+            border-radius: var(--radius-md);
             padding: 1.5rem;
             border: 1px solid var(--surface-border);
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+            box-shadow: var(--shadow-xs);
             display: flex;
             flex-direction: column;
             gap: 1rem;
@@ -796,14 +700,14 @@
                 border-bottom: 1px solid var(--surface-border);
 
                 i {
-                    color: #6366f1;
+                    color: var(--primary);
                     font-size: 1.2rem;
                 }
             }
         }
 
         .stock-section {
-            background: linear-gradient(to bottom, var(--card-bg), rgba(99, 102, 241, 0.03));
+            background: linear-gradient(to bottom, var(--card-bg), hsla(24, 95%, 53%, 0.03));
             
             .stock-grid {
                 display: grid;
@@ -828,7 +732,7 @@
                         ::ng-deep .status-tag-large {
                             font-size: 1rem;
                             padding: 0.5rem 1rem;
-                            border-radius: 8px;
+                            border-radius: var(--radius-xs);
                             width: 100%;
                             justify-content: center;
                         }
@@ -854,7 +758,7 @@
                 
                 &.required::after {
                     content: ' *';
-                    color: #ef4444;
+                    color: var(--danger);
                     font-weight: 700;
                 }
             }
@@ -875,30 +779,30 @@
             ::ng-deep .p-inputtext,
             ::ng-deep .p-inputnumber-input {
                 padding: 0.75rem 1rem;
-                border: 1px solid var(--input-border-color, #d1d5db);
-                border-radius: 6px;
+                border: 1px solid var(--input-border-color, var(--border));
+                border-radius: var(--radius-xs);
                 font-size: 0.95rem;
                 transition: all 0.2s ease;
-                background: var(--input-bg, white);
+                background: var(--input-bg);
                 color: var(--text-color);
                 width: 100%;
                 
                 &:hover {
-                    border-color: #6366f1;
+                    border-color: var(--primary);
                 }
                 
                 &:focus, &.p-focus {
                     outline: none;
-                    border-color: #6366f1;
-                    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+                    border-color: var(--primary);
+                    box-shadow: 0 0 0 3px hsla(24, 95%, 53%, 0.15);
                 }
             }
             
             ::ng-deep .field-select .p-select,
             ::ng-deep .p-select {
                 width: 100%;
-                background: var(--input-bg, white);
-                border: 1px solid var(--input-border-color, #d1d5db);
+                background: var(--input-bg);
+                border: 1px solid var(--input-border-color, var(--border));
                 
                 .p-select-label {
                     padding: 0.75rem 1rem;
@@ -906,37 +810,37 @@
                 }
                 
                 &:not(.p-disabled):hover {
-                    border-color: #6366f1;
+                    border-color: var(--primary);
                 }
                 
                 &.p-focus {
                     outline: none;
-                    border-color: #6366f1;
-                    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+                    border-color: var(--primary);
+                    box-shadow: 0 0 0 3px hsla(24, 95%, 53%, 0.15);
                 }
             }
 
             ::ng-deep .field-textarea,
             ::ng-deep .p-inputtextarea {
                 padding: 0.75rem 1rem;
-                border: 1px solid var(--input-border-color, #d1d5db);
-                border-radius: 6px;
+                border: 1px solid var(--input-border-color, var(--border));
+                border-radius: var(--radius-xs);
                 font-size: 0.95rem;
                 font-family: inherit;
                 transition: all 0.2s ease;
-                background: var(--input-bg, white);
+                background: var(--input-bg);
                 color: var(--text-color);
                 resize: vertical;
                 width: 100%;
                 
                 &:hover {
-                    border-color: #6366f1;
+                    border-color: var(--primary);
                 }
                 
                 &:focus {
                     outline: none;
-                    border-color: #6366f1;
-                    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+                    border-color: var(--primary);
+                    box-shadow: 0 0 0 3px hsla(24, 95%, 53%, 0.15);
                 }
             }
         }
@@ -947,11 +851,11 @@
     .top-section .header-card .header-actions {
         ::ng-deep .add-tool-btn {
             background: linear-gradient(135deg, var(--primary), var(--primary-dark)) !important;
-            box-shadow: 0 8px 24px hsla(24, 95%, 53%, 0.34) !important;
+            box-shadow: var(--shadow-glow) !important;
 
             &:hover {
                 background: linear-gradient(135deg, var(--primary-dark), hsl(14, 90%, 42%)) !important;
-                box-shadow: 0 12px 30px hsla(24, 95%, 53%, 0.42) !important;
+                box-shadow: var(--shadow-hover) !important;
             }
         }
     }
@@ -959,11 +863,11 @@
     ::ng-deep .custom-dialog {
         .p-dialog-header {
             background: linear-gradient(135deg, var(--primary), var(--primary-dark)) !important;
-            color: white !important;
+            color: var(--on-primary) !important;
         }
 
         .dialog-title {
-            color: white !important;
+            color: var(--on-primary) !important;
         }
 
         .form-group-card .group-title i,

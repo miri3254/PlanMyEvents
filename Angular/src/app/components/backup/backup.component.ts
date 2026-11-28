@@ -18,13 +18,17 @@ import { MessageService } from 'primeng/api';
   providers: [MessageService],
   template: `
     <div class="backup-container" dir="rtl">
+      <div class="page-header">
+        <div class="page-icon">
+          <i class="pi pi-download"></i>
+        </div>
+        <div class="page-title">
+          <h1>גיבוי נתונים</h1>
+          <p>גיבוי וייצוא של כל נתוני המערכת</p>
+        </div>
+      </div>
+
       <p-card>
-        <ng-template pTemplate="header">
-          <div class="card-header">
-            <i class="pi pi-download"></i>
-            <h2>גיבוי נתונים</h2>
-          </div>
-        </ng-template>
         
         <div class="backup-info" *ngIf="backupInfo && backupInfo.exists">
           <div class="info-row">
@@ -73,38 +77,16 @@ import { MessageService } from 'primeng/api';
   `,
   styles: [`
     .backup-container {
-      padding: 2rem;
-      max-width: 700px;
-      margin: 0 auto;
-    }
-
-    .card-header {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-      padding: 1.5rem;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      color: white;
-      border-radius: 8px 8px 0 0;
-      margin: -1rem -1rem 0 -1rem;
-
-      i {
-        font-size: 2rem;
-      }
-
-      h2 {
-        margin: 0;
-        font-size: 1.75rem;
-        font-weight: 600;
-      }
+      // page padding / width come from the app shell (app.scss)
+      direction: rtl;
     }
 
     .backup-info {
       margin: 1.5rem 0;
       padding: 1.25rem;
-      background-color: #f8f9fa;
-      border-radius: 8px;
-      border-right: 4px solid #667eea;
+      background-color: var(--surface-subtle);
+      border-radius: var(--radius-xs);
+      border-right: 4px solid var(--primary);
 
       .info-row {
         display: flex;
@@ -114,7 +96,7 @@ import { MessageService } from 'primeng/api';
         font-size: 0.95rem;
 
         i {
-          color: #667eea;
+          color: var(--primary);
           font-size: 1.1rem;
         }
 
@@ -148,12 +130,12 @@ import { MessageService } from 'primeng/api';
       display: flex;
       gap: 1rem;
       padding: 1.25rem;
-      background-color: #e3f2fd;
-      border-radius: 8px;
+      background-color: var(--info-soft);
+      border-radius: var(--radius-xs);
       align-items: flex-start;
 
       i {
-        color: #1976d2;
+        color: var(--info-dark);
         flex-shrink: 0;
         font-size: 1.3rem;
         margin-top: 0.15rem;
@@ -162,16 +144,12 @@ import { MessageService } from 'primeng/api';
       p {
         margin: 0;
         font-size: 0.9rem;
-        color: #424242;
+        color: var(--foreground);
         line-height: 1.6;
       }
     }
 
     @media (max-width: 600px) {
-      .backup-container {
-        padding: 1rem;
-      }
-
       .backup-actions {
         flex-direction: column;
 
