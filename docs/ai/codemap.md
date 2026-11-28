@@ -47,6 +47,6 @@ Recipe staging artifacts (2026-11-24, local/ignored): `מתכונים/recipe-jso
 
 ## Tests
 Backend `FastAPI/tests/` (always `DATABASE_URL=sqlite://` before import): test_event_calculations.py (engine) · test_drinks_workbook.py · test_rolls_workbook.py · test_tablecloth_workbook.py · test_workbook_remaining.py (presets, fees, tool import) · test_serving_alternatives.py · test_delivery_sheet_pdf.py · test_deep_crud_flows.py (API CRUD + lifecycle) · test_prepare_drink_products.py · test_comprehensive.py.
-Frontend: `*.spec.ts` beside each component (11). E2E Playwright in Angular/tests (no webServer/baseURL configured).
+Frontend: `*.spec.ts` beside each component (11). E2E Playwright in `Angular/tests/` covers event lifecycle plus catalog searches/views/forms, menus, dishes, dashboard, settings and backup with isolated API mocks; config supplies a local web server/base URL and runs Chromium, Firefox, and WebKit serially.
 
 2026-11-23: DishMenuMapping.default_serving_mode → EventDish.serving_mode → calc _menu_serving_mode/_resolve_serving_set; wizard free additions reuse EventDish/EventManualToolRow (GET/PUT manual-tools). Guarded local upgrade: scripts/apply_menu_serving_mode_migration.py.

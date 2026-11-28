@@ -120,7 +120,7 @@ class DishService:
             if hasattr(ing, k):
                 setattr(ing, k, v)
         self.db.flush()
-        self._sync_kosher_type(dish)
+        self._sync_kosher_type(self._get_or_404(dish_id))
         self.db.commit()
         return self._response(self.repo.get_with_relations(dish_id))
 
@@ -131,7 +131,7 @@ class DishService:
             raise AppException(404, "מרכיב לא נמצא")
         self.repo.delete_ingredient(ing)
         self.db.flush()
-        self._sync_kosher_type(dish)
+        self._sync_kosher_type(self._get_or_404(dish_id))
         self.db.commit()
         return {"success": True, "message": "המרכיב הוסר בהצלחה"}
 

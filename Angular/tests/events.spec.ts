@@ -85,6 +85,7 @@ async function mockEventsApi(page: Page) {
       const created = {
         ...payload,
         id: events.length + 1000,
+        status: 'טיוטה',
         dishes: [],
         owners: [],
         created_at: new Date().toISOString(),
