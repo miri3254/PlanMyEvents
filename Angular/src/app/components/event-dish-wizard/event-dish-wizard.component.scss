@@ -18,16 +18,15 @@
   select {
     max-width: 190px;
     padding: .25rem .4rem;
-    border: 1px solid #cbd5e1;
-    border-radius: 5px;
-    background: white;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
+    background: var(--card-bg);
   }
 }
 
 .wizard-page {
-  padding: 1.5rem;
-  max-width: none;
-  margin: 0 auto;
+  // page padding / width come from the app shell (app.scss)
+  direction: rtl;
 }
 
 /* ============================================
@@ -53,14 +52,8 @@
    Header
    ============================================ */
 
-.wizard-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 1.5rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--border);
-}
+// .wizard-header is styled by the global page-header component
+// (src/styles.scss, section 4).
 
 .header-right {
   display: flex;
@@ -70,7 +63,6 @@
 
 .event-info {
   h1 {
-    font-size: 1.5rem;
     margin-bottom: 0.25rem;
   }
 }
@@ -113,7 +105,7 @@
   position: sticky;
   top: 1.5rem;
   background: var(--card-bg);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
   padding: 0.75rem;
   max-height: calc(100vh - 140px);
@@ -148,7 +140,7 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   cursor: pointer;
   transition: all 0.15s ease;
 
@@ -168,7 +160,7 @@
 
   &.completed {
     .step-indicator i {
-      color: var(--green-500, #22c55e);
+      color: var(--green-500, var(--success));
     }
   }
 }
@@ -217,7 +209,7 @@
 
 .wizard-content {
   background: var(--card-bg);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
   padding: 1.5rem;
   min-height: 500px;
@@ -240,7 +232,7 @@
       width: 4px;
       height: 1.2em;
       background: var(--primary);
-      border-radius: 2px;
+      border-radius: var(--radius-xs);
     }
   }
 }
@@ -283,7 +275,7 @@
   font-weight: 600;
 
   &.quota-full {
-    color: var(--green-500, #22c55e);
+    color: var(--green-500, var(--success));
   }
 }
 
@@ -339,7 +331,7 @@
   gap: 0.75rem;
   padding: 0.85rem 1rem;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: all 0.15s ease;
   position: relative;
@@ -347,13 +339,13 @@
 
   &:hover:not(.disabled) {
     border-color: var(--primary);
-    box-shadow: 0 2px 8px hsla(24, 95%, 53%, 0.1);
+    box-shadow: var(--shadow-glow);
   }
 
   &.selected {
     border-color: var(--primary);
     background: var(--primary-light);
-    box-shadow: 0 2px 12px hsla(24, 95%, 53%, 0.15);
+    box-shadow: var(--shadow-glow);
   }
 
   &.disabled {
@@ -530,7 +522,7 @@
 .summary-category {
   padding: 0.75rem 1rem;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   margin-bottom: 0.5rem;
 }
 
@@ -566,7 +558,7 @@
   background: var(--primary-light);
   color: var(--primary-dark);
   padding: 0.2rem 0.6rem;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   font-size: 0.8rem;
 }
 
@@ -656,7 +648,7 @@
   }
 }
 
-.extras-panel { padding: 1rem; margin-bottom: 1rem; border: 1px solid var(--surface-border, #ddd); border-radius: 12px; background: var(--surface-card, white); }
+.extras-panel { padding: 1rem; margin-bottom: 1rem; border: 1px solid var(--surface-border); border-radius: var(--radius-md); background: var(--surface-card); }
 .extras-panel label { display: inline-flex; align-items: center; gap: .5rem; margin: .5rem; }
 .extras-panel select, .extras-panel input, .extras-panel button { max-width: 100%; padding: .5rem; }
-.extras-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .5rem; border-bottom: 1px solid var(--surface-border, #ddd); }
+.extras-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .5rem; border-bottom: 1px solid var(--surface-border); }

@@ -14,28 +14,28 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 2px dashed #ccc;
-  border-radius: 8px;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-xs);
   padding: 40px;
   cursor: pointer;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 
   &:hover {
-    border-color: #1976d2;
-    background-color: rgba(25, 118, 210, 0.04);
+    border-color: var(--info-dark);
+    background-color: hsla(217, 91%, 60%, 0.04);
   }
 
   .upload-icon {
     font-size: 48px;
     width: 48px;
     height: 48px;
-    color: #757575;
+    color: var(--muted-foreground);
     margin-bottom: 16px;
   }
 
   .upload-text {
     font-size: 16px;
-    color: #616161;
+    color: var(--muted-foreground);
   }
 }
 
@@ -50,7 +50,7 @@
 
   .loading-text {
     font-size: 16px;
-    color: #616161;
+    color: var(--muted-foreground);
   }
 }
 
@@ -62,20 +62,20 @@
   justify-content: center;
   gap: 16px;
   padding: 48px;
-  background-color: #fbe9e7;
-  border-radius: 8px;
-  border: 1px solid #ffccbc;
+  background-color: var(--primary-light);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--primary-light);
 
   .error-icon {
     font-size: 48px;
     width: 48px;
     height: 48px;
-    color: #d32f2f;
+    color: var(--danger-dark);
   }
 
   .error-text {
     font-size: 16px;
-    color: #c62828;
+    color: var(--danger-dark);
     text-align: center;
     max-width: 400px;
   }
@@ -99,7 +99,7 @@
   
   th.mat-header-cell {
     font-weight: 600;
-    color: #424242;
+    color: var(--foreground);
     padding: 8px;
   }
 
@@ -110,7 +110,7 @@
 
   tr.mat-row {
     &.new-product-row {
-      background-color: #e8f5e9;
+      background-color: var(--success-soft);
     }
   }
 }
@@ -150,18 +150,18 @@
 // Stock text
 .stock-text {
   font-size: 12px;
-  color: #757575;
+  color: var(--muted-foreground);
 
   &.new-product-stock {
-    color: #388e3c;
+    color: var(--success-dark);
     font-style: italic;
   }
 }
 
 // New product chip
 .new-chip {
-  background-color: #4caf50 !important;
-  color: white !important;
+  background-color: var(--success) !important;
+  color: var(--on-primary) !important;
   font-size: 11px;
   margin-right: 8px;
   height: 20px;

@@ -3,29 +3,13 @@
 // ====================================
 
 .menus-page {
-  padding: 1.5rem;
-  max-width: none;
-  margin: 0 auto;
+  // page padding / width come from the app shell (app.scss)
+  direction: rtl;
 }
 
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 1.5rem;
+// Page header, icon tile, title and actions are owned by the global
+// design system (src/styles.scss, section 4). Do not redefine them here.
 
-  .page-title {
-    h1 {
-      margin: 0;
-      font-size: 1.5rem;
-    }
-    p {
-      margin: 4px 0 0;
-      color: var(--text-color-secondary);
-      font-size: 0.9rem;
-    }
-  }
-}
 
 .filter-row {
   display: flex;
@@ -158,7 +142,7 @@
 .category-section {
   background: var(--surface-card);
   border: 1px solid var(--surface-border);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   padding: 10px 14px;
 }
 
@@ -178,7 +162,7 @@
     color: var(--text-color-secondary);
     background: var(--surface-ground);
     padding: 2px 8px;
-    border-radius: 12px;
+    border-radius: var(--radius-md);
   }
 
   .category-tray-price {
@@ -189,9 +173,9 @@
   .dishes-count-badge {
     font-size: 0.75rem;
     background: var(--primary-color);
-    color: white;
+    color: var(--on-primary);
     padding: 2px 8px;
-    border-radius: 12px;
+    border-radius: var(--radius-md);
     margin-right: auto;
   }
 }
@@ -208,7 +192,7 @@
   align-items: center;
   gap: 8px;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   transition: background 0.15s;
 
   &:hover {
@@ -245,7 +229,7 @@
 .kosher-badge {
   font-size: 0.75rem;
   padding: 2px 8px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   font-weight: 500;
 
   &.small {
@@ -255,18 +239,18 @@
 }
 
 .kosher-badge-dairy {
-  background: rgba(59, 130, 246, 0.15);
-  color: #2563eb;
+  background: hsla(217, 91%, 60%, 0.15);
+  color: var(--info-dark);
 }
 
 .kosher-badge-meat {
-  background: rgba(239, 68, 68, 0.15);
-  color: #dc2626;
+  background: hsla(0, 84%, 60%, 0.15);
+  color: var(--danger-dark);
 }
 
 .kosher-badge-parve {
-  background: rgba(34, 197, 94, 0.15);
-  color: #16a34a;
+  background: hsla(142, 71%, 45%, 0.15);
+  color: var(--success-dark);
 }
 
 ::ng-deep .upgrade-tag {
@@ -308,17 +292,17 @@
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   cursor: pointer;
   transition: all 0.15s;
   border: 2px solid transparent;
 
   &:hover {
-    background: rgba(59, 130, 246, 0.08);
+    background: hsla(217, 91%, 60%, 0.08);
   }
 
   &.selected {
-    background: rgba(59, 130, 246, 0.12);
+    background: hsla(217, 91%, 60%, 0.12);
     border-color: var(--primary-color);
   }
 
@@ -376,7 +360,7 @@
 .dish-extra-charge-badge {
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--orange-500, #f97316);
+  color: var(--orange-500, var(--primary));
 }
 
 .edit-mode-name {

@@ -82,6 +82,9 @@
     <div class="wizard-header">
       <div class="header-right">
         <p-button icon="pi pi-arrow-right" [text]="true" (onClick)="goBackToEvents()" pTooltip="חזרה לאירועים"></p-button>
+        <div class="page-icon">
+          <i class="pi pi-calendar-clock"></i>
+        </div>
         <div class="event-info">
           <h1>{{ event?.name }}</h1>
           <div class="event-meta">
@@ -91,7 +94,7 @@
           </div>
         </div>
       </div>
-      <div class="header-left">
+      <div class="header-left header-actions">
         <p-button
           label="סיכום"
           icon="pi pi-list"
