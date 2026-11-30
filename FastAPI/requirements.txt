@@ -17,7 +17,7 @@ arabic-reshaper==3.0.0
 pypdf==4.0.1
 
 # Local receipt scanning
-httpx>=0.27.0
+httpx>=0.27.0,<0.28  # starlette 0.35 TestClient breaks on httpx 0.28+
 numpy>=1.26.0
 Pillow>=10.2.0
 paddleocr>=2.8.1

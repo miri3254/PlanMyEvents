@@ -1808,6 +1808,7 @@ export class EventsComponent implements OnInit, OnDestroy {
       .updateEventStatus(this.selectedEvent.id, statusUpdate)
       .pipe(
         take(1),
+        tap(apiEvent => this.showBusinessWarnings(apiEvent.warnings)),
         map(mapApiEventToEvent)
       )
       .subscribe({

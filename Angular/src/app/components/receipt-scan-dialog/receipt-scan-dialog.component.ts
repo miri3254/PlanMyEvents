@@ -21,8 +21,8 @@ import {
   ScannedItem
 } from './receipt-scan-dialog.types';
 
-// Initialize PDF.js worker - using unpkg CDN which has latest versions
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+// PDF.js worker is copied from node_modules into assets by angular.json (same version as the library).
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'assets/pdfjs/pdf.worker.min.mjs';
 
 @Component({
   selector: 'app-receipt-scan-dialog',

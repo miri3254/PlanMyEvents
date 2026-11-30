@@ -303,6 +303,9 @@ class UnitConversionService:
             
         Returns:
             Amount to deduct from quantity_in_stock (in product's unit)
+
+        Raises AppException when the units cannot be converted; callers must
+        report it (never silently deduct 0).
         """
         # Parse units if strings
         parsed_ing: Optional[UnitType] = None
@@ -319,19 +322,14 @@ class UnitConversionService:
             parsed_prod = product_unit
         
         if parsed_ing is None or parsed_prod is None:
-            logger.warning(f"Cannot convert units: {ingredient_unit} → {product_unit}")
-            return 0.0
-        
+            raise AppException(400, f"יחידת מידה לא מוכרת: {ingredient_unit} → {product_unit}")
+
         # Same unit - simple calculation
         if parsed_ing == parsed_prod:
             return ingredient_quantity
-        
-        try:
-            converted_value, _ = self.convert(ingredient_quantity, parsed_ing, parsed_prod)
-            return converted_value
-        except AppException as e:
-            logger.warning(f"Conversion failed: {e.detail}")
-            return 0.0
+
+        converted_value, _ = self.convert(ingredient_quantity, parsed_ing, parsed_prod)
+        return converted_value
 
     # ── Initialization ────────────────────────────────────────────────
 
