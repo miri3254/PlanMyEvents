@@ -32,7 +32,7 @@ def main():
     if revisions == ['s2b3c4d5e6f7']:
         print('Desserts migration already applied')
         return
-    if revisions != ['q0f1a2b3c4d5']:
+    if revisions != ['r1a2b3c4d5e6']:
         raise RuntimeError('Unexpected migration baseline; no changes made')
     if any(c['name']=='desserts_enabled' for c in inspect(engine).get_columns('event_calculation_settings')):
         raise RuntimeError('Column already present at unexpected revision; no changes made')

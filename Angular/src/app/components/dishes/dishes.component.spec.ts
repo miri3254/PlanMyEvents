@@ -127,10 +127,6 @@ describe('DishesComponent', () => {
     expect(mockToolService.getAllTools).toHaveBeenCalled();
   });
 
-  it('should start with view mode "table"', () => {
-    expect(component.viewMode).toBe('table');
-  });
-
   it('should start filtering for all kosher types', () => {
     expect(component.filterKosher).toBe('הכל');
   });

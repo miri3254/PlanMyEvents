@@ -116,16 +116,6 @@ describe('ProductsComponent', () => {
     expect(component.submitted).toBeFalse();
   });
 
-  it('should toggle view mode', () => {
-    expect(component.viewMode).toBe('table');
-    
-    component.setViewMode('grid');
-    expect(component.viewMode).toBe('grid');
-    
-    component.setViewMode('table');
-    expect(component.viewMode).toBe('table');
-  });
-
   it('should sort products correctly', () => {
     component.products = [
       { id: 1, name: 'בננה', inventoryStatus: 'במלאי', brand: '', packageQuantity: 1, estimatedPrice: 5, category: 'פירות', supplier: '', unit: 'יחידה' },

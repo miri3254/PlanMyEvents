@@ -134,29 +134,6 @@ describe('ToolsComponent', () => {
     expect(component.tool.name).toBe('');
   });
 
-  it('should set view mode to grid', () => {
-    component.setViewMode('grid');
-    expect(component.viewMode).toBe('grid');
-  });
-
-  it('should set view mode back to table', () => {
-    component.viewMode = 'grid';
-    component.setViewMode('table');
-    expect(component.viewMode).toBe('table');
-  });
-
-  it('should toggle view from table to grid', () => {
-    component.viewMode = 'table';
-    component.toggleView();
-    expect(component.viewMode).toBe('grid');
-  });
-
-  it('should toggle view from grid to table', () => {
-    component.viewMode = 'grid';
-    component.toggleView();
-    expect(component.viewMode).toBe('table');
-  });
-
   it('should populate tool when editTool is called', () => {
     const tool = makeTool({ id: 5, name: 'מגש הגשה' });
     component.editTool(tool);

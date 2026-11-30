@@ -2,7 +2,7 @@
 Event schemas.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Any, Optional, List, Literal
 from datetime import datetime
 
@@ -10,16 +10,24 @@ from datetime import datetime
 # ─── Owner ────────────────────────────────────────────────────────────
 
 class EventOwnerCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
+    # User 2026-11-30: an owner may be saved without a name (e.g. phone only).
+    name: str = Field(default="", max_length=255)
     phone: Optional[str] = Field(None, max_length=50)
     email: Optional[str] = Field(None, max_length=255)
     order: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _has_some_detail(self):
+        self.name = (self.name or "").strip()
+        if not (self.name or (self.phone or "").strip() or (self.email or "").strip()):
+            raise ValueError("בעל אירוע ריק: יש למלא שם, טלפון או אימייל")
+        return self
 
 
 class EventOwnerResponse(BaseModel):
     id: int
     event_id: int
-    name: str
+    name: str = ""
     phone: Optional[str] = None
     email: Optional[str] = None
     order: int = 0
@@ -199,6 +207,8 @@ class EventCreate(BaseModel):
     delivery_special_notes: Optional[str] = None
     selected_delivery_note_template_ids: Optional[List[int]] = None
     boxes: Optional[List[EventBoxCreate]] = None
+    # Driver sheet text edited for this event only: {key: html | None}; None = follow the default.
+    driver_texts: Optional[dict[str, Optional[str]]] = None
 
 
 class EventUpdate(BaseModel):
@@ -247,6 +257,8 @@ class EventUpdate(BaseModel):
     delivery_special_notes: Optional[str] = None
     selected_delivery_note_template_ids: Optional[List[int]] = None
     boxes: Optional[List[EventBoxCreate]] = None
+    # Driver sheet text edited for this event only: {key: html | None}; None = follow the default.
+    driver_texts: Optional[dict[str, Optional[str]]] = None
 
 
 class EventStatusUpdate(BaseModel):
@@ -322,6 +334,7 @@ class EventResponse(BaseModel):
     delivery_notes: List[EventDeliveryNoteResponse] = []
     boxes: List[EventBoxResponse] = []
     total_boxes: int = 0
+    driver_texts: dict[str, str] = {}  # only this event's own edited copies
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -391,3 +404,28 @@ class EventListResponse(BaseModel):
     total: int
     skip: int = 0
     limit: int = 50
+
+
+# ─── Price preview (event form summary bar) ──────────────────────────
+class EventPricePreviewRequest(BaseModel):
+    event_id: Optional[int] = None
+    menu_type: Optional[str] = None
+    guest_count: int = Field(default=0, ge=0)
+    is_real_dishes: bool = False
+
+
+class EventPricePart(BaseModel):
+    label: str
+    amount: float
+    per_guest: Optional[float] = None
+    quantity: Optional[float] = None
+
+
+class EventPricePreviewResponse(BaseModel):
+    estimated_total: float
+    parts: List[EventPricePart] = []
+    min_guests: Optional[int] = None
+    below_minimum: bool = False
+    dishes_to_remove: int = 0
+    prices_frozen: bool = False
+    warnings: List[str] = []

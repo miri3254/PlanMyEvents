@@ -9,6 +9,7 @@ from datetime import datetime, time
 
 from sqlalchemy.orm import Session
 
+from app.services.kosher_rules import is_dish_allowed_in_menu, kosher_conflict_message
 from app.repositories.event_repo import EventRepository
 from app.repositories.dish_repo import DishRepository
 from app.repositories.menu_repo import MenuRepository
@@ -40,6 +41,7 @@ from app.schemas.event import (
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
 from app.services.event_calculation_service import EventCalculationService
+from app.services.document_text_service import DocumentTextService
 
 
 class EventService:
@@ -340,6 +342,7 @@ class EventService:
             "delivery_notes": delivery_notes,
             "boxes": boxes,
             "total_boxes": total_boxes,
+            "driver_texts": DocumentTextService(self.db).event_overrides(event.id),
             "created_at": event.created_at,
             "updated_at": event.updated_at,
             # חישובים אוטומטיים
@@ -399,7 +402,7 @@ class EventService:
         base_price = template.base_price_per_guest if template else None
         real_dishes_extra = getattr(template, 'real_dishes_extra_per_guest', 0.0) if template else 0.0
 
-        event_data = data.model_dump(exclude={"owners", "selected_delivery_note_template_ids", "boxes"})
+        event_data = data.model_dump(exclude={"owners", "selected_delivery_note_template_ids", "boxes", "driver_texts"})
         if not event_data.get("dishware_type"):
             event_data["dishware_type"] = "כלים אמיתיים" if event_data.get("is_real_dishes") else "חד פעמי"
 
@@ -425,6 +428,7 @@ class EventService:
             self.repo.replace_owners(db_event.id, data.owners)
         self._replace_delivery_notes(db_event.id, data.selected_delivery_note_template_ids)
         self._replace_boxes(db_event.id, data.boxes)
+        DocumentTextService(self.db).replace_event_overrides(db_event.id, data.driver_texts)
 
         self.db.commit()
         self.db.refresh(db_event)
@@ -437,7 +441,7 @@ class EventService:
 
     def update_event(self, event_id: int, data: EventUpdate) -> dict:
         event = self._get_or_404(event_id)
-        update_data = data.model_dump(exclude_unset=True, exclude={"owners", "selected_delivery_note_template_ids", "boxes"})
+        update_data = data.model_dump(exclude_unset=True, exclude={"owners", "selected_delivery_note_template_ids", "boxes", "driver_texts"})
         old_date = event.date
 
         logger.info(f"🔧 Update event {event_id}: {update_data}")
@@ -479,6 +483,7 @@ class EventService:
             self._replace_delivery_notes(event_id, data.selected_delivery_note_template_ids)
         if data.boxes is not None:
             self._replace_boxes(event_id, data.boxes)
+        DocumentTextService(self.db).replace_event_overrides(event_id, data.driver_texts)
 
         # Recalculate price if relevant fields changed
         if menu_changed or any(field in update_data for field in ['guest_count', 'is_real_dishes', 'is_morning_split', 'final_price']):
@@ -490,6 +495,49 @@ class EventService:
         self.audit.log("event", event_id, AuditAction.UPDATED.value)
         self.db.commit()
         return self._build_response(self.repo.get_with_relations(event_id))
+
+    def preview_pricing(self, data) -> dict:
+        """Event form summary bar: what saving these values would cost. Nothing is written."""
+        from types import SimpleNamespace
+
+        event = self._get_or_404(data.event_id) if data.event_id else None
+        menu_type = data.menu_type or (str(event.menu_type) if event else None)
+        template = self._template_for(menu_type) if menu_type else None
+        approved = bool(event) and self._is_status(event, EventStatus.APPROVED)
+        menu_changed = bool(event) and menu_type != str(event.menu_type)
+        if event and (approved or not menu_changed):
+            # Approved events keep their prices (Q046); unchanged menu keeps the event's own.
+            base, real_extra = event.base_price_per_guest, event.real_dishes_extra_per_guest
+        else:
+            base = template.base_price_per_guest if template else None
+            real_extra = (getattr(template, "real_dishes_extra_per_guest", 0.0) or 0.0) if template else 0.0
+        dishes = [] if (not event or menu_changed) else list(event.dishes)
+        probe = SimpleNamespace(
+            id=event.id if event else None,
+            guest_count=data.guest_count,
+            base_price_per_guest=base,
+            real_dishes_extra_per_guest=real_extra,
+            is_real_dishes=data.is_real_dishes,
+            dishes=dishes,
+            tray_selections=list(event.tray_selections) if event else [],
+            is_morning_split=getattr(event, "is_morning_split", False) if event else False,
+            split_extra_charge=getattr(event, "split_extra_charge", None) if event else None,
+        )
+        parts = self._price_parts(probe)
+        min_g = (template.min_guests if template and template.min_guests else MIN_GUESTS.get(menu_type, 1)) if menu_type else None
+        warning = self._min_guests_warning(data.guest_count, menu_type, template) if menu_type else None
+        warnings = [warning] if warning else []
+        if not base and menu_type:
+            warnings.append(f"לתפריט '{menu_type}' לא הוגדר מחיר לסועד.")
+        return {
+            "estimated_total": sum(part["amount"] for part in parts),
+            "parts": parts,
+            "min_guests": min_g,
+            "below_minimum": bool(warning),
+            "dishes_to_remove": len(event.dishes) if (event and menu_changed) else 0,
+            "prices_frozen": approved,
+            "warnings": warnings,
+        }
 
     def update_final_price(self, event_id: int, final_price: float) -> dict:
         """Update only the final price of an event and recalculate discount."""
@@ -569,6 +617,12 @@ class EventService:
         if (guest_count or 0) < min_g:
             return f"מתחת למינימום: לתפריט '{menu_type}' נדרשים {min_g} סועדים, הוזנו {guest_count}."
         return None
+
+    def _ensure_kosher_match(self, event: Event, dish: Dish) -> None:
+        """User decision 2026-11-30: dairy menu → dairy/parve dishes; meat menu → meat/parve."""
+        template = self._template_for(event.menu_type) if event.menu_type else None
+        if template and not is_dish_allowed_in_menu(template.kosher_type, dish.kosher_type):
+            raise AppException(400, kosher_conflict_message(dish.name, dish.kosher_type, template.name, template.kosher_type))
 
     def _template_for(self, menu_type: str):
         if menu_type not in self._template_cache:
@@ -729,6 +783,7 @@ class EventService:
         dish = self.db.query(Dish).filter(Dish.id == data.dish_id).first()
         if not dish:
             raise AppException(404, "מנה לא נמצאה")
+        self._ensure_kosher_match(event, dish)
 
         ed = EventDish(
             event_id=event_id,
@@ -792,6 +847,9 @@ class EventService:
             if not dish:
                 continue
             existing = self.repo.get_event_dish(event_id, dd.dish_id)
+            if not existing:
+                # Only new dishes are checked, so older drafts that already mix stay editable.
+                self._ensure_kosher_match(event, dish)
             if existing:
                 existing.quantity = dd.quantity
                 existing.notes = dd.notes
@@ -962,43 +1020,51 @@ class EventService:
 
     # ── price calculation ─────────────────────────────────────────────
 
-    def _recalc_total(self, event: Event):
-        """Recalculate all pricing fields for an event."""
-        total = 0.0
+    def _price_parts(self, event) -> list[dict]:
+        """Pricing lines of an event (also used for the form's live preview on a stand-in object)."""
+        guests = event.guest_count or 0
+        parts: list[dict] = []
 
         # Base price per guest
         if event.base_price_per_guest:
-            total += event.base_price_per_guest * event.guest_count
+            parts.append({"label": "מחיר תפריט", "per_guest": event.base_price_per_guest, "quantity": guests,
+                          "amount": event.base_price_per_guest * guests})
 
         # Upgrade charges from dishes (e.g., salmon, steak)
-        for ed in event.dishes:
-            if not ed.is_gift and ed.is_upgrade and ed.extra_charge:
-                total += ed.extra_charge * event.guest_count
+        upgrades = sum(ed.extra_charge for ed in event.dishes if not ed.is_gift and ed.is_upgrade and ed.extra_charge)
+        if upgrades:
+            parts.append({"label": "תוספות שדרוג", "per_guest": upgrades, "quantity": guests, "amount": upgrades * guests})
 
         # Real dishes extra charge (תוספת כלים אמיתיים)
-        is_real_dishes = getattr(event, 'is_real_dishes', False)
         real_dishes_extra = getattr(event, 'real_dishes_extra_per_guest', 0.0) or 0.0
-        if is_real_dishes and real_dishes_extra:
-            total += real_dishes_extra * event.guest_count
+        if getattr(event, 'is_real_dishes', False) and real_dishes_extra:
+            parts.append({"label": "כלים אמיתיים", "per_guest": real_dishes_extra, "quantity": guests,
+                          "amount": real_dishes_extra * guests})
 
         # Tray costs
-        for ts in event.tray_selections:
-            if ts.price_per_tray:
-                total += ts.price_per_tray * ts.tray_count
+        trays = sum(ts.price_per_tray * ts.tray_count for ts in event.tray_selections if ts.price_per_tray)
+        if trays:
+            parts.append({"label": "מגשים", "amount": trays})
 
         # Morning split charge
-        if event.is_morning_split and event.split_extra_charge:
-            total += event.split_extra_charge * event.guest_count
+        if getattr(event, 'is_morning_split', False) and getattr(event, 'split_extra_charge', None):
+            parts.append({"label": "פיצול בוקר", "per_guest": event.split_extra_charge, "quantity": guests,
+                          "amount": event.split_extra_charge * guests})
 
         # Credit-card clearing is a client charge. It is calculated once on the
         # explicit credit amount, or on the event base total when "all price" is selected.
-        calculation_settings = self.calculations.get_settings(event.id, create=False)
+        calculation_settings = self.calculations.get_settings(event.id, create=False) if event.id else None
         if calculation_settings and calculation_settings.credit_card_enabled:
             credit_base = calculation_settings.credit_card_amount
             if credit_base is None:
-                credit_base = total
+                credit_base = sum(part["amount"] for part in parts)
             from app.services.workbook_rules import clearing_fee
-            total += clearing_fee(credit_base, calculation_settings)
+            parts.append({"label": "עמלת אשראי", "amount": clearing_fee(credit_base, calculation_settings)})
+        return parts
+
+    def _recalc_total(self, event: Event):
+        """Recalculate all pricing fields for an event."""
+        total = sum(part["amount"] for part in self._price_parts(event))
 
         # Update calculated price
         event.calculated_price = total

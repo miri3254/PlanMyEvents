@@ -161,7 +161,7 @@
                 (click)="openEventDetails(event)">
                 <i class="calendar-status-icon event-status-icon" [ngClass]="[getStatusIcon(event.status), getStatusClass(event.status)]" [attr.aria-label]="getStatusLabel(event.status)"></i>
                 <span class="calendar-event-sequence" *ngIf="hasMultipleEventsOnDay(event)">#{{ event.daySequenceNumber || 1 }}</span>
-                <span class="calendar-event-name">{{ event.name }}</span>
+                <span class="calendar-event-name">{{ eventDisplayName(event.name, event.eventCategory) }}</span>
                 <span class="calendar-event-time" *ngIf="event.eventTime">{{ event.eventTime }}</span>
               </div>
             </div>
@@ -297,8 +297,8 @@
                 {{ getEventSequenceLabel(event) }}
               </span>
               <i class="event-row-status-icon" [ngClass]="[getStatusIcon(event.status), getStatusClass(event.status)]" [attr.title]="getStatusLabel(event.status)"></i>
-              <span>{{ eventDisplayName(event.name, event.menuType) }}</span>
-              <small>{{ event.eventCategory || event.menuType }}</small>
+              <span>{{ eventDisplayName(event.name, event.eventCategory) }}</span>
+              <small>{{ event.menuType }}</small>
             </div>
           </td>
           <td>{{ event.date | date:'d MMMM yyyy' }}</td>
@@ -370,7 +370,7 @@
 
     <ng-template pTemplate="header">
       <div class="dialog-header-content">
-        <span class="dialog-title">{{ selectedEvent ? 'פרטי אירוע - ' + selectedEvent.name : 'פרטי אירוע' }}</span>
+        <span class="dialog-title">{{ selectedEvent ? 'פרטי אירוע - ' + eventDisplayName(selectedEvent.name, selectedEvent.eventCategory) : 'פרטי אירוע' }}</span>
         <div class="header-actions event-detail-header-actions"></div>
       </div>
     </ng-template>
@@ -384,316 +384,168 @@
         </p-tablist>
         <p-tabpanels>
           <p-tabpanel value="overview">
-      <div class="dialog-content">
-        <!-- עמודה ימנית: פרטי האירוע -->
-        <div class="dialog-column">
-          <h3>מידע כללי</h3>
-          <div class="info-row">
-            <span class="label">שם האירוע</span>
-            <span class="value">{{ eventDisplayName(selectedEvent.name, selectedEvent.menuType) }}</span>
-          </div>
-          <div class="info-row">
-            <span class="label">תאריך לועזי</span>
-            <span class="value">{{ selectedEvent.date | date:'EEEE, d MMMM yyyy' }}</span>
-          </div>
-          <div class="info-row" *ngIf="hasMultipleEventsOnDay(selectedEvent)">
-            <span class="label">סימון ביום</span>
-            <span class="value">
-              <span class="event-sequence-badge" [ngClass]="getEventSequenceColorClass(selectedEvent)">
-                {{ getEventSequenceLabel(selectedEvent) }}
-              </span>
-            </span>
-          </div>
-          <div class="info-row" *ngIf="selectedEvent.eventTime">
-            <span class="label">שעת האירוע</span>
-            <span class="value">{{ selectedEvent.eventTime }}</span>
-          </div>
-          <div class="info-row">
-            <span class="label">תאריך עברי</span>
-            <span class="value">{{ selectedEvent.hebrewDate || '—' }}</span>
-          </div>
-          <div class="info-row">
-            <span class="label">קטגוריית אירוע</span>
-            <span class="value">{{ selectedEvent.eventCategory || 'לא הוגדרה' }}</span>
-          </div>
-          <div class="info-row">
-            <span class="label">שם תפריט</span>
-            <span class="value">{{ selectedEvent.menuType }}</span>
-          </div>
-          <div class="info-row">
-            <span class="label">מספר אורחים</span>
-            <span class="value">{{ selectedEvent.guestCount }} אורחים</span>
-          </div>
-          <!-- חישובים אוטומטיים -->
-          <div class="info-row computed-row">
-            <span class="label">לחמניות</span>
-            <span class="value computed-value" *ngIf="calculationSummary; else rollsLoading">
-              {{ getRollTotal() }} לחמניות
-              <small class="compute-hint">{{ getRollFormula() }}</small>
-              <small *ngIf="calculationSummary.has_approved_snapshot">חישוב שמור מאישור האירוע</small>
-            </span>
-            <ng-template #rollsLoading><span class="value">{{ calculationLoading ? 'מחשב…' : 'החישוב אינו זמין' }}</span></ng-template>
-          </div>
-          <div class="info-row computed-row">
-            <span class="label">מפות כולל ספייר</span>
-            <span class="value computed-value" *ngIf="getTableclothRequirement() as cloth; else tableclothLoading">
-              {{ cloth.quantity }} מפות
-              <small class="compute-hint">{{ cloth.formula_label }}</small>
-              <small *ngIf="calculationSummary?.has_approved_snapshot">חישוב שמור מאישור האירוע</small>
-              <span class="tablecloth-split" *ngIf="calculationSummary?.settings">
-                סה"כ לפי החישוב: {{ getTableclothRequiredTotal() }} —
-                <label>מלבן <input type="number" min="0" class="split-input" [ngModel]="getTableclothSplit().rectangle"
-                  (change)="onTableclothSplitChange('rectangle', $any($event.target).valueAsNumber)"></label>
-                <label>מרובע <input type="number" min="0" class="split-input" [ngModel]="getTableclothSplit().square"
-                  (change)="onTableclothSplitChange('square', $any($event.target).valueAsNumber)"></label>
-                <span class="tablecloth-extra" *ngFor="let extra of getTableclothExtras(); let i = index">
-                  <input class="split-name" [(ngModel)]="extra.name" placeholder="מפה נוספת (למשל מזרח)" (change)="saveTableclothExtras()">
-                  <input type="number" min="0" class="split-input" [(ngModel)]="extra.quantity" (change)="saveTableclothExtras()">
-                  <button type="button" (click)="removeTableclothExtra(i)">הסר</button>
+      <div class="event-overview">
+        <!-- עמודה 1: האירוע + חישובים -->
+        <div class="ov-column">
+          <section class="ov-card">
+            <h3><i class="pi pi-calendar"></i> פרטי האירוע</h3>
+            <dl class="ov-list">
+              <div><dt>שם האירוע</dt><dd>{{ eventDisplayName(selectedEvent.name, selectedEvent.eventCategory) }}</dd></div>
+              <div><dt>תאריך</dt><dd>{{ selectedEvent.date | date:'EEEE, d MMMM yyyy' }}
+                <small class="ov-sub">{{ selectedEvent.hebrewDate }}</small></dd></div>
+              <div *ngIf="selectedEvent.eventTime"><dt>שעה</dt><dd>{{ selectedEvent.eventTime }}</dd></div>
+              <div *ngIf="hasMultipleEventsOnDay(selectedEvent)"><dt>סימון ביום</dt><dd>
+                <span class="event-sequence-badge" [ngClass]="getEventSequenceColorClass(selectedEvent)">{{ getEventSequenceLabel(selectedEvent) }}</span></dd></div>
+              <div><dt>קטגוריה</dt><dd>{{ selectedEvent.eventCategory || 'לא הוגדרה' }}</dd></div>
+              <div><dt>תפריט</dt><dd>{{ selectedEvent.menuType }}</dd></div>
+              <div><dt>אורחים</dt><dd><strong>{{ selectedEvent.guestCount }}</strong></dd></div>
+              <div><dt>סוג כלים</dt><dd>{{ selectedEvent.dishwareType || (selectedEvent.isRealDishes ? 'כלים אמיתיים' : 'חד פעמי') }}</dd></div>
+              <div><dt>מנות שנבחרו</dt><dd>{{ selectedEvent.dishes?.length || 0 }}
+                <span *ngFor="let dish of getGiftDishes(selectedEvent)" class="gift-dish-summary" title="מנת מתנה">🎁 {{ dish.dishName }}</span></dd></div>
+            </dl>
+          </section>
+
+          <section class="ov-card">
+            <h3><i class="pi pi-calculator"></i> חישובים אוטומטיים
+              <small class="ov-sub" *ngIf="calculationSummary?.has_approved_snapshot"><i class="pi pi-lock"></i> שמור מאישור האירוע</small></h3>
+            <div class="ov-stats" *ngIf="calculationSummary; else calcLoading">
+              <div class="ov-stat" [pTooltip]="getRollFormula()">
+                <span class="ov-stat-value">{{ getRollTotal() }}</span><span class="ov-stat-label">לחמניות</span>
+              </div>
+              <div class="ov-stat" *ngIf="getTableclothRequirement() as cloth" [pTooltip]="cloth.formula_label">
+                <span class="ov-stat-value">{{ cloth.quantity }}</span><span class="ov-stat-label">מפות כולל ספייר</span>
+              </div>
+              <div class="ov-stat" pTooltip="2 מלצרים לכל 50 סועדים">
+                <span class="ov-stat-value">{{ calculationSummary.waiter_count }}</span><span class="ov-stat-label">מלצרים</span>
+              </div>
+              <div class="ov-stat" pTooltip="שולחן לכל 8 סועדים">
+                <span class="ov-stat-value">{{ calculationSummary.table_count }}</span><span class="ov-stat-label">שולחנות</span>
+              </div>
+            </div>
+            <ng-template #calcLoading><p class="status-hint">{{ calculationLoading ? 'מחשב…' : 'החישוב אינו זמין' }}</p></ng-template>
+
+            <div class="ov-split" *ngIf="calculationSummary?.settings">
+              <div class="ov-split-head">
+                <span>חלוקת מפות <small class="ov-sub">(סה"כ לפי החישוב: {{ getTableclothRequiredTotal() }})</small>
+                  <app-field-hints [hints]="formHints['tableclothSplit']"></app-field-hints></span>
+                <span class="ov-warn" *ngIf="(getTableclothSplit().rectangle + getTableclothSplit().square) && getTableclothSplit().rectangle + getTableclothSplit().square !== getTableclothRequiredTotal()">
+                  <i class="pi pi-exclamation-triangle"></i> סומנו {{ getTableclothSplit().rectangle + getTableclothSplit().square }}
                 </span>
-                <button type="button" (click)="addTableclothExtra()">+ מפות נוספות</button>
-                <small class="split-warning"
-                  *ngIf="(getTableclothSplit().rectangle + getTableclothSplit().square) && getTableclothSplit().rectangle + getTableclothSplit().square !== getTableclothRequiredTotal()">
-                  הסימון ({{ getTableclothSplit().rectangle + getTableclothSplit().square }}) שונה מהסה"כ הנדרש
-                </small>
-              </span>
-            </span>
-            <ng-template #tableclothLoading><span class="value">{{ calculationLoading ? 'מחשב…' : 'החישוב אינו זמין' }}</span></ng-template>
-          </div>
-          <div class="info-row computed-row" *ngIf="selectedEvent.waiterCount !== undefined">
-            <span class="label">מספר מלצרים</span>
-            <span class="value computed-value">
-              <i class="pi pi-users ml-1"></i>
-              {{ calculationSummary?.waiter_count ?? selectedEvent.waiterCount }}
-              <small class="compute-hint">(2 מלצרים לכל 50 סועדים)</small>
-            </span>
-          </div>
-          <div class="info-row computed-row" *ngIf="selectedEvent.tableCount !== undefined">
-            <span class="label">מספר שולחנות</span>
-            <span class="value computed-value">
-              <i class="pi pi-th-large ml-1"></i>
-              {{ calculationSummary?.table_count ?? selectedEvent.tableCount }}
-              <small class="compute-hint">(שולחן לכל 8 סועדים)</small>
-            </span>
-          </div>
-          <div class="info-row">
-            <span class="label">מנות מתוכננות</span>
-            <span class="value">{{ selectedEvent.dishes?.length || 0 }}</span>
-          </div>
-          <div class="info-row" *ngIf="getGiftDishes(selectedEvent).length">
-            <span class="label">מנות מתנה</span>
-            <span class="value">
-              <span *ngFor="let dish of getGiftDishes(selectedEvent)" class="gift-dish-summary" title="מנת מתנה">🎁 {{ dish.dishName }}</span>
-            </span>
-          </div>
-
-          <!-- מיקום -->
-          <h3 *ngIf="selectedEvent.address || selectedEvent.city" class="mt-4">
-            <i class="pi pi-map-marker"></i> מיקום
-          </h3>
-          <div class="info-row" *ngIf="selectedEvent.address">
-            <span class="label">כתובת</span>
-            <span class="value">{{ selectedEvent.address }}</span>
-          </div>
-          <div class="info-row" *ngIf="selectedEvent.city">
-            <span class="label">עיר</span>
-            <span class="value">{{ selectedEvent.city }}</span>
-          </div>
-
-          <!-- תמחור -->
-          <h3 class="mt-4">
-            <i class="pi pi-dollar"></i> תמחור
-          </h3>
-          <div class="info-row">
-            <span class="label">סוג כלים</span>
-            <span class="value">{{ selectedEvent.isRealDishes ? 'כלים אמיתיים' : 'חד-פעמי' }}</span>
-          </div>
-          <div class="info-row" *ngIf="selectedEvent.basePricePerGuest">
-            <span class="label">מחיר תפריט לסועד</span>
-            <span class="value">{{ selectedEvent.basePricePerGuest | number:'1.0-0' }}₪</span>
-          </div>
-          <div class="info-row" *ngIf="selectedEvent.isRealDishes && selectedEvent.realDishesExtraPerGuest">
-            <span class="label">תוספת כלים אמיתיים</span>
-            <span class="value">+{{ selectedEvent.realDishesExtraPerGuest | number:'1.0-0' }}₪ לסועד</span>
-          </div>
-          <div class="info-row" *ngIf="selectedEvent.calculatedPrice">
-            <span class="label">מחיר מחושב</span>
-            <span class="value pricing-calculated">{{ selectedEvent.calculatedPrice | number:'1.0-0' }}₪</span>
-          </div>
-          <div class="info-row" *ngIf="selectedEvent.finalPrice">
-            <span class="label">מחיר סופי</span>
-            <span class="value pricing-final">{{ selectedEvent.finalPrice | number:'1.0-0' }}₪</span>
-          </div>
-          <div class="info-row discount-row" *ngIf="selectedEvent.discountPercent && selectedEvent.discountPercent > 0">
-            <span class="label">הנחה</span>
-            <span class="value pricing-discount">
-              {{ selectedEvent.discountPercent | number:'1.1-1' }}%
-              (חיסכון של {{ selectedEvent.discountAmount | number:'1.0-0' }}₪)
-            </span>
-          </div>
-
-          <!-- עלויות ייצור - גלוי רק לבעל הקייטרינג -->
-          <ng-container *ngIf="(calculationSummary?.production_cost ?? getEventProductionCost(selectedEvent)) !== null">
-            <div class="pricing-divider"></div>
-            <div class="info-row production-cost-row">
-              <span class="label">
-                <i class="pi pi-shopping-cart ml-1"></i>עלות ייצור לאירוע
-              </span>
-              <span class="value pricing-cost">{{ (calculationSummary?.production_cost ?? getEventProductionCost(selectedEvent)) | number:'1.0-0' }}₪</span>
+              </div>
+              <div class="ov-split-row">
+                <span class="ov-split-name">מלבן</span>
+                <p-inputnumber [ngModel]="getTableclothSplit().rectangle" [min]="0" [showButtons]="true" buttonLayout="horizontal"
+                  incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus" inputStyleClass="ov-num"
+                  (ngModelChange)="onTableclothSplitChange('rectangle', $event)"></p-inputnumber>
+              </div>
+              <div class="ov-split-row">
+                <span class="ov-split-name">מרובע</span>
+                <p-inputnumber [ngModel]="getTableclothSplit().square" [min]="0" [showButtons]="true" buttonLayout="horizontal"
+                  incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus" inputStyleClass="ov-num"
+                  (ngModelChange)="onTableclothSplitChange('square', $event)"></p-inputnumber>
+              </div>
+              <div class="ov-split-row" *ngFor="let extra of getTableclothExtras(); let i = index">
+                <input pInputText class="ov-split-input-name" [(ngModel)]="extra.name" placeholder="מפה נוספת (למשל מזרח)" (change)="saveTableclothExtras()" />
+                <p-inputnumber [(ngModel)]="extra.quantity" [min]="0" inputStyleClass="ov-num" (onBlur)="saveTableclothExtras()"></p-inputnumber>
+                <p-button icon="pi pi-trash" severity="danger" [text]="true" size="small" pTooltip="הסרה" (onClick)="removeTableclothExtra(i)"></p-button>
+              </div>
+              <p-button label="מפות נוספות" icon="pi pi-plus" size="small" [text]="true" (onClick)="addTableclothExtra()"></p-button>
             </div>
-            <div class="info-row profit-row" *ngIf="(calculationSummary?.estimated_profit ?? getEventEstimatedProfit(selectedEvent)) !== null">
-              <span class="label">
-                <i class="pi pi-chart-line ml-1"></i>רווח מוערך
-              </span>
-              <span class="value" [ngClass]="{
-                'pricing-profit-positive': (calculationSummary?.estimated_profit ?? getEventEstimatedProfit(selectedEvent) ?? 0) >= 0,
-                'pricing-profit-negative': (calculationSummary?.estimated_profit ?? getEventEstimatedProfit(selectedEvent) ?? 0) < 0
-              }">
-                {{ (calculationSummary?.estimated_profit ?? getEventEstimatedProfit(selectedEvent)) | number:'1.0-0' }}₪
-              </span>
-            </div>
-          </ng-container>
-
+          </section>
         </div>
 
-        <!-- עמודה אמצעית: פרטי קשר -->
-        <div class="dialog-column">
-          <h3><i class="pi pi-users"></i> פרטי קשר</h3>
-          <ng-container *ngIf="hasOwners(selectedEvent)">
-            <div class="owner-info" *ngFor="let owner of selectedEvent.owners; let i = index">
-              <h4>בעל/ת אירוע {{ i + 1 }}</h4>
-              <div class="info-row">
-                <span class="label">שם</span>
-                <span class="value">{{ owner.name }}</span>
-              </div>
-              <div class="info-row" *ngIf="owner.phone">
-                <span class="label">טלפון</span>
-                <span class="value">
-                  <a href="tel:{{ owner.phone }}">{{ owner.phone }}</a>
-                </span>
-              </div>
-              <div class="info-row" *ngIf="owner.email">
-                <span class="label">אימייל</span>
-                <span class="value">
-                  <a href="mailto:{{ owner.email }}">{{ owner.email }}</a>
-                </span>
-              </div>
+        <!-- עמודה 2: מקום ואנשי קשר + תמחור -->
+        <div class="ov-column">
+          <section class="ov-card">
+            <h3><i class="pi pi-map-marker"></i> מקום ואנשי קשר</h3>
+            <dl class="ov-list">
+              <div *ngIf="selectedEvent.venueName"><dt>אולם / מקום</dt><dd>{{ selectedEvent.venueName }}</dd></div>
+              <div *ngIf="selectedEvent.address || selectedEvent.city"><dt>כתובת</dt><dd>{{ selectedEvent.address }}{{ selectedEvent.address && selectedEvent.city ? ', ' : '' }}{{ selectedEvent.city }}</dd></div>
+              <div *ngIf="selectedEvent.floor != null"><dt>קומה</dt><dd>{{ selectedEvent.floor }}{{ selectedEvent.hasElevator ? ' · יש מעלית' : '' }}</dd></div>
+              <div *ngIf="selectedEvent.onsiteContactName || selectedEvent.onsiteContactPhone"><dt>איש קשר במקום</dt><dd>{{ selectedEvent.onsiteContactName }}
+                <a *ngIf="selectedEvent.onsiteContactPhone" href="tel:{{ selectedEvent.onsiteContactPhone }}">{{ selectedEvent.onsiteContactPhone }}</a></dd></div>
+              <div *ngIf="selectedEvent.hallOwnerName || selectedEvent.hallOwnerPhone"><dt>בעל אולם</dt><dd>{{ selectedEvent.hallOwnerName }}
+                <a *ngIf="selectedEvent.hallOwnerPhone" href="tel:{{ selectedEvent.hallOwnerPhone }}">{{ selectedEvent.hallOwnerPhone }}</a></dd></div>
+            </dl>
+            <h4 class="ov-subhead">בעלי האירוע</h4>
+            <div class="ov-owner" *ngFor="let owner of selectedEvent.owners || []">
+              <i class="pi pi-user"></i>
+              <span class="ov-owner-name">{{ owner.name || 'ללא שם' }}</span>
+              <a *ngIf="owner.phone" href="tel:{{ owner.phone }}">{{ owner.phone }}</a>
+              <a *ngIf="owner.email" href="mailto:{{ owner.email }}" class="ov-sub">{{ owner.email }}</a>
             </div>
-          </ng-container>
-          <p *ngIf="!hasOwners(selectedEvent)" class="status-hint">אין פרטי קשר עבור אירוע זה</p>
+            <p *ngIf="!hasOwners(selectedEvent)" class="status-hint">לא הוזנו בעלי אירוע</p>
+            <ng-container *ngIf="selectedEvent.seatingSides?.length">
+              <h4 class="ov-subhead">מקומות בכל צד</h4>
+              <div class="ov-chips">
+                <span class="ov-chip" *ngFor="let side of selectedEvent.seatingSides">
+                  {{ side.side || 'צד' }}<strong *ngIf="side.places"> · {{ side.places }}</strong><span *ngIf="side.arrangement" class="ov-sub"> · {{ side.arrangement }}</span>
+                </span>
+              </div>
+            </ng-container>
+          </section>
+
+          <section class="ov-card">
+            <h3><i class="pi pi-wallet"></i> תמחור</h3>
+            <dl class="ov-list">
+              <div *ngIf="selectedEvent.basePricePerGuest"><dt>מחיר תפריט לסועד</dt><dd>&#x20AA;{{ selectedEvent.basePricePerGuest | number:'1.0-0' }}</dd></div>
+              <div *ngIf="selectedEvent.isRealDishes && selectedEvent.realDishesExtraPerGuest"><dt>תוספת כלים אמיתיים</dt><dd>+&#x20AA;{{ selectedEvent.realDishesExtraPerGuest | number:'1.0-0' }} לסועד</dd></div>
+              <div *ngIf="selectedEvent.calculatedPrice"><dt>מחיר מחושב</dt><dd class="pricing-calculated">&#x20AA;{{ selectedEvent.calculatedPrice | number:'1.0-0' }}</dd></div>
+              <div *ngIf="selectedEvent.finalPrice"><dt>מחיר סופי</dt><dd class="pricing-final">&#x20AA;{{ selectedEvent.finalPrice | number:'1.0-0' }}</dd></div>
+              <div *ngIf="selectedEvent.discountPercent && selectedEvent.discountPercent > 0"><dt>הנחה</dt><dd class="pricing-discount">
+                {{ selectedEvent.discountPercent | number:'1.1-1' }}% (&#x20AA;{{ selectedEvent.discountAmount | number:'1.0-0' }})</dd></div>
+              <ng-container *ngIf="(calculationSummary?.production_cost ?? getEventProductionCost(selectedEvent)) !== null">
+                <div class="ov-divider"><dt>עלות ייצור</dt><dd class="pricing-cost">&#x20AA;{{ (calculationSummary?.production_cost ?? getEventProductionCost(selectedEvent)) | number:'1.0-0' }}</dd></div>
+                <div *ngIf="(calculationSummary?.estimated_profit ?? getEventEstimatedProfit(selectedEvent)) !== null"><dt>רווח מוערך</dt>
+                  <dd [ngClass]="(calculationSummary?.estimated_profit ?? getEventEstimatedProfit(selectedEvent) ?? 0) >= 0 ? 'pricing-profit-positive' : 'pricing-profit-negative'">
+                    &#x20AA;{{ (calculationSummary?.estimated_profit ?? getEventEstimatedProfit(selectedEvent)) | number:'1.0-0' }}</dd></div>
+              </ng-container>
+            </dl>
+            <p class="status-hint" *ngIf="!selectedEvent.basePricePerGuest && !selectedEvent.calculatedPrice">לתפריט לא הוגדר מחיר לסועד.</p>
+          </section>
         </div>
 
-        <!-- עמודה שמאלית: ניהול אירוע -->
-        <div class="dialog-column status-column">
-          <h3>ניהול אירוע</h3>
-          
-          <!-- סטטוס נוכחי -->
-          <div class="status-section row-layout">
-            <h4 class="section-label">סטטוס אירוע</h4>
-            <p-tag
-              [value]="getStatusLabel(selectedEvent.status)"
-              [icon]="getStatusIcon(selectedEvent.status)"
-              [severity]="getStatusSeverity(selectedEvent.status)"
-              styleClass="status-tag-large">
-            </p-tag>
-          </div>
-
-          <!-- עדכון סטטוס -->
-          <div class="status-section row-layout">
-            <h4 class="section-label">עדכון סטטוס</h4>
-            <p-select
-              [options]="selectedStatusOptions"
-              [(ngModel)]="selectedStatus"
-              optionLabel="label"
-              optionValue="value"
-              placeholder="בחר סטטוס"
-              class="status-select-small"
-              [disabled]="statusLocked"
-              (onChange)="onStatusQuickUpdate()">
+        <!-- עמודה 3: ניהול -->
+        <div class="ov-column">
+          <section class="ov-card">
+            <h3><i class="pi pi-sliders-h"></i> ניהול אירוע</h3>
+            <label class="ov-label">סטטוס</label>
+            <p-select [options]="selectedStatusOptions" [(ngModel)]="selectedStatus" optionLabel="label" optionValue="value"
+              placeholder="בחר סטטוס" styleClass="w-full" [disabled]="statusLocked" (onChange)="onStatusQuickUpdate()">
               <ng-template pTemplate="item" let-option>
-                <span class="status-select-option">
-                  <i [ngClass]="[getStatusIcon(option.value), getStatusClass(option.value)]"></i>
-                  <span>{{ option.label }}</span>
-                </span>
+                <span class="status-select-option"><i [ngClass]="[getStatusIcon(option.value), getStatusClass(option.value)]"></i><span>{{ option.label }}</span></span>
               </ng-template>
               <ng-template pTemplate="selectedItem" let-option>
-                <span class="status-select-option">
-                  <i [ngClass]="[getStatusIcon(option.value), getStatusClass(option.value)]"></i>
-                  <span>{{ option.label }}</span>
-                </span>
+                <span class="status-select-option"><i [ngClass]="[getStatusIcon(option.value), getStatusClass(option.value)]"></i><span>{{ option.label }}</span></span>
               </ng-template>
             </p-select>
-          </div>
-          
-          <small class="status-hint" *ngIf="statusLocked">
-            אירוע עבר או בוטל לא מאפשר שינוי סטטוס.
-          </small>
+            <small class="status-hint" *ngIf="statusLocked">אירוע שהסתיים או בוטל לא מאפשר שינוי סטטוס.</small>
 
-          <!-- פעולות על האירוע -->
-          <div class="status-section">
-            <h4 class="section-label">פעולות</h4>
-            <div class="dialog-actions">
-             
-              <p-button
-                label="הוספת מנות או כלים"
-                icon="pi pi-plus-circle"
-                severity="primary"
-                size="small"
-                (onClick)="navigateToAddDishes(selectedEvent)">
-              </p-button>
-              <p-button
-                label="דף מוביל הלוך"
-                icon="pi pi-truck"
-                severity="success"
-                size="small"
-                (onClick)="generateDeliverySheetPdf(selectedEvent)">
-              </p-button>
-              <p-button
-                label="דף מוביל חזור"
-                icon="pi pi-replay"
-                severity="success"
-                size="small"
-                [outlined]="true"
-                (onClick)="generateReturnSheetPdf(selectedEvent)">
-              </p-button>
-              <small class="status-hint" *ngIf="!selectedEvent.dishes || selectedEvent.dishes.length === 0">
-                לא ניתן ליצור קובץ הוראות - לא נבחרו מנות לאירוע
-              </small>
-              <p-button
-                label="הוראות הגשה ועריכה (מלצר)"
-                icon="pi pi-file-pdf"
-                severity="help"
-                size="small"
-                class="purple-btn-filled"
-                [disabled]="!selectedEvent.dishes || selectedEvent.dishes.length === 0"
-                (onClick)="generateWaiterPdf(selectedEvent)">
-              </p-button>
-              <p-button
-                label="רשימת אריזה"
-                icon="pi pi-box"
-                severity="secondary"
-                size="small"
-                [disabled]="!selectedEvent.dishes || selectedEvent.dishes.length === 0"
-                (onClick)="generateCateringPdf(selectedEvent)">
-              </p-button>
-              <p-button
-                label="רשימת קניות PDF"
-                icon="pi pi-shopping-cart"
-                severity="info"
-                size="small"
-                [disabled]="!selectedEvent.dishes || selectedEvent.dishes.length === 0"
-                (onClick)="generateShoppingPdf(selectedEvent)">
-              </p-button>
-              <p-button
-                label="מחיקה"
-                icon="pi pi-trash"
-                severity="danger"
-                size="small"
-                [outlined]="true"
-                (onClick)="deleteEvent(selectedEvent, 'details')">
-              </p-button>
+            <p-button label="הוספת מנות או כלים" icon="pi pi-plus-circle" styleClass="w-full ov-primary"
+              (onClick)="navigateToAddDishes(selectedEvent)"></p-button>
+
+            <h4 class="ov-subhead">מסמכים להדפסה</h4>
+            <small class="status-hint" *ngIf="!selectedEvent.dishes || selectedEvent.dishes.length === 0">
+              <i class="pi pi-info-circle"></i> הוראות הגשה, רשימת אריזה ורשימת קניות זמינים אחרי בחירת מנות.
+            </small>
+            <div class="ov-docs">
+              <button type="button" class="ov-doc" (click)="generateDeliverySheetPdf(selectedEvent)">
+                <i class="pi pi-truck"></i><span>דף מוביל הלוך</span></button>
+              <button type="button" class="ov-doc" (click)="generateReturnSheetPdf(selectedEvent)">
+                <i class="pi pi-replay"></i><span>דף מוביל חזור</span></button>
+              <button type="button" class="ov-doc" [disabled]="!selectedEvent.dishes?.length" (click)="generateWaiterPdf(selectedEvent)">
+                <i class="pi pi-file-pdf"></i><span>הוראות הגשה (מלצר)</span></button>
+              <button type="button" class="ov-doc" [disabled]="!selectedEvent.dishes?.length" (click)="generateCateringPdf(selectedEvent)">
+                <i class="pi pi-box"></i><span>רשימת אריזה</span></button>
+              <button type="button" class="ov-doc" [disabled]="!selectedEvent.dishes?.length" (click)="generateShoppingPdf(selectedEvent)">
+                <i class="pi pi-shopping-cart"></i><span>רשימת קניות</span></button>
             </div>
-          </div>
+
+            <div class="ov-danger">
+              <p-button label="מחיקת האירוע" icon="pi pi-trash" severity="danger" size="small" [text]="true"
+                (onClick)="deleteEvent(selectedEvent, 'details')"></p-button>
+            </div>
+          </section>
         </div>
       </div>
 
@@ -833,371 +685,347 @@
     [rtl]="true"
     [blockScroll]="true"
     [dismissableMask]="false"
+    [closable]="false"
+    [closeOnEscape]="false"
     [draggable]="false"
     [focusOnShow]="false"
-    styleClass="event-dialog"
-    (onHide)="closeEventForm()">
+    styleClass="event-dialog">
 
     <ng-template pTemplate="header">
       <div class="dialog-header-content">
         <span class="dialog-title">{{ eventFormMode === 'create' ? 'אירוע חדש' : 'עריכת אירוע' }}</span>
+        <p-button icon="pi pi-times" [text]="true" [rounded]="true" severity="secondary"
+          pTooltip="סגירה" (onClick)="requestCloseEventForm()"></p-button>
       </div>
     </ng-template>
 
     <ng-container *ngTemplateOutlet="eventFormContent"></ng-container>
     <ng-template #eventFormContent>
     <div class="event-form" *ngIf="eventForm">
-      <p-tabs value="basic" class="event-edit-tabs">
+      <p-tabs [(value)]="eventFormTab" class="event-edit-tabs">
         <p-tablist>
-          <p-tab value="basic"><i class="pi pi-calendar-plus ml-2"></i> פרטים בסיסיים</p-tab>
-          <p-tab value="location"><i class="pi pi-map-marker ml-2"></i> מיקום וגישה</p-tab>
-          <p-tab value="contacts"><i class="pi pi-users ml-2"></i> לקוחות ואנשי קשר</p-tab>
-          <p-tab value="delivery"><i class="pi pi-truck ml-2"></i> משלוח והנחיות</p-tab>
+          <p-tab value="basic">
+            <i class="pi pi-calendar-plus ml-2"></i> האירוע, תפריט ומחיר
+            <span class="tab-error-dot" *ngIf="missingRequiredFields().length" pTooltip="חסרים שדות חובה בלשונית הזו">!</span>
+          </p-tab>
+          <p-tab value="contacts"><i class="pi pi-users ml-2"></i> אנשים ומקום</p-tab>
+          <p-tab value="delivery"><i class="pi pi-truck ml-2"></i> משלוח ומוביל</p-tab>
         </p-tablist>
         <p-tabpanels>
+          <!-- ── לשונית 1: האירוע + מה שקובע מחיר וכמויות ── -->
           <p-tabpanel value="basic">
-      <div class="form-section event-main-section">
-        <h4><i class="pi pi-calendar-plus"></i> פרטי האירוע</h4>
-        <div class="form-grid form-grid-balanced">
-          <div class="field field-wide">
-            <label>שם משפחה (שם האירוע)</label>
-            <input pInputText [(ngModel)]="eventForm.name" placeholder="לדוגמה: כהן" />
-            <small class="compute-hint" *ngIf="eventForm.name">שם ייחודי: {{ eventDisplayName(eventForm.name, eventForm.menuType) }}</small>
-          </div>
+            <div class="form-section">
+              <h4><i class="pi pi-calendar"></i> פרטי האירוע</h4>
+              <div class="form-grid form-grid-balanced">
+                <div class="field field-wide" [class.invalid]="fieldInvalid('name')">
+                  <label>שם משפחה * <app-field-hints [hints]="formHints['name']"></app-field-hints></label>
+                  <input pInputText [(ngModel)]="eventForm.name" placeholder="לדוגמה: כהן" />
+                  <small class="compute-hint" *ngIf="eventForm.name">שם האירוע: {{ eventDisplayName(eventForm.name, eventForm.eventCategory) }}</small>
+                </div>
 
-          <div class="field">
-            <label>תאריך לועזי *</label>
-            <p-datepicker
-              [(ngModel)]="eventForm.eventDate"
-              (ngModelChange)="onGregorianDateChange($event)"
-              [showIcon]="true"
-              dateFormat="dd/mm/yy"
-              placeholder="dd/mm/yyyy"
-              [showButtonBar]="true"
-              [touchUI]="false"
-              [style]="{'width': '100%'}"
-              inputId="eventDate">
-            </p-datepicker>
-          </div>
+                <div class="field" [class.invalid]="fieldInvalid('category')">
+                  <label>קטגוריית אירוע * <app-field-hints [hints]="formHints['category']"></app-field-hints></label>
+                  <p-select [options]="eventCategories" [(ngModel)]="eventForm.eventCategory"
+                    [loading]="loadingEventCategories" placeholder="בחרי קטגוריה" [showClear]="false"></p-select>
+                </div>
 
-          <div class="field">
-            <label>שעת האירוע</label>
-            <input pInputText [(ngModel)]="eventForm.eventTime" placeholder="לדוגמה: 18:00" />
-          </div>
+                <div class="field">
+                  <label>סטטוס <app-field-hints [hints]="formHints['status']"></app-field-hints></label>
+                  <p-select [options]="eventFormStatusOptions" optionLabel="label" optionValue="value"
+                    [(ngModel)]="eventForm.status" [disabled]="isStatusFieldDisabled()">
+                    <ng-template pTemplate="item" let-option>
+                      <span class="status-select-option">
+                        <i [ngClass]="[getStatusIcon(option.value), getStatusClass(option.value)]"></i>
+                        <span>{{ option.label }}</span>
+                      </span>
+                    </ng-template>
+                    <ng-template pTemplate="selectedItem" let-option>
+                      <span class="status-select-option">
+                        <i [ngClass]="[getStatusIcon(option.value), getStatusClass(option.value)]"></i>
+                        <span>{{ option.label }}</span>
+                      </span>
+                    </ng-template>
+                  </p-select>
+                </div>
 
-          <div class="field">
-            <label>מספר אורחים</label>
-            <p-inputnumber [(ngModel)]="eventForm.guestCount" [min]="1" mode="decimal"></p-inputnumber>
-          </div>
+                <div class="field" [class.invalid]="fieldInvalid('date')">
+                  <label>תאריך * <app-field-hints [hints]="formHints['date']"></app-field-hints></label>
+                  <p-datepicker [(ngModel)]="eventForm.eventDate" (ngModelChange)="onGregorianDateChange($event)"
+                    [showIcon]="true" dateFormat="dd/mm/yy" placeholder="dd/mm/yyyy" [showButtonBar]="true"
+                    [touchUI]="false" [style]="{'width': '100%'}" inputId="eventDate"></p-datepicker>
+                  <small class="hebrew-date-hint" *ngIf="eventForm.hebrewLabel">{{ eventForm.hebrewLabel }}</small>
+                </div>
 
-          <div class="field">
-            <label>קטגוריית אירוע *</label>
-            <p-select
-              [options]="eventCategories"
-              [(ngModel)]="eventForm.eventCategory"
-              [loading]="loadingEventCategories"
-              placeholder="בחרי קטגוריית אירוע"
-              [showClear]="false">
-            </p-select>
-          </div>
+                <div class="field">
+                  <label>שעת האירוע <app-field-hints [hints]="timeHints"></app-field-hints></label>
+                  <span class="time-input">
+                    <i class="pi pi-clock"></i>
+                    <input pInputText [(ngModel)]="eventForm.eventTime" list="event-time-options" placeholder="18:00 או טקסט חופשי" />
+                  </span>
+                  <datalist id="event-time-options">
+                    <option *ngFor="let time of timeSuggestions" [value]="time"></option>
+                  </datalist>
+                </div>
 
-          <div class="field field-wide">
-            <label>שם תפריט</label>
-            <p-select
-              [options]="menuTemplateSelectItems"
-              optionLabel="label"
-              optionValue="value"
-              [(ngModel)]="eventForm.menuType"
-              [loading]="loadingMenuTemplates"
-              placeholder="בחרי תפריט"
-              [showClear]="false">
-              <ng-template pTemplate="item" let-item>
-                <div class="menu-template-option">
-                  <div class="menu-template-name">{{ item.label }}</div>
-                  <div class="menu-template-details">
-                    <span class="detail-badge">{{ item.template.kosher_type }}</span>
-                    <span class="detail-item">מינ. {{ item.template.min_guests }} אורחים</span>
-                    <span class="detail-item" *ngIf="item.template.base_price_per_guest">&#x20AA;{{ item.template.base_price_per_guest }}/אורח</span>
-                    <span class="detail-item" *ngIf="item.template.is_tray_menu">מגשים</span>
+                <div class="field field-wide">
+                  <label>הערות לאירוע <app-field-hints [hints]="formHints['notes']"></app-field-hints></label>
+                  <textarea rows="2" class="p-inputtext p-inputtextarea" [(ngModel)]="eventForm.notes"
+                    placeholder="הערות חשובות לאירוע"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-section">
+              <h4><i class="pi pi-calculator"></i> תפריט, אורחים והושבה <small class="section-sub">משפיעים על המחיר ועל כל הכמויות</small></h4>
+              <div class="form-grid form-grid-balanced">
+                <div class="field field-wide" [class.invalid]="fieldInvalid('menu')">
+                  <label>תפריט * <app-field-hints [hints]="menuHints"></app-field-hints></label>
+                  <p-select [options]="menuTemplateSelectItems" optionLabel="label" optionValue="value"
+                    [(ngModel)]="eventForm.menuType" (ngModelChange)="onMenuChange()"
+                    [loading]="loadingMenuTemplates" placeholder="בחרי תפריט" [showClear]="false">
+                    <ng-template pTemplate="item" let-item>
+                      <div class="menu-template-option">
+                        <div class="menu-template-name">{{ item.label }}</div>
+                        <div class="menu-template-details">
+                          <span class="detail-badge">{{ item.template.kosher_type }}</span>
+                          <span class="detail-item">מינ. {{ item.template.min_guests }} אורחים</span>
+                          <span class="detail-item" *ngIf="item.template.base_price_per_guest">&#x20AA;{{ item.template.base_price_per_guest }}/אורח</span>
+                          <span class="detail-item" *ngIf="item.template.is_tray_menu">מגשים</span>
+                        </div>
+                      </div>
+                    </ng-template>
+                  </p-select>
+                </div>
+
+                <div class="field" [class.invalid]="fieldInvalid('guests')">
+                  <label>מספר אורחים * <app-field-hints [hints]="guestHints"></app-field-hints></label>
+                  <p-inputnumber [(ngModel)]="eventForm.guestCount" (ngModelChange)="onGuestCountChange()"
+                    [min]="1" mode="decimal" [class.below-minimum]="pricePreview?.below_minimum"></p-inputnumber>
+                </div>
+
+                <div class="field">
+                  <label>סוג כלים <app-field-hints [hints]="dishwareHints"></app-field-hints></label>
+                  <p-selectbutton [options]="dishwareTypeOptions" optionLabel="label" optionValue="value"
+                    [(ngModel)]="eventForm.dishwareType" (ngModelChange)="onDishwareTypeChange($event)"
+                    [allowEmpty]="false" styleClass="dishware-select"></p-selectbutton>
+                </div>
+              </div>
+
+              <div class="seating-block">
+                <h5><i class="pi pi-th-large"></i> מקומות בכל צד <app-field-hints [hints]="seatingHints"></app-field-hints>
+                  <small class="section-sub" *ngIf="seatingPlacesTotal">סה"כ {{ seatingPlacesTotal }} מקומות</small></h5>
+                <div class="seating-sides">
+                  <div class="seating-side-row" *ngFor="let side of eventForm.seatingSides; let i = index">
+                    <input pInputText placeholder="צד (גברים / נשים / מזרח...)" [(ngModel)]="side.side" />
+                    <input pInputText type="number" min="0" placeholder="מקומות" [(ngModel)]="side.places" />
+                    <p-select [options]="arrangementOptionsFor(side.arrangement)" [ngModel]="side.arrangement || null" (ngModelChange)="side.arrangement = $event || ''"
+                      placeholder="צורת שולחנות" [showClear]="true" appendTo="body"></p-select>
+                    <button pButton type="button" icon="pi pi-trash" class="p-button-text p-button-danger" (click)="removeSeatingSide(i)"></button>
+                  </div>
+                  <button pButton type="button" icon="pi pi-plus" label="הוספת צד" class="p-button-text" (click)="addSeatingSide()"></button>
+                </div>
+              </div>
+            </div>
+          </p-tabpanel>
+
+          <!-- ── לשונית 2: אנשים ומקום — מי ואיפה ── -->
+          <p-tabpanel value="contacts">
+            <div class="form-section owners-section">
+              <div class="section-header">
+                <h4><i class="pi pi-users"></i> בעלי האירוע <app-field-hints [hints]="formHints['owners']"></app-field-hints></h4>
+                <p-button label="הוסף בעל אירוע" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addOwner()"></p-button>
+              </div>
+              <div class="owners-grid">
+                <div class="owner-card" *ngFor="let owner of eventForm.owners; let i = index; trackBy: trackByIndex">
+                  <div class="owner-header">
+                    <h5>בעל/ת אירוע {{ i + 1 }}</h5>
+                    <p-button *ngIf="eventForm.owners.length > 1" icon="pi pi-times" severity="danger" size="small"
+                      [text]="true" [rounded]="true" (onClick)="removeOwner(i)" pTooltip="הסר בעל אירוע"></p-button>
+                  </div>
+                  <div class="owner-fields">
+                    <div class="field"><label>שם</label><input pInputText [(ngModel)]="owner.name" placeholder="שם מלא (לא חובה)" /></div>
+                    <div class="field"><label>טלפון</label><input pInputText [(ngModel)]="owner.phone" placeholder="050-0000000" /></div>
+                    <div class="field"><label>אימייל</label><input pInputText [(ngModel)]="owner.email" placeholder="email@example.com" type="email" /></div>
                   </div>
                 </div>
-              </ng-template>
-            </p-select>
-          </div>
-
-          <div class="field">
-            <label>סטטוס</label>
-            <p-select
-              [options]="eventFormStatusOptions"
-              optionLabel="label"
-              optionValue="value"
-              [(ngModel)]="eventForm.status"
-              [disabled]="isStatusFieldDisabled()">
-              <ng-template pTemplate="item" let-option>
-                <span class="status-select-option">
-                  <i [ngClass]="[getStatusIcon(option.value), getStatusClass(option.value)]"></i>
-                  <span>{{ option.label }}</span>
-                </span>
-              </ng-template>
-              <ng-template pTemplate="selectedItem" let-option>
-                <span class="status-select-option">
-                  <i [ngClass]="[getStatusIcon(option.value), getStatusClass(option.value)]"></i>
-                  <span>{{ option.label }}</span>
-                </span>
-              </ng-template>
-            </p-select>
-          </div>
-
-          <div class="field field-full">
-            <label>הערות</label>
-            <textarea
-              rows="3"
-              class="p-inputtext p-inputtextarea"
-              [(ngModel)]="eventForm.notes"
-              placeholder="הוסיפי הערות חשובות לאירוע"></textarea>
-          </div>
-        </div>
-      </div>
-
-      <!-- מיקום וכלים -->
-          </p-tabpanel>
-          <p-tabpanel value="location">
-      <div class="form-section form-section-split">
-        <div class="form-panel">
-          <h4><i class="pi pi-map-marker"></i> מיקום האירוע</h4>
-          <div class="form-grid form-grid-balanced">
-            <div class="field field-wide">
-              <label>כתובת</label>
-              <input pInputText [(ngModel)]="eventForm.address" placeholder="רחוב ומספר בית" />
-            </div>
-
-            <div class="field">
-              <label>עיר</label>
-              <input pInputText [(ngModel)]="eventForm.city" placeholder="שם העיר" />
-            </div>
-          </div>
-        </div>
-
-        <div class="form-panel">
-          <h4><i class="pi pi-box"></i> סוג כלים</h4>
-          <div class="toggle-row">
-            <span class="toggle-label">{{ eventForm.isRealDishes ? 'כלים אמיתיים' : 'חד-פעמי' }}</span>
-            <p-button
-              [label]="eventForm.isRealDishes ? 'החלף לחד-פעמי' : 'החלף לכלים אמיתיים'"
-              [icon]="eventForm.isRealDishes ? 'pi pi-times' : 'pi pi-check'"
-              [severity]="eventForm.isRealDishes ? 'warn' : 'success'"
-              size="small"
-              [outlined]="true"
-              (onClick)="onRealDishesToggle(!eventForm.isRealDishes)">
-            </p-button>
-          </div>
-          <small class="form-hint" *ngIf="eventForm.isRealDishes">
-            כלים אמיתיים כוללים תוספת מחיר לפי התפריט
-          </small>
-        </div>
-      </div>
-
-      <!-- בעלי האירוע -->
-          </p-tabpanel>
-          <p-tabpanel value="contacts">
-      <div class="form-section owners-section">
-        <div class="section-header">
-          <h4><i class="pi pi-users"></i> בעלי האירוע</h4>
-          <p-button
-            label="הוסף בעל אירוע"
-            icon="pi pi-plus"
-            size="small"
-            [outlined]="true"
-            (onClick)="addOwner()">
-          </p-button>
-        </div>
-        
-        <div class="owners-grid">
-          <div class="owner-card" *ngFor="let owner of eventForm.owners; let i = index; trackBy: trackByIndex">
-            <div class="owner-header">
-              <h5>בעל/ת אירוע {{ i + 1 }}</h5>
-              <p-button
-                *ngIf="eventForm.owners.length > 1"
-                icon="pi pi-times"
-                severity="danger"
-                size="small"
-                [text]="true"
-                [rounded]="true"
-                (onClick)="removeOwner(i)"
-                pTooltip="הסר בעל אירוע">
-              </p-button>
-            </div>
-            <div class="owner-fields">
-              <div class="field">
-                <label>שם</label>
-                <input pInputText [(ngModel)]="owner.name" placeholder="שם מלא" />
               </div>
-              <div class="field">
-                <label>טלפון</label>
-                <input pInputText [(ngModel)]="owner.phone" placeholder="050-0000000" />
-              </div>
-              <div class="field">
-                <label>אימייל</label>
-                <input pInputText [(ngModel)]="owner.email" placeholder="email@example.com" type="email" />
+
+              <h5 class="sub-head"><i class="pi pi-phone"></i> אנשי קשר ביום האירוע</h5>
+              <div class="form-grid form-grid-balanced">
+                <div class="field field-wide">
+                  <label>איש קשר במקום <app-field-hints [hints]="formHints['onsiteContact']"></app-field-hints></label>
+                  <select class="contact-from-owners" *ngIf="eventForm.owners.length" (change)="pickContactFromOwner($any($event.target).value)">
+                    <option value="">בחירה מבעלי האירוע…</option>
+                    <option *ngFor="let owner of eventForm.owners; let i = index" [value]="i">{{ owner.name || 'ללא שם' }} {{ owner.phone }}</option>
+                  </select>
+                  <input pInputText [(ngModel)]="eventForm.onsiteContactName" placeholder="שם" />
+                </div>
+                <div class="field field-wide">
+                  <label>טלפון איש קשר <app-field-hints [hints]="formHints['onsiteContact']"></app-field-hints></label>
+                  <input pInputText [(ngModel)]="eventForm.onsiteContactPhone" />
+                </div>
+                <div class="field field-wide">
+                  <label>בעל אולם <app-field-hints [hints]="formHints['hallOwner']"></app-field-hints></label>
+                  <input pInputText [(ngModel)]="eventForm.hallOwnerName" />
+                </div>
+                <div class="field field-wide">
+                  <label>טלפון בעל אולם <app-field-hints [hints]="formHints['hallOwnerPhone']"></app-field-hints></label>
+                  <input pInputText [(ngModel)]="eventForm.hallOwnerPhone" />
+                </div>
               </div>
             </div>
-          </div>
-        </div>
-      </div>
 
-      <!-- <div class="date-mode-toggle">
-        <span>אופן הזנת התאריך</span>
-        <p-selectButton
-          [options]="dateModeOptions"
-          [(ngModel)]="dateInputMode">
-        </p-selectButton>
-      </div> -->
+            <div class="form-section">
+              <h4><i class="pi pi-map-marker"></i> המקום והגישה אליו</h4>
+              <div class="form-grid form-grid-balanced">
+                <div class="field field-wide">
+                  <label>שם האולם / המקום <app-field-hints [hints]="formHints['venue']"></app-field-hints></label>
+                  <input pInputText [(ngModel)]="eventForm.venueName" placeholder="לדוגמה: אולם בית ישראל" />
+                </div>
+                <div class="field field-wide">
+                  <label>כתובת <app-field-hints [hints]="formHints['venue']"></app-field-hints></label>
+                  <input pInputText [(ngModel)]="eventForm.address" placeholder="רחוב ומספר בית" />
+                </div>
+                <div class="field">
+                  <label>עיר <app-field-hints [hints]="formHints['venue']"></app-field-hints></label>
+                  <input pInputText [(ngModel)]="eventForm.city" placeholder="שם העיר" />
+                </div>
+                <div class="field">
+                  <label>קומה <app-field-hints [hints]="formHints['venue']"></app-field-hints></label>
+                  <p-inputnumber [(ngModel)]="eventForm.floor" mode="decimal"></p-inputnumber>
+                </div>
+                <div class="field field-wide">
+                  <label>מפתח / קוד והוראות כניסה <app-field-hints [hints]="formHints['venue']"></app-field-hints></label>
+                  <input pInputText [(ngModel)]="eventForm.accessCode" placeholder="קוד, מיקום המפתח או ממי לקבל אותו" />
+                </div>
+              </div>
 
+              <h5 class="sub-head"><i class="pi pi-sign-in"></i> גישה ופריקה <app-field-hints [hints]="formHints['access']"></app-field-hints></h5>
+              <div class="delivery-check-grid">
+                <label class="native-check"><input type="checkbox" [(ngModel)]="eventForm.hasNearbyParking" /> חניה קרובה</label>
+                <label class="native-check"><input type="checkbox" [(ngModel)]="eventForm.hasBackEntrance" /> כניסה אחורית</label>
+                <label class="native-check"><input type="checkbox" [(ngModel)]="eventForm.requiresCarts" /> דרוש עגלות</label>
+                <label class="native-check"><input type="checkbox" [(ngModel)]="eventForm.hasElevator" /> יש מעלית</label>
+              </div>
+              <div class="two-col mt-3">
+                <div class="field">
+                  <label>הערות גישה <app-field-hints [hints]="formHints['access']"></app-field-hints></label>
+                  <textarea rows="2" class="p-inputtext p-inputtextarea" [(ngModel)]="eventForm.accessNotes"></textarea>
+                </div>
+                <div class="field">
+                  <label>מיקום הפריקה והנחת הציוד <app-field-hints [hints]="formHints['access']"></app-field-hints></label>
+                  <textarea rows="2" class="p-inputtext p-inputtextarea" [(ngModel)]="eventForm.equipmentDropoffLocation"></textarea>
+                </div>
+              </div>
+            </div>
           </p-tabpanel>
+
+          <!-- ── לשונית 3: משלוח ומוביל — מה יוצא, מה לבדוק, הוראות למוביל ── -->
           <p-tabpanel value="delivery">
-      <div class="form-section delivery-section">
-        <div class="section-header">
-          <h4><i class="pi pi-truck"></i> דף משלוח</h4>
-          <span class="form-hint">המידע הזה יופיע ב-PDF למשלוחן</span>
-        </div>
-
-        <div class="form-grid">
-          <label>שם האולם/המקום</label>
-          <input pInputText [(ngModel)]="eventForm.venueName" placeholder="לדוגמה: אולם בית ישראל" />
-
-          <label>קומה</label>
-          <p-inputnumber [(ngModel)]="eventForm.floor" mode="decimal"></p-inputnumber>
-
-          <label>מעלית</label>
-          <label class="native-check"><input type="checkbox" [(ngModel)]="eventForm.hasElevator" /> יש מעלית</label>
-
-          <label>מפתח / קוד והוראות כניסה</label>
-          <input pInputText [(ngModel)]="eventForm.accessCode" placeholder="קוד, מיקום המפתח או ממי לקבל אותו" />
-
-          <label>איש קשר במקום</label>
-          <select class="contact-from-owners" *ngIf="eventForm.owners.length" (change)="pickContactFromOwner($any($event.target).value)">
-            <option value="">בחירה מבעלי האירוע…</option>
-            <option *ngFor="let owner of eventForm.owners; let i = index" [value]="i">{{ owner.name }} {{ owner.phone }}</option>
-          </select>
-          <input pInputText [(ngModel)]="eventForm.onsiteContactName" />
-
-          <label>טלפון איש קשר</label>
-          <input pInputText [(ngModel)]="eventForm.onsiteContactPhone" />
-
-          <label>בעל אולם</label>
-          <input pInputText [(ngModel)]="eventForm.hallOwnerName" />
-
-          <label>טלפון בעל אולם</label>
-          <input pInputText [(ngModel)]="eventForm.hallOwnerPhone" />
-
-          <label>מקומות בכל צד</label>
-          <div class="seating-sides">
-            <div class="seating-side-row" *ngFor="let side of eventForm.seatingSides; let i = index">
-              <input pInputText placeholder="צד (גברים / נשים / מזרח...)" [(ngModel)]="side.side" />
-              <input pInputText type="number" min="0" placeholder="מקומות" [(ngModel)]="side.places" />
-              <input pInputText placeholder="צורת סידור (מזרח / מרובע / ארוכים...)" [(ngModel)]="side.arrangement" />
-              <button pButton type="button" icon="pi pi-trash" class="p-button-text p-button-danger" (click)="removeSeatingSide(i)"></button>
+            <div class="form-section">
+              <h4><i class="pi pi-box"></i> מה יוצא לאירוע <app-field-hints [hints]="formHints['boxes']"></app-field-hints></h4>
+              <div class="box-editor" *ngFor="let box of eventForm.boxes; let i = index; trackBy: trackByIndex">
+                <input pInputText [(ngModel)]="box.boxType" placeholder="סוג ארגז" />
+                <p-inputnumber [(ngModel)]="box.quantity" [min]="1" mode="decimal"></p-inputnumber>
+                <input pInputText [(ngModel)]="box.notes" placeholder="הערה" />
+                <p-button icon="pi pi-trash" severity="danger" size="small" [text]="true" (onClick)="removeBoxRow(i)"></p-button>
+              </div>
+              <p-button label="הוסף סוג ארגז" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addBoxRow()"></p-button>
+              <div class="two-col mt-3">
+                <div class="field">
+                  <label>תכולת המשלוח ומוצרים נלווים <app-field-hints [hints]="formHints['deliveryNotes']"></app-field-hints></label>
+                  <textarea rows="2" class="p-inputtext p-inputtextarea" [(ngModel)]="eventForm.deliveryContentsNotes"
+                    placeholder="שתייה, לחמניות, מפות, כלי מלצר, ארגזי אוכל ומה מגיע ישירות לאולם"></textarea>
+                </div>
+                <div class="field">
+                  <label>פריטים להוצאה ברגע האחרון <app-field-hints [hints]="formHints['deliveryNotes']"></app-field-hints></label>
+                  <textarea rows="2" class="p-inputtext p-inputtextarea" [(ngModel)]="eventForm.lastMinuteItems"
+                    placeholder="מה להוציא מהמקרר או מהמקפיא לפני היציאה"></textarea>
+                </div>
+              </div>
             </div>
-            <button pButton type="button" icon="pi pi-plus" label="הוספת צד" class="p-button-text" (click)="addSeatingSide()"></button>
-          </div>
 
-          <label>סוג כלים</label>
-          <p-select
-            [options]="dishwareTypeOptions"
-            optionLabel="label"
-            optionValue="value"
-            [(ngModel)]="eventForm.dishwareType"
-            (onChange)="onDishwareTypeChange($event.value)">
-          </p-select>
+            <div class="form-section">
+              <h4><i class="pi pi-check-square"></i> בדיקות והערות מיוחדות לאירוע הזה <app-field-hints [hints]="formHints['checks']"></app-field-hints></h4>
+              <div class="delivery-check-grid">
+                <label class="native-check" *ngFor="let item of deliveryChecklist">
+                  <input type="checkbox" [checked]="getChecklistValue(item.key)"
+                    (change)="setChecklistValue(item.key, $any($event.target).checked)" />
+                  {{ item.label }}
+                </label>
+                <label class="native-check" *ngFor="let note of deliveryNoteTemplates">
+                  <input type="checkbox" [checked]="isDeliveryNoteSelected(note.id)"
+                    (change)="toggleDeliveryNote(note.id, $any($event.target).checked)" />
+                  {{ note.note }}
+                </label>
+              </div>
+              <div class="field mt-3">
+                <label>הערות מיוחדות למשלוח <app-field-hints [hints]="formHints['deliveryNotes']"></app-field-hints></label>
+                <textarea rows="3" class="p-inputtext p-inputtextarea" [(ngModel)]="eventForm.deliverySpecialNotes"></textarea>
+              </div>
+            </div>
 
-          <label>תכולת המשלוח ומוצרים נלווים</label>
-          <textarea rows="2" class="p-inputtext p-inputtextarea" [(ngModel)]="eventForm.deliveryContentsNotes"
-            placeholder="שתייה, לחמניות, מפות, כלי מלצר, ארגזי אוכל ומה מגיע ישירות לאולם"></textarea>
-
-          <label>פריטים להוצאה ברגע האחרון</label>
-          <textarea rows="2" class="p-inputtext p-inputtextarea" [(ngModel)]="eventForm.lastMinuteItems"
-            placeholder="מה להוציא מהמקרר או מהמקפיא לפני היציאה"></textarea>
-
-          <label>איפה להניח ציוד</label>
-          <textarea rows="2" class="p-inputtext p-inputtextarea" [(ngModel)]="eventForm.equipmentDropoffLocation"></textarea>
-        </div>
-
-        <div class="delivery-check-grid">
-          <label class="native-check"><input type="checkbox" [(ngModel)]="eventForm.hasNearbyParking" /> חניה קרובה</label>
-          <label class="native-check"><input type="checkbox" [(ngModel)]="eventForm.hasBackEntrance" /> כניסה אחורית</label>
-          <label class="native-check"><input type="checkbox" [(ngModel)]="eventForm.requiresCarts" /> דרוש עגלות</label>
-        </div>
-
-        <div class="form-grid compact-grid">
-          <label>הערות גישה</label>
-          <textarea rows="2" class="p-inputtext p-inputtextarea" [(ngModel)]="eventForm.accessNotes"></textarea>
-        </div>
-
-        <h5>בדיקות חובה למשלוחן</h5>
-        <div class="delivery-check-grid">
-          <label class="native-check" *ngFor="let item of deliveryChecklist">
-            <input
-              type="checkbox"
-              [checked]="getChecklistValue(item.key)"
-              (change)="setChecklistValue(item.key, $any($event.target).checked)" />
-            {{ item.label }}
-          </label>
-        </div>
-
-        <h5>הערות קבועות</h5>
-        <div class="delivery-check-grid">
-          <label class="native-check" *ngFor="let note of deliveryNoteTemplates">
-            <input
-              type="checkbox"
-              [checked]="isDeliveryNoteSelected(note.id)"
-              (change)="toggleDeliveryNote(note.id, $any($event.target).checked)" />
-            {{ note.note }}
-          </label>
-        </div>
-
-        <h5>סיכום ארגזים</h5>
-        <div class="box-editor" *ngFor="let box of eventForm.boxes; let i = index; trackBy: trackByIndex">
-          <input pInputText [(ngModel)]="box.boxType" placeholder="סוג ארגז" />
-          <p-inputnumber [(ngModel)]="box.quantity" [min]="1" mode="decimal"></p-inputnumber>
-          <input pInputText [(ngModel)]="box.notes" placeholder="הערה" />
-          <p-button icon="pi pi-trash" severity="danger" size="small" [text]="true" (onClick)="removeBoxRow(i)"></p-button>
-        </div>
-        <p-button label="הוסף סוג ארגז" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addBoxRow()"></p-button>
-
-        <div class="form-grid compact-grid">
-          <label>הערות מיוחדות</label>
-          <textarea rows="3" class="p-inputtext p-inputtextarea" [(ngModel)]="eventForm.deliverySpecialNotes"></textarea>
-        </div>
-
-      </div>
-
+            <div class="form-section">
+              <h4><i class="pi pi-truck"></i> הוראות קבועות למוביל</h4>
+              <p class="driver-tab-intro">
+                <i class="pi pi-info-circle"></i>
+                טקסטים קבועים שמודפסים בדף המוביל. לחיצה פותחת לעריכה — שינוי כאן חל רק על האירוע הזה.
+                ברירת המחדל נערכת בהגדרות ← "הוראות קבועות למוביל".
+              </p>
+              <app-instruction-text [title]="driverSection('driver_before')?.title || 'לפני היציאה'"
+                [html]="driverTextHtml('driver_before')" (htmlChange)="onDriverTextChange('driver_before', $event)"
+                [customLabel]="isDriverTextCustom('driver_before') ? 'שונה לאירוע הזה' : null"
+                [resetLabel]="isDriverTextCustom('driver_before') ? 'חזרה לברירת המחדל' : null"
+                (reset)="resetEventDriverText('driver_before')"></app-instruction-text>
+              <app-instruction-text *ngFor="let key of driverStageKeys"
+                [title]="driverSection(key)?.title || key"
+                [html]="driverTextHtml(key)" (htmlChange)="onDriverTextChange(key, $event)"
+                [customLabel]="isDriverTextCustom(key) ? 'שונה לאירוע הזה' : null"
+                [resetLabel]="isDriverTextCustom(key) ? 'חזרה לברירת המחדל' : null"
+                (reset)="resetEventDriverText(key)"></app-instruction-text>
+              <app-instruction-text [title]="driverSection('driver_return')?.title || 'הוראות למוביל חזור'"
+                [html]="driverTextHtml('driver_return')" (htmlChange)="onDriverTextChange('driver_return', $event)"
+                [customLabel]="isDriverTextCustom('driver_return') ? 'שונה לאירוע הזה' : null"
+                [resetLabel]="isDriverTextCustom('driver_return') ? 'חזרה לברירת המחדל' : null"
+                (reset)="resetEventDriverText('driver_return')"></app-instruction-text>
+            </div>
           </p-tabpanel>
         </p-tabpanels>
       </p-tabs>
 
+      <!-- פס סיכום קבוע: מחושב בשרת (POST /events/price-preview), לא נשמר -->
+      <div class="form-summary-bar" *ngIf="eventForm.menuType">
+        <div class="summary-line">
+          <span class="summary-total">
+            <i class="pi pi-wallet"></i> מחיר משוער:
+            <strong *ngIf="pricePreview; else previewPending">&#x20AA;{{ pricePreview.estimated_total | number:'1.0-0' }}</strong>
+            <ng-template #previewPending><span class="text-500">{{ pricePreviewLoading ? 'מחשב…' : '—' }}</span></ng-template>
+          </span>
+          <span class="summary-parts" *ngIf="pricePreview?.parts?.length">
+            (<ng-container *ngFor="let part of pricePreview!.parts; let last = last">{{ part.label }}
+              <ng-container *ngIf="part.per_guest != null; else plainAmount">&#x20AA;{{ part.per_guest | number:'1.0-2' }} × {{ part.quantity }}</ng-container>
+              <ng-template #plainAmount>&#x20AA;{{ part.amount | number:'1.0-0' }}</ng-template><ng-container *ngIf="!last"> + </ng-container></ng-container>)
+          </span>
+          <app-field-hints [hints]="summaryHints"></app-field-hints>
+        </div>
+        <div class="summary-line" *ngIf="pricePreview">
+          <span *ngIf="pricePreview.min_guests" [class.summary-warn]="pricePreview.below_minimum">
+            מינימום לתפריט: {{ pricePreview.min_guests }}
+            <i class="pi" [ngClass]="pricePreview.below_minimum ? 'pi-exclamation-triangle' : 'pi-check'"></i>
+          </span>
+          <span class="summary-warn" *ngIf="pricePreview.dishes_to_remove">
+            · <i class="pi pi-exclamation-triangle"></i> החלפת התפריט תמחק {{ pricePreview.dishes_to_remove }} מנות
+          </span>
+          <span class="text-600" *ngIf="pricePreview.prices_frozen">· <i class="pi pi-lock"></i> אירוע מאושר: המחיר לאורח קפוא</span>
+        </div>
+      </div>
+
       <div class="form-actions">
-        <p-button
-          label="ביטול"
-          severity="secondary"
-          [text]="true"
-          (onClick)="cancelEventForm()">
-        </p-button>
-        <p-button
-          label="שמירת אירוע"
-          icon="pi pi-save"
-          severity="primary"
-          [loading]="eventFormSubmitting"
-          [disabled]="!isFormValid()"
-          (onClick)="submitEventForm()">
-        </p-button>
-        <p-button
-          label="שמור והוסף מנות או כלים"
-          icon="pi pi-plus-circle"
-          severity="success"
-          [loading]="eventFormSubmitting"
-          [disabled]="!isFormValid()"
-          (onClick)="submitAndNavigateToDishes()">
-        </p-button>
+        <p-button label="ביטול" severity="secondary" [text]="true" (onClick)="requestCloseEventForm()"></p-button>
+        <p-button label="שמירת אירוע" icon="pi pi-save" severity="primary" [loading]="eventFormSubmitting"
+          (onClick)="submitEventForm()"></p-button>
+        <p-button label="שמור והוסף מנות או כלים" icon="pi pi-plus-circle" severity="success" [loading]="eventFormSubmitting"
+          (onClick)="submitAndNavigateToDishes()"></p-button>
       </div>
     </div>
     </ng-template>

@@ -222,6 +222,23 @@
     flex: 1;
   }
 
+  .driver-text-actions {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: flex-end;
+    margin: -0.25rem 0 0.75rem;
+  }
+
+  .driver-section {
+    border: 1px solid var(--surface-border, #e2e8f0);
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.5rem;
+
+    summary { cursor: pointer; padding: 0.25rem 0; }
+    .lookup-items { margin-top: 0.5rem; }
+  }
+
   .dashboard-item {
     display: flex;
     align-items: flex-start;

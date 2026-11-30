@@ -35,7 +35,7 @@ export interface BaseEntity {
 // ============================================
 
 export interface EventOwnerCreate {
-  name: string;
+  name: string; // may be '' (owner with phone/email only, user 2026-11-30)
   phone?: string;
   email?: string;
   order?: number;
@@ -47,6 +47,39 @@ export interface ApiEventOwner extends BaseEntity {
   phone?: string;
   email?: string;
   order: number;
+}
+
+/** POST /events/price-preview — event form summary bar (server-calculated, nothing saved). */
+export interface EventPricePreviewRequest {
+  event_id?: number;
+  menu_type?: string;
+  guest_count: number;
+  is_real_dishes: boolean;
+}
+
+export interface EventPricePart {
+  label: string;
+  amount: number;
+  per_guest?: number | null;
+  quantity?: number | null;
+}
+
+export interface EventPricePreview {
+  estimated_total: number;
+  parts: EventPricePart[];
+  min_guests?: number | null;
+  below_minimum: boolean;
+  dishes_to_remove: number;
+  prices_frozen: boolean;
+  warnings: string[];
+}
+
+/** GET /document-texts/driver — caterer-editable driver sheet text (Settings default). */
+export interface DriverTextSection {
+  key: string;
+  title: string;
+  html: string;
+  is_custom: boolean;
 }
 
 export interface DeliveryNoteTemplate extends BaseEntity {
@@ -122,6 +155,8 @@ export interface EventCreate {
   delivery_special_notes?: string;
   selected_delivery_note_template_ids?: number[];
   boxes?: EventBoxCreate[];
+  /** Driver sheet text edited for this event: {key: html | null}; null = follow the Settings default. */
+  driver_texts?: Record<string, string | null>;
 }
 
 export interface EventUpdate extends Partial<EventCreate> {
@@ -191,6 +226,7 @@ export interface ApiEvent extends BaseEntity {
   delivery_special_notes?: string;
   selected_delivery_note_template_ids?: number[];
   boxes?: ApiEventBox[];
+  driver_texts?: Record<string, string>;
   delivery_notes?: ApiEventDeliveryNote[];
   total_boxes?: number;
   // חישובים אוטומטיים

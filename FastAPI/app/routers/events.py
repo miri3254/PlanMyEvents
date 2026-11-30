@@ -25,6 +25,8 @@ from app.schemas.event import (
     EventTrayCreate, EventTrayUpdate, MorningSplitUpdate,
     EventResponse, EventListResponse,
     DeliveryNoteTemplateResponse,
+    EventPricePreviewRequest,
+    EventPricePreviewResponse,
     ShoppingListResponse, EquipmentListResponse,
 )
 from app.schemas.common import SuccessResponse, BulkOperationResponse
@@ -118,6 +120,12 @@ def get_event(event_id: int, svc: EventService = Depends(_svc)):
 @router.post("", status_code=201, response_model=EventResponse)
 def create_event(data: EventCreate, svc: EventService = Depends(_svc)):
     return svc.create_event(data)
+
+
+@router.post("/price-preview", response_model=EventPricePreviewResponse)
+def price_preview(data: EventPricePreviewRequest, svc: EventService = Depends(_svc)):
+    """Live summary for the event form: estimated price, menu minimum, dishes a menu change removes."""
+    return svc.preview_pricing(data)
 
 
 @router.put("/{event_id}", response_model=EventResponse)
@@ -234,10 +242,19 @@ def update_calculation_settings(
     event = _calculation_event(event_id, db)
     calculations = EventCalculationService(db)
     calculations.update_settings(event_id, data)
-    EventService(db)._recalc_total(event)
+    service = EventService(db)
+    service._recalc_total(event)
+    # Approved event (Q045): re-freeze quantities + reservations so screen and documents use the
+    # new settings (e.g. tablecloth split); approved prices stay. Completed events are not touched.
+    approved = calculations._is_approved_or_later(event) and str(getattr(event.status, "value", event.status)) == "מאושר"
+    if approved:
+        service._refresh_approved_snapshot(event)
     db.commit()
     db.refresh(event)
-    return calculations.summarize(event, use_snapshot=False)
+    summary = calculations.summarize(event, use_snapshot=False)
+    if approved:
+        summary.warnings = ["האירוע מאושר: הכמויות והשריונים עודכנו, המחירים נשארו כפי שאושרו.", *summary.warnings]
+    return summary
 
 
 @router.get("/{event_id}/calculations/dish-serving-selections")

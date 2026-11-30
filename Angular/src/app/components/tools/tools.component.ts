@@ -2,6 +2,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, EMPTY, forkJoin, of } from 'rxjs';
+import { StockCountDraft } from '../../shared/stock-count-draft';
 import { ExcelExportService } from '../../services/excel-export.service';
 import { catchError, finalize, map, takeUntil } from 'rxjs/operators';
 import { LoadingOverlayComponent } from '../../shared/loading-overlay/loading-overlay.component';
@@ -64,7 +65,6 @@ export class ToolsComponent implements OnInit, OnDestroy {
 
   private readonly destroy$ = new Subject<void>();
   
-  viewMode: 'table' | 'grid' = 'table';
   searchValue: string = '';
   filterInventoryStatus: string = '';
   filterCategory: string = '';
@@ -73,6 +73,8 @@ export class ToolsComponent implements OnInit, OnDestroy {
   detailDialog: boolean = false;
   submitted: boolean = false;
   isLoading = true;
+  stockCount = new StockCountDraft();
+  isSavingStock = false;
   
   sortField: string = '';
   sortOrder: 'asc' | 'desc' | '' = '';
@@ -230,10 +232,6 @@ export class ToolsComponent implements OnInit, OnDestroy {
     return this.mapToolToCreatePayload(tool);
   }
 
-  setViewMode(mode: 'table' | 'grid'): void {
-    this.viewMode = mode;
-  }
-
   applyFilters(): void {
     this.filteredTools = this.tools.filter(tool => {
       const matchesSearch = !this.searchValue || 
@@ -321,10 +319,6 @@ export class ToolsComponent implements OnInit, OnDestroy {
     this.filterCategory = '';
     this.filterSubCategory = '';
     this.applyFilters();
-  }
-
-  toggleView(): void {
-    this.viewMode = this.viewMode === 'table' ? 'grid' : 'table';
   }
 
   openNew(): void {
@@ -544,6 +538,60 @@ export class ToolsComponent implements OnInit, OnDestroy {
     } else {
       this.selectedTools = [];
     }
+  }
+
+  // ========================================
+  // Stock count mode (edit the whole stock column, save changed rows)
+  // ========================================
+
+  startStockCount(): void {
+    this.stockCount.start(this.tools);
+  }
+
+  cancelStockCount(): void {
+    if (this.stockCount.changes().length === 0) {
+      this.stockCount.reset();
+      return;
+    }
+    this.confirmationService.confirm({
+      message: 'יש שינויים שלא נשמרו. לבטל אותם?',
+      header: 'ביטול ספירת מלאי',
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'כן, לבטל',
+      rejectLabel: 'המשך ספירה',
+      accept: () => this.stockCount.reset()
+    });
+  }
+
+  saveStockCount(): void {
+    const changes = this.stockCount.changes();
+    if (changes.length === 0) {
+      this.stockCount.reset();
+      return;
+    }
+    this.isSavingStock = true;
+    forkJoin(changes.map(change =>
+      this.toolService.updateTool(change.id, { quantity_in_stock: change.quantity }).pipe(
+        map(() => true),
+        catchError(error => {
+          console.error('Error updating stock:', error);
+          return of(false);
+        })
+      )
+    ))
+      .pipe(takeUntil(this.destroy$), finalize(() => this.isSavingStock = false))
+      .subscribe(results => {
+        const failed = results.filter(ok => !ok).length;
+        const saved = results.length - failed;
+        if (saved > 0) {
+          this.messageService.add({ severity: 'success', summary: 'המלאי עודכן', detail: `עודכנו ${saved} כלים`, life: 3000 });
+        }
+        if (failed > 0) {
+          this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: `עדכון ${failed} כלים נכשל`, life: 5000 });
+        }
+        this.stockCount.reset();
+        this.loadTools();
+      });
   }
 
   onRowEditInit(tool: Tool): void {

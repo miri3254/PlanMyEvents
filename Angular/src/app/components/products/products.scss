@@ -792,25 +792,62 @@
             }
         }
         
-        // Tab Styles overrides if needed
-        ::ng-deep p-tabs {
-            .p-tablist {
-                border-bottom: 2px solid var(--surface-border);
-                margin-bottom: 1.5rem;
+        .form-block {
+            background: var(--surface-card);
+            border: 1px solid var(--surface-border);
+            border-radius: 12px;
+            padding: 1rem 1.25rem 1.25rem;
+            margin-bottom: 1rem;
+
+            .form-block-title {
+                display: flex;
+                align-items: center;
+                gap: 0.5rem;
+                margin: 0 0 1rem;
+                padding-bottom: 0.5rem;
+                font-size: 1.05rem;
+                font-weight: 700;
+                color: var(--primary-color, #e8590c);
+                border-bottom: 1px solid var(--surface-border);
             }
-            .p-tab {
-                font-weight: 600;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1rem 1.25rem;
+
+            &.three-cols {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+
+            .full-width {
+                grid-column: 1 / -1;
+            }
+
+            .field-hint {
                 color: var(--text-color-secondary);
-                padding: 1rem 1.5rem;
-                
-                &.p-tab-active {
-                    color: var(--primary-color, var(--primary-dark));
-                    border-bottom-color: var(--primary-color, var(--primary-dark));
+                margin-top: -0.5rem;
+            }
+
+            @media (max-width: 768px) {
+                &,
+                &.three-cols {
+                    grid-template-columns: 1fr;
                 }
             }
-            .p-tabpanel {
-                padding: 0;
-            }
+        }
+
+        .primary-input {
+            font-size: 1.1rem !important;
+            font-weight: 600;
+        }
+
+        ::ng-deep .status-tag-inline {
+            align-self: flex-start;
+            font-size: 0.95rem;
+            padding: 0.55rem 1rem;
+            border-radius: 8px;
         }
 
         .form-group-card {
@@ -914,7 +951,20 @@
                 }
             }
 
+            ::ng-deep .p-inputnumber.field-input {
+                padding: 0;
+                border: 0;
+                background: transparent;
+                box-shadow: none;
+            }
+
+            ::ng-deep .field-textarea {
+                min-height: 4.5rem;
+                font-family: inherit;
+            }
+
             ::ng-deep .field-input,
+            ::ng-deep .field-textarea,
             ::ng-deep .p-inputtext,
             ::ng-deep .p-inputnumber-input {
                 padding: 0.75rem 1rem;

@@ -16,6 +16,7 @@ import { FloatLabelModule } from 'primeng/floatlabel';
 import { FieldsetModule } from 'primeng/fieldset';
 import { ToggleButtonModule } from 'primeng/togglebutton';
 import { MultiSelectModule } from 'primeng/multiselect';
+import { TooltipModule } from 'primeng/tooltip';
 import { TagModule } from 'primeng/tag';
 import {
   DashboardWidgetConfig,
@@ -29,6 +30,9 @@ import { UnitConversionService, UnitConversionCreate } from '../../core/services
 import { UnitConversion } from '../../core/models';
 import { ApiMenuService } from '../../services/api-menu.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
+import { ApiEventService } from '../../services/api-event.service';
+import { DriverTextSection } from '../../core/models/api.models';
+import { InstructionTextComponent } from '../../shared/instruction-text/instruction-text.component';
 
 interface AppSettings {
   general: {
@@ -53,7 +57,7 @@ interface AppSettings {
     maxEventsHistory: number;
   };
   products: {
-    defaultView: 'table' | 'cards';
+    defaultView: 'table';
     autoUpdatePrices: boolean;
     showSupplierInfo: boolean;
     lowStockThreshold: number;
@@ -85,7 +89,9 @@ interface AppSettings {
     FieldsetModule,
     ToggleButtonModule,
     MultiSelectModule,
-    TagModule
+    TagModule,
+    TooltipModule,
+    InstructionTextComponent
   ],
   templateUrl: './settings.html',
   styleUrls: ['./settings.scss'],
@@ -142,11 +148,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
   // Dish yield containers (גסטרונום / מגש...) — backend lookup "dish_yield_units"
   dishYieldUnits: string[] = [];
   newDishYieldUnit = '';
-
-  viewOptions = [
-    { label: 'טבלה', value: 'table' },
-    { label: 'כרטיסים', value: 'cards' }
-  ];
 
   readonly listKeys: LookupListKey[] = [
     'kosherTypes',
@@ -293,6 +294,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     private unitConversionService: UnitConversionService,
     private menuService: ApiMenuService,
     private apiLookupService: ApiLookupService,
+    private apiEventService: ApiEventService,
     private cdr: ChangeDetectorRef
   ) {
     this.settings = this.buildDefaultSettings();
@@ -328,6 +330,85 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.loadUnitConversions();
     this.loadMenuTypes();
     this.loadEventCategories();
+  }
+
+  /** Return sheet fixed item rows (backend lookup driver_return_fixed). */
+  readonly driverSections = [
+    { key: 'driver_return_fixed', title: 'פריטים קבועים בטבלת דף החזור', sheet: 'דף מוביל חזור' },
+  ];
+  /** Driver sheet instruction text (rich text), default for every event (user 2026-11-30). */
+  driverTextSections: DriverTextSection[] = [];
+  driverTextDrafts: Record<string, string> = {};
+
+  loadDriverTextSections(): void {
+    this.apiEventService.getDriverTexts().pipe(take(1)).subscribe({
+      next: sections => { this.applyDriverTextSections(sections); },
+      error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את הוראות המוביל.')
+    });
+  }
+
+  private applyDriverTextSections(sections: DriverTextSection[]): void {
+    this.driverTextSections = sections;
+    this.driverTextDrafts = Object.fromEntries(sections.map(section => [section.key, section.html]));
+    this.cdr.markForCheck();
+  }
+
+  isDriverTextDirty(section: DriverTextSection): boolean {
+    return (this.driverTextDrafts[section.key] ?? section.html) !== section.html;
+  }
+
+  saveDriverTextSection(section: DriverTextSection): void {
+    this.apiEventService.saveDriverText(section.key, this.driverTextDrafts[section.key] ?? '').pipe(take(1)).subscribe({
+      next: sections => { this.applyDriverTextSections(sections); this.notify('success', 'נשמר', `"${section.title}" עודכן לכל האירועים.`); },
+      error: () => this.notify('error', 'שגיאה', 'לא ניתן לשמור.')
+    });
+  }
+
+  resetDriverTextSection(section: DriverTextSection): void {
+    this.apiEventService.resetDriverText(section.key).pipe(take(1)).subscribe({
+      next: sections => { this.applyDriverTextSections(sections); this.notify('success', 'שוחזר', `"${section.title}" חזר לנוסח המקורי.`); },
+      error: () => this.notify('error', 'שגיאה', 'לא ניתן לשחזר.')
+    });
+  }
+
+  driverTexts: Record<string, string[]> = {};
+  newDriverLine: Record<string, string> = {};
+
+  private applyDriverTexts(data: Record<string, string[] | undefined>): void {
+    for (const section of this.driverSections) {
+      this.driverTexts[section.key] = [...(data[section.key] || [])];
+    }
+  }
+
+  private reloadDriverTexts(): void {
+    this.apiLookupService.getAllLookupData().pipe(take(1)).subscribe({
+      next: data => { this.applyDriverTexts(data); this.cdr.markForCheck(); }
+    });
+  }
+
+  addDriverLine(key: string): void {
+    const value = (this.newDriverLine[key] || '').trim();
+    if (!value) return;
+    this.apiLookupService.addLookupValue(key, value).pipe(take(1)).subscribe({
+      next: () => { this.newDriverLine[key] = ''; this.reloadDriverTexts(); },
+      error: () => this.notify('error', 'שגיאה', 'לא ניתן להוסיף (אולי השורה כבר קיימת).')
+    });
+  }
+
+  updateDriverLine(key: string, index: number): void {
+    const value = (this.driverTexts[key]?.[index] || '').trim();
+    if (!value) { this.reloadDriverTexts(); return; }
+    this.apiLookupService.updateLookupValue(key, index, value).pipe(take(1)).subscribe({
+      next: () => { this.notify('success', 'נשמר', 'ההוראה עודכנה.'); this.reloadDriverTexts(); },
+      error: () => { this.notify('error', 'שגיאה', 'לא ניתן לעדכן.'); this.reloadDriverTexts(); }
+    });
+  }
+
+  deleteDriverLine(key: string, index: number): void {
+    this.apiLookupService.deleteLookupValue(key, index).pipe(take(1)).subscribe({
+      next: () => this.reloadDriverTexts(),
+      error: () => this.notify('error', 'שגיאה', 'לא ניתן להסיר.')
+    });
   }
 
   private reloadDishYieldUnits(): void {
@@ -370,6 +451,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
       next: data => {
         this.eventCategories = [...(data.event_categories || [])];
         this.dishYieldUnits = [...(data.dish_yield_units || [])];
+        this.applyDriverTexts(data);
+        this.loadDriverTextSections();
         this.loadingEventCategories = false;
         this.cdr.markForCheck();
       },

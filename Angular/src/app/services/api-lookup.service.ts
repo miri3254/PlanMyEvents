@@ -24,6 +24,8 @@ export interface ServerLookupData {
   tool_categories: string[];
   tool_sub_categories: string[];
   dish_yield_units?: string[];
+  /** Driver sheet fixed instructions (driver_*), editable in settings. */
+  [category: string]: string[] | undefined;
 }
 
 interface LookupSnapshot {

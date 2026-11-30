@@ -98,6 +98,44 @@
       </div>
     </p-card>
 
+    <p-card styleClass="mb-4" id="driver-instructions">
+      <ng-template pTemplate="header">
+        <div class="flex align-items-center p-3">
+          <i class="pi pi-truck mr-2 text-primary"></i>
+          <span class="font-bold text-lg">הוראות קבועות למוביל (דף הלוך ודף חזור)</span>
+        </div>
+      </ng-template>
+      <p class="text-600 mb-3">
+        זה הנוסח שמופיע בכל אירוע חדש ובכל אירוע שלא שינו בו את הנוסח. לחיצה על כותרת פותחת לעריכה:
+        הדגשה, קו תחתון, קו חוצה, הדגשה בצבע ורשימות. בטופס של אירוע אפשר לשנות את הנוסח רק לאותו אירוע.
+      </p>
+      <div class="driver-text-row" *ngFor="let section of driverTextSections">
+        <app-instruction-text [title]="section.title" [html]="section.html"
+          (htmlChange)="driverTextDrafts[section.key] = $event"
+          [customLabel]="section.is_custom ? 'נוסח שנערך' : null"></app-instruction-text>
+        <div class="driver-text-actions" *ngIf="isDriverTextDirty(section) || section.is_custom">
+          <p-button label="שמירה לכל האירועים" icon="pi pi-save" size="small" severity="success"
+            *ngIf="isDriverTextDirty(section)" (onClick)="saveDriverTextSection(section)"></p-button>
+          <p-button label="חזרה לנוסח המקורי של בעל הקייטרינג" icon="pi pi-replay" size="small" [text]="true"
+            *ngIf="section.is_custom" (onClick)="resetDriverTextSection(section)"></p-button>
+        </div>
+      </div>
+
+      <h4 class="mt-4 mb-2">פריטים קבועים בטבלת דף החזור</h4>
+      <p class="text-600 mb-2">שורות בטבלה "פריטים שאמורים לחזור לקייטרינג", עם עמודה לסימון מה חזר בפועל.</p>
+      <div class="lookup-items" *ngFor="let section of driverSections">
+        <div class="lookup-row" *ngFor="let line of driverTexts[section.key]; let i = index; trackBy: trackByIndex">
+          <input pInputText class="driver-line" maxlength="255" [(ngModel)]="driverTexts[section.key][i]" (keyup.enter)="updateDriverLine(section.key, i); $event.preventDefault()" />
+          <p-button icon="pi pi-save" severity="success" [text]="true" pTooltip="שמירת השורה" (onClick)="updateDriverLine(section.key, i)"></p-button>
+          <p-button icon="pi pi-trash" severity="danger" [text]="true" pTooltip="מחיקת השורה" (onClick)="deleteDriverLine(section.key, i)"></p-button>
+        </div>
+        <div class="lookup-add">
+          <input pInputText class="driver-line" maxlength="255" placeholder="הוספת פריט" [(ngModel)]="newDriverLine[section.key]" (keyup.enter)="addDriverLine(section.key)" />
+          <p-button label="הוספה" icon="pi pi-plus" (onClick)="addDriverLine(section.key)" [disabled]="!(newDriverLine[section.key] || '').trim()"></p-button>
+        </div>
+      </div>
+    </p-card>
+
     <!-- General Settings Section (Theme Only) -->
     <p-card styleClass="mb-4" *ngIf="false">
       <ng-template pTemplate="header">
@@ -343,18 +381,6 @@
         <div class="col-12 md:col-6">
           <p-card header="ברירות מחדל למוצרים" styleClass="h-full">
             <div class="flex flex-column gap-4">
-              <p-floatlabel>
-                <p-select 
-                  id="default-view"
-                  [options]="viewOptions"
-                  [(ngModel)]="settings.products.defaultView"
-                  optionLabel="label"
-                  optionValue="value"
-                  class="w-full">
-                </p-select>
-                <label for="default-view">תצוגת ברירת מחדל</label>
-              </p-floatlabel>
-
               <p-floatlabel>
                 <p-select 
                   id="default-product-category"

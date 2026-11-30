@@ -33,6 +33,34 @@
             tooltipPosition="bottom"
             styleClass="export-shortages-btn">
           </p-button>
+          <ng-container *ngIf="!stockCount.active; else stockCountActions">
+              <p-button
+                  label="ספירת מלאי"
+                  icon="pi pi-calculator"
+                  [outlined]="true"
+                  (onClick)="startStockCount()"
+                  pTooltip="עדכון מהיר של המלאי לכל השורות בטבלה"
+                  tooltipPosition="bottom">
+              </p-button>
+          </ng-container>
+          <ng-template #stockCountActions>
+              <p-button
+                  [label]="'שמירת ספירה (' + stockCount.changes().length + ')'"
+                  icon="pi pi-check"
+                  severity="success"
+                  [loading]="isSavingStock"
+                  [disabled]="stockCount.changes().length === 0"
+                  (onClick)="saveStockCount()">
+              </p-button>
+              <p-button
+                  label="ביטול ספירה"
+                  icon="pi pi-times"
+                  severity="secondary"
+                  [outlined]="true"
+                  [disabled]="isSavingStock"
+                  (onClick)="cancelStockCount()">
+              </p-button>
+          </ng-template>
           <p-button
             label="כלי חדש"
             icon="pi pi-plus"
@@ -84,27 +112,6 @@
             </p-button>
           </div>
 
-          <!-- מעבר תצוגה -->
-          <div class="filter-actions">
-            <div class="view-toggle-group">
-              <p-button
-                label="טבלה"
-                icon="pi pi-list"
-                [outlined]="viewMode !== 'table'"
-                [text]="viewMode !== 'table'"
-                size="small"
-                (onClick)="setViewMode('table')">
-              </p-button>
-              <p-button
-                label="כרטיסיות"
-                icon="pi pi-th-large"
-                [outlined]="viewMode !== 'grid'"
-                [text]="viewMode !== 'grid'"
-                size="small"
-                (onClick)="setViewMode('grid')">
-              </p-button>
-            </div>
-          </div>
         </div>
 
         <!-- שורה שנייה - קטגוריה וסוג כלי -->
@@ -140,7 +147,11 @@
   </div>
 
   <!-- תצוגת טבלה -->
-    <ng-container *ngIf="viewMode === 'table'">
+    <ng-container>
+    <div *ngIf="stockCount.active" class="stock-count-banner">
+        <i class="pi pi-calculator"></i>
+        <span>מצב ספירת מלאי: מקלידים את הכמות בפועל בעמודת "במלאי" ולוחצים "שמירת ספירה". נשמרות רק שורות ששונו.</span>
+    </div>
     <p-table [value]="filteredTools" [tableStyle]="{'min-width': '60rem'}">
             <ng-template pTemplate="header">
                 <tr>
@@ -174,6 +185,12 @@
                             <i [class]="getSortIcon('pricePerUnit')"></i>
                         </div>
                     </th>
+                    <th class="sortable-header" (click)="sortBy('quantityInStock')">
+                        <div class="flex align-items-center gap-2">
+                            <span>במלאי</span>
+                            <i [class]="getSortIcon('quantityInStock')"></i>
+                        </div>
+                    </th>
                     <th class="sortable-header" (click)="sortBy('inventoryStatus')">
                         <div class="flex align-items-center gap-2">
                             <span>סטטוס</span>
@@ -184,7 +201,7 @@
                 </tr>
             </ng-template>
             <ng-template pTemplate="body" let-tool>
-                <tr class="clickable-row" (click)="editTool(tool)" style="cursor: pointer">
+                <tr class="clickable-row" (click)="!stockCount.active && editTool(tool)" style="cursor: pointer">
                     <td><h3>{{tool.name}}</h3></td>
                     <td>{{tool.brand}}</td>
                     <td>
@@ -200,6 +217,23 @@
                     <td *ngIf="isDisposableTool(tool)">₪{{tool.pricePerUnit}}</td>
                     <td *ngIf="!isDisposableTool(tool)">---</td>
 
+                    <td>
+                        <div *ngIf="stockCount.active; else stockView" class="stock-count-cell"
+                             [class.changed]="stockCount.isChanged(tool.id)" (click)="$event.stopPropagation()">
+                            <p-inputNumber
+                                [(ngModel)]="stockCount.values[tool.id]"
+                                [min]="0"
+                                [maxFractionDigits]="0"
+                                [useGrouping]="false"
+                                inputStyleClass="stock-count-input">
+                            </p-inputNumber>
+                        </div>
+                        <ng-template #stockView>
+                            <span class="font-bold" [class.text-danger]="(tool.quantityInStock ?? 0) <= (tool.minStockLevel ?? 0)">
+                                {{tool.quantityInStock ?? 0}}
+                            </span>
+                        </ng-template>
+                    </td>
                     <td>
                         <p-tag 
                             [value]="tool.inventoryStatus" 
@@ -228,73 +262,13 @@
             </ng-template>
             <ng-template pTemplate="emptymessage">
                 <tr>
-                    <td colspan="7" class="text-center py-6">
+                    <td colspan="8" class="text-center py-6">
                         <p class="text-muted">לא נמצאו כלים</p>
                     </td>
                 </tr>
             </ng-template>
         </p-table>
     </ng-container>
-
-    <!-- תצוגת גריד -->
-    <div *ngIf="viewMode === 'grid'" class="tools-grid grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6 py-2">
-        <div class="tool-card-wrapper" *ngFor="let tool of filteredTools; trackBy: trackByTool">
-            <div class="tool-card bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow duration-200 flex flex-col justify-between h-full cursor-pointer border border-gray-200" (click)="viewToolDetails(tool)">
-                <div class="card-header-wrapper flex items-center justify-between px-4 pt-4">
-                    <h1 class="card-title text-lg font-bold truncate">{{tool.name}}</h1>
-                    <p-tag 
-                        class="card-status"
-                        [value]="tool.inventoryStatus"
-                        [severity]="getStatusSeverity(tool.inventoryStatus)"
-                        [icon]="getStatusIcon(tool.inventoryStatus)">
-                    </p-tag>
-                </div>
-                <div class="tool-details px-4 py-2 flex flex-col gap-1">
-                    <div class="detail-row flex items-center gap-2">
-                        <span class="text-muted text-xs">מותג:</span>
-                        <span class="text-sm font-semibold">{{tool.brand}}</span>
-                    </div>
-                    <div class="detail-row flex items-center gap-2">
-                        <span class="text-muted text-xs">קטגוריה:</span>
-                        <p-tag [value]="tool.category" severity="secondary"></p-tag>
-                    </div>
-                    <div class="detail-row flex items-center gap-2">
-                        <span class="text-muted text-xs">סוג:</span>
-                        <p-tag 
-                            [value]="tool.subCategory" 
-                            [severity]="getSubCategorySeverity(tool.subCategory)">
-                        </p-tag>
-                    </div>
-                    <div class="detail-row flex items-center gap-2">
-                        <span class="text-muted text-xs">מחיר:</span>
-                        <span class="text-sm">₪{{tool.pricePerUnit}}</span>
-                    </div>
-                </div>
-                <div class="card-footer-wrapper flex gap-2 px-4 pb-4 mt-auto" (click)="$event.stopPropagation()">
-                    <p-button 
-                        label="ערוך"
-                        icon="pi pi-pencil" 
-                        [outlined]="true"
-                        class="flex-1 font-bold text-xs rounded-lg"
-                        (onClick)="editTool(tool)">
-                    </p-button>
-                    <p-button 
-                        icon="pi pi-trash" 
-                        severity="danger"
-                        [outlined]="true"
-                        class="font-bold text-xs rounded-lg"
-                        (onClick)="deleteTool(tool)">
-                    </p-button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <p-card *ngIf="viewMode === 'grid' && filteredTools.length === 0">
-        <div class="text-center py-6">
-            <p class="text-muted">לא נמצאו כלים</p>
-        </div>
-    </p-card>
 
     <!-- דיאלוג עריכת/הוספת כלי -->
     <p-dialog 
