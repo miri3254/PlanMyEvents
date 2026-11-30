@@ -45,6 +45,26 @@ def test_completion_skips_replaced_ingredient_and_approval_finalizes_drafts(db):
     assert db.get(Product, prepared.id).quantity_in_stock == 90  # 10 guests × 1
 
 
+def test_completion_warns_when_ingredient_unit_cannot_convert(db):
+    flour = Product(name="flour", unit=UnitType.GRAM, quantity_in_stock=500, package_quantity=1)
+    db.add(flour)
+    db.flush()
+    dish = Dish(name="count-dish", base_price=10)
+    db.add(dish)
+    db.flush()
+    db.add(DishIngredient(dish_id=dish.id, product_id=flour.id, quantity=2, unit=UnitType.UNIT))
+    e = event(db, 10)
+    db.add(EventDish(event_id=e.id, dish_id=dish.id, quantity=1))
+    db.commit()
+
+    svc = EventService(db)
+    svc.change_status(e.id, EventStatus.APPROVED.value)
+    completed = svc.change_status(e.id, EventStatus.COMPLETED.value)
+
+    assert db.get(Product, flour.id).quantity_in_stock == 500
+    assert any("flour" in w and "לא עודכן" in w for w in completed["warnings"])
+
+
 def test_back_to_draft_clears_snapshot_and_approved_edit_warns(db):
     _, _, dish = _dish_with_replaced_ingredient(db)
     e = event(db, 10)

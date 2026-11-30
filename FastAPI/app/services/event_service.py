@@ -684,6 +684,10 @@ class EventService:
                     
                 except Exception as e:
                     logger.warning(f"Failed to calculate inventory deduction for product {ing.product_id}: {e}")
+                    self._op_warnings.setdefault(event.id, []).append(
+                        f"המלאי של '{product.name}' לא עודכן (מנה '{dish.name}'): "
+                        f"אין המרה מ-{ing.unit} ל-{product.unit.value if hasattr(product.unit, 'value') else product.unit}."
+                    )
                     continue
 
         calc_summary = self.calculations.summarize(event)
@@ -913,6 +917,10 @@ class EventService:
                     )
                 except Exception as e:
                     logger.warning(f"Failed to calculate inventory restoration for product {ing.product_id}: {e}")
+                    self._op_warnings.setdefault(event.id, []).append(
+                        f"המלאי של '{product.name}' לא הוחזר (מנה '{dish.name}'): "
+                        f"אין המרה מ-{ing.unit} ל-{product.unit.value if hasattr(product.unit, 'value') else product.unit}."
+                    )
                     continue
 
                 restorations[ing.product_id] = restorations.get(ing.product_id, 0.0) + amount
