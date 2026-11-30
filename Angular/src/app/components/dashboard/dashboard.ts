@@ -76,6 +76,8 @@ export class DashboardComponent implements OnInit {
   // Inventory
   inventory: InventorySummary | null = null;
   
+  today = new Date();
+
   // Upcoming events
   upcomingEvents: UpcomingEvent[] = [];
   
@@ -164,117 +166,140 @@ export class DashboardComponent implements OnInit {
   }
 
   initializeCharts(): void {
-    const commonOptions = {
+    const font = { family: "'Heebo', 'Segoe UI', sans-serif", size: 12 };
+    const money = (value: number) => '₪' + Number(value).toLocaleString('he-IL');
+    this.revenueChartOptions = {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: {
-          position: 'bottom' as const,
-          labels: {
-            usePointStyle: true,
-            padding: 15,
-            font: { family: 'Arial, sans-serif', size: 12 }
-          }
+          position: 'top',
+          align: 'end',
+          rtl: true,
+          labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 16, color: '#78716c', font }
+        },
+        tooltip: {
+          rtl: true,
+          backgroundColor: '#1c1917',
+          padding: 12,
+          cornerRadius: 10,
+          titleFont: { ...font, weight: '700' },
+          bodyFont: font,
+          callbacks: { label: (ctx: any) => ` ${ctx.dataset.label}: ${money(ctx.raw || 0)}` }
         }
       },
-      responsive: true,
-      maintainAspectRatio: false
-    };
-
-    this.revenueChartOptions = {
-      ...commonOptions,
       scales: {
+        x: {
+          grid: { display: false },
+          border: { display: false },
+          ticks: { color: '#a8a29e', font }
+        },
         y: {
           beginAtZero: true,
-          ticks: {
-            callback: (value: number) => '₪' + value.toLocaleString()
-          }
+          position: 'right',
+          border: { display: false },
+          grid: { color: 'rgba(120, 113, 108, 0.12)' },
+          ticks: { color: '#a8a29e', font, maxTicksLimit: 6, callback: (v: number) => money(v) }
         }
       }
     };
 
     this.expenseChartOptions = {
-      ...commonOptions,
-      plugins: {
-        ...commonOptions.plugins,
-        tooltip: {
-          callbacks: {
-            label: (context: any) => {
-              const value = context.raw || 0;
-              return `${context.label}: ₪${value.toLocaleString()}`;
-            }
-          }
-        }
-      }
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, font } } }
     };
-
-    this.profitTrendChartOptions = {
-      ...commonOptions,
-      scales: {
-        y: {
-          beginAtZero: true,
-          ticks: {
-            callback: (value: number) => '₪' + value.toLocaleString()
-          }
-        }
-      }
-    };
+    this.profitTrendChartOptions = this.revenueChartOptions;
   }
 
   updateCharts(): void {
     if (!this.profitability) return;
 
-    // Revenue vs Profit trend chart
     const trends = this.profitability.monthly_trends || [];
     this.revenueChartData = {
       labels: trends.map(t => t.month_name),
       datasets: [
         {
+          type: 'bar',
           label: 'הכנסות',
           data: trends.map(t => t.total_revenue),
-          borderColor: 'hsl(24, 95%, 53%)',
-          backgroundColor: 'hsla(24, 95%, 53%, 0.18)',
-          fill: true,
-          tension: 0.4
+          backgroundColor: 'rgba(249, 115, 22, 0.85)',
+          hoverBackgroundColor: '#ea580c',
+          borderRadius: 8,
+          maxBarThickness: 28,
+          order: 2
         },
         {
+          type: 'bar',
           label: 'עלויות',
           data: trends.map(t => t.total_cost),
-          borderColor: 'hsl(0, 84%, 60%)',
-          backgroundColor: 'hsla(0, 84%, 60%, 0.18)',
-          fill: true,
-          tension: 0.4
+          backgroundColor: 'rgba(168, 162, 158, 0.45)',
+          hoverBackgroundColor: 'rgba(120, 113, 108, 0.7)',
+          borderRadius: 8,
+          maxBarThickness: 28,
+          order: 3
         },
         {
+          type: 'line',
           label: 'רווח',
           data: trends.map(t => t.gross_profit),
-          borderColor: 'hsl(142, 71%, 45%)',
-          backgroundColor: 'hsla(142, 71%, 45%, 0.18)',
-          fill: true,
-          tension: 0.4
+          borderColor: '#16a34a',
+          backgroundColor: '#16a34a',
+          borderWidth: 3,
+          pointRadius: 4,
+          pointHoverRadius: 6,
+          pointBackgroundColor: '#fff',
+          pointBorderWidth: 2,
+          tension: 0.35,
+          order: 1
         }
       ]
     };
 
-    // Expense breakdown chart
     const expenses = this.profitability.expense_by_category || [];
     this.expenseChartData = {
       labels: expenses.map(e => e.category),
-      datasets: [{
-        data: expenses.map(e => e.amount),
-        backgroundColor: expenses.map(e => e.color || 'hsl(25, 8%, 45%)'),
-        hoverBackgroundColor: expenses.map(e => (e.color || 'hsl(25, 8%, 45%)') + 'CC')
-      }]
+      datasets: [{ data: expenses.map(e => e.amount), backgroundColor: expenses.map(e => e.color || '#a8a29e') }]
     };
+    this.profitTrendChartData = this.revenueChartData;
+  }
 
-    // Monthly profit trend bar chart
-    this.profitTrendChartData = {
-      labels: trends.map(t => t.month_name),
-      datasets: [{
-        label: 'רווח גולמי',
-        data: trends.map(t => t.gross_profit),
-        backgroundColor: trends.map(t => t.gross_profit >= 0 ? 'hsl(142, 71%, 45%)' : 'hsl(0, 84%, 60%)'),
-        borderRadius: 8
-      }]
-    };
+  get greeting(): string {
+    const h = new Date().getHours();
+    if (h < 5) return 'לילה טוב';
+    if (h < 12) return 'בוקר טוב';
+    if (h < 17) return 'צהריים טובים';
+    if (h < 21) return 'ערב טוב';
+    return 'לילה טוב';
+  }
+
+  get hasTrendData(): boolean {
+    return (this.profitability?.monthly_trends || []).some(t => t.total_revenue || t.total_cost || t.gross_profit);
+  }
+
+  get lowStockItems() {
+    const items = [...(this.inventory?.out_of_stock_items || []), ...(this.inventory?.low_stock_items || [])];
+    return items.slice(0, 4);
+  }
+
+  clampPercent(value: number): number {
+    return Math.max(0, Math.min(100, value || 0));
+  }
+
+  getMarginLabel(margin: number): string {
+    if (margin >= 20) return 'טוב';
+    if (margin >= 10) return 'סביר';
+    return 'נמוך';
+  }
+
+  getDaysUntilLabel(date: string): string {
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const d = new Date(date); d.setHours(0, 0, 0, 0);
+    const days = Math.round((d.getTime() - start.getTime()) / 86400000);
+    if (days <= 0) return 'היום';
+    if (days === 1) return 'מחר';
+    return `בעוד ${days} ימים`;
   }
 
   // Helper methods

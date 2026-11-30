@@ -39,7 +39,7 @@ Recipe staging artifacts (2026-11-24, local/ignored): `מתכונים/recipe-jso
 
 ## Frontend `Angular/src/app/` (standalone, lazy `loadComponent` routes)
 - Routes: '' dashboard · dishes · dishes/event/:eventId · events/:eventId/select-dishes (wizard) · products · tools · settings · events · menus · backup.
-- components/: events (2397!) · dishes (1181) · menus (831) · settings/settings.ts (810) · tools (741) · dashboard (732 + dashboard.ts 334) · products (725) · event-dish-wizard (550) · backup (266) · receipt-scan-dialog (231).
+- components/: events (2397!) · dishes (1181) · menus (831) · settings/settings.ts (810) · tools (741) · dashboard (active = dashboard.ts+html+scss, redesigned 2026-11-30; dashboard.component.ts 732 = legacy, only its spec uses it) · products (725) · event-dish-wizard (550) · backup (266) · receipt-scan-dialog (231).
 - services/: api-event (189), api-dish (146), api-lookup, api-menu, api-product, api-tool, api-dashboard, excel-export, backup, inventory (receipts), receipt-scan.
 - core/: services/base-api.service.ts (environment.apiUrl), lookup.service.ts (303), unit-conversion, theme, connection-status, storage; models/api.models.ts (770, snake_case API contracts), index.ts (UI wrappers), enums.ts; constants/app.constants.ts; utils/hebrew-date.util.ts.
 - models/menu.model.ts is still used — check imports before adding types.

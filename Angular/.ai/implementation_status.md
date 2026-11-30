@@ -18,6 +18,8 @@ Note: local DB data is dummy data; the user allows overwriting it when needed (s
 | Menus | `שולחן מתוק` (id 7) and `תפריט שבת` (id 4) exist locally; split-Shabbat as event option was removed by user | — |
 Alembic head: p9e0f1a2b3c4. All migrations applied locally with backups.
 
+- 2026-11-30 Dashboard UI redesign (dashboard.ts/html/scss only, same API data): hero + period, KPI cards, revenue/cost/profit chart, upcoming-events timeline restored, profitability table, inventory bar + low-stock list, quick actions. tsc OK + visual check; no spec for dashboard.ts.
+
 ## Printed documents (2026-11-24, branch docs/printed-documents; source docs/catering-todo/sources/caterer-document-instructions-2026-11.md)
 - All docs on Ginsberger letterhead (assets/blank*.png downscaled). waiter-pdf = serving instructions (hall, phone, floor, seating sides, setting text from workbook, per-dish quantity/serving mode/vessel/cutlery/add-ons, accompanying products). catering-pdf = packing list (replaces unclear "event summary"): food, drinks/rolls, tablecloths, setting, central tools, spare, waiter tools per event/per waiter, extras, boxes. delivery-sheet = driver out (before-leaving + on-arrival checks, 5 stages). NEW return-sheet/pdf = driver return.
 - New fields: events.seating_sides JSON, event_calculation_settings.tablecloth_split JSON (migration q0f1a2b3c4d5, NOT yet applied locally). Tests: test_event_documents.py.
