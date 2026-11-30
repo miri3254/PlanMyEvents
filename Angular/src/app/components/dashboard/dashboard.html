@@ -1,430 +1,325 @@
-<div class="dashboard-container">
-  <!-- Header with Period Selector -->
-  <div class="page-header dashboard-header">
-    <div class="page-icon">
-      <i class="pi pi-chart-bar"></i>
+<div class="dash" dir="rtl">
+
+  <!-- ===== Hero ===== -->
+  <header class="hero">
+    <div class="hero-bg" aria-hidden="true">
+      <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
     </div>
-    <div class="page-title">
-      <h1>לוח בקרה - רווחיות</h1>
-      <p>{{ profitability?.period_label || 'סקירת רווחיות העסק' }}</p>
+    <div class="hero-main">
+      <div class="hero-text">
+        <span class="hero-eyebrow"><i class="pi pi-sun"></i> {{ greeting }} · {{ today | date:'fullDate' }}</span>
+        <h1>לוח בקרה</h1>
+        <p>{{ profitability?.period_label || 'סקירת רווחיות, אירועים ומלאי במבט אחד' }}</p>
+      </div>
+      <div class="hero-actions">
+        <a class="cta" routerLink="/events/new" pRipple>
+          <i class="pi pi-plus"></i><span>אירוע חדש</span>
+        </a>
+        <div class="period-bar">
+          <p-selectButton
+            [options]="periodOptions"
+            [(ngModel)]="selectedPeriod"
+            (onChange)="onPeriodChange()"
+            optionLabel="label"
+            optionValue="value"
+            [allowEmpty]="false"
+            styleClass="period-select">
+          </p-selectButton>
+          <button type="button" class="icon-btn" (click)="loadDashboardData()" pTooltip="רענון נתונים" tooltipPosition="bottom" [disabled]="loading">
+            <i class="pi pi-refresh" [class.pi-spin]="loading"></i>
+          </button>
+        </div>
+      </div>
     </div>
-    <div class="header-actions">
-        <p-selectButton 
-          [options]="periodOptions" 
-          [(ngModel)]="selectedPeriod"
-          (onChange)="onPeriodChange()"
-          optionLabel="label" 
-          optionValue="value"
-          styleClass="shadow-none">
-        </p-selectButton>
-        <p-button 
-          icon="pi pi-refresh" 
-          severity="secondary" 
-          [outlined]="true"
-          [loading]="loading"
-          (onClick)="loadDashboardData()"
-          pTooltip="רענן נתונים"
-          styleClass="p-button-rounded bg-white">
-        </p-button>
+
+    <!-- Hero quick strip -->
+    <div class="hero-strip" *ngIf="profitability">
+      <div class="strip-item">
+        <i class="pi pi-calendar"></i>
+        <div><strong>{{ profitability.total_events }}</strong><span>אירועים בתקופה</span></div>
+      </div>
+      <div class="strip-item">
+        <i class="pi pi-users"></i>
+        <div><strong>{{ profitability.total_guests | number }}</strong><span>אורחים</span></div>
+      </div>
+      <div class="strip-item">
+        <i class="pi pi-wallet"></i>
+        <div><strong>{{ formatCurrency(profitability.avg_profit_per_event) }}</strong><span>רווח ממוצע לאירוע</span></div>
+      </div>
+      <div class="strip-item">
+        <i class="pi pi-user"></i>
+        <div><strong>{{ formatCurrency(profitability.avg_profit_per_guest) }}</strong><span>רווח ממוצע לאורח</span></div>
+      </div>
     </div>
+  </header>
+
+  <!-- ===== Loading skeleton ===== -->
+  <div class="kpis" *ngIf="loading && !profitability">
+    <div class="kpi skeleton" *ngFor="let s of [1,2,3,4]"></div>
   </div>
 
-  <!-- Main KPI Cards Row -->
-  <div class="kpi-grid mb-5" *ngIf="profitability">
-    <!-- Total Revenue -->
-    <p-card class="kpi-card h-full">
-      <ng-template pTemplate="content">
-        <div class="flex flex-column align-items-center justify-content-center text-center h-full gap-3 py-2">
-          <div class="stat-icon bg-orange-100 m-0">
-            <i class="pi pi-dollar text-orange-600"></i>
-          </div>
-          <div>
-            <div class="text-500 mb-2 font-bold text-sm">הכנסות</div>
-            <div class="text-3xl font-bold text-orange-600">{{ formatCurrency(profitability.total_revenue) }}</div>
-            <div class="flex align-items-center justify-content-center mt-3 font-semibold" *ngIf="profitability.revenue_vs_last_period !== 0">
-              <i [class]="getChangeIcon(profitability.revenue_vs_last_period)" 
-                 [ngClass]="getChangeClass(profitability.revenue_vs_last_period)"></i>
-              <span class="mr-1" [ngClass]="getChangeClass(profitability.revenue_vs_last_period)">
-                {{ formatPercent(Math.abs(profitability.revenue_vs_last_period)) }}
-              </span>
-              <span class="text-500 ml-1 font-medium" style="font-size:0.8rem;text-transform:none">מהתקופה הקודמת</span>
-            </div>
-          </div>
-        </div>
-      </ng-template>
-    </p-card>
+  <!-- ===== KPI cards ===== -->
+  <section class="kpis" *ngIf="profitability">
+    <article class="kpi kpi-revenue">
+      <div class="kpi-top">
+        <span class="kpi-icon"><i class="pi pi-wallet"></i></span>
+        <span class="delta" *ngIf="profitability.revenue_vs_last_period !== 0"
+              [class.up]="profitability.revenue_vs_last_period > 0"
+              [class.down]="profitability.revenue_vs_last_period < 0"
+              pTooltip="לעומת התקופה הקודמת" tooltipPosition="top">
+          <i [class]="getChangeIcon(profitability.revenue_vs_last_period)"></i>
+          {{ formatPercent(Math.abs(profitability.revenue_vs_last_period)) }}
+        </span>
+      </div>
+      <span class="kpi-label">הכנסות</span>
+      <span class="kpi-value">{{ formatCurrency(profitability.total_revenue) }}</span>
+      <span class="kpi-foot">ממוצע לאירוע {{ formatCurrency(profitability.avg_revenue_per_event) }}</span>
+    </article>
 
-    <!-- Total Costs -->
-    <p-card class="kpi-card h-full">
-      <ng-template pTemplate="content">
-        <div class="flex flex-column align-items-center justify-content-center text-center h-full gap-3 py-2">
-          <div class="stat-icon bg-blue-100 m-0">
-            <i class="pi pi-credit-card text-blue-600"></i>
-          </div>
-          <div>
-            <div class="text-500 mb-2 font-bold text-sm">עלויות</div>
-            <div class="text-3xl font-bold" style="color: #475569;">{{ formatCurrency(profitability.total_cost) }}</div>
-            <div class="text-500 mt-3 font-medium flex justify-content-center align-items-center" style="text-transform:none; font-size:0.85rem;">
-              <i class="pi pi-chart-pie ml-2 text-purple-600"></i>
-              {{ formatPercent(100 - profitability.profit_margin_percent) }} מההכנסות
-            </div>
-          </div>
-        </div>
-      </ng-template>
-    </p-card>
+    <article class="kpi kpi-cost">
+      <div class="kpi-top">
+        <span class="kpi-icon"><i class="pi pi-shopping-cart"></i></span>
+      </div>
+      <span class="kpi-label">עלויות</span>
+      <span class="kpi-value">{{ formatCurrency(profitability.total_cost) }}</span>
+      <div class="kpi-meter">
+        <span [style.width.%]="clampPercent(100 - profitability.profit_margin_percent)"></span>
+      </div>
+      <span class="kpi-foot">{{ formatPercent(100 - profitability.profit_margin_percent) }} מההכנסות</span>
+    </article>
 
-    <!-- Total Profit -->
-    <p-card class="kpi-card h-full">
-      <ng-template pTemplate="content">
-        <div class="flex flex-column align-items-center justify-content-center text-center h-full gap-3 py-2">
-          <div class="stat-icon bg-green-100 m-0">
-            <i class="pi pi-chart-line text-green-600"></i>
-          </div>
-          <div>
-            <div class="text-500 mb-2 font-bold text-sm">רווח גולמי</div>
-            <div class="text-3xl font-bold" [ngClass]="getProfitClass(profitability.total_profit)">
-              {{ formatCurrency(profitability.total_profit) }}
-            </div>
-            <div class="flex align-items-center justify-content-center mt-3 font-semibold" *ngIf="profitability.profit_vs_last_period !== 0">
-              <i [class]="getChangeIcon(profitability.profit_vs_last_period)" 
-                 [ngClass]="getChangeClass(profitability.profit_vs_last_period)"></i>
-              <span class="mr-1" [ngClass]="getChangeClass(profitability.profit_vs_last_period)">
-                {{ formatPercent(Math.abs(profitability.profit_vs_last_period)) }}
-              </span>
-              <span class="text-500 ml-1 font-medium" style="font-size:0.8rem;text-transform:none">מהתקופה הקודמת</span>
-            </div>
-          </div>
-        </div>
-      </ng-template>
-    </p-card>
+    <article class="kpi kpi-profit">
+      <div class="kpi-top">
+        <span class="kpi-icon"><i class="pi pi-chart-line"></i></span>
+        <span class="delta" *ngIf="profitability.profit_vs_last_period !== 0"
+              [class.up]="profitability.profit_vs_last_period > 0"
+              [class.down]="profitability.profit_vs_last_period < 0"
+              pTooltip="לעומת התקופה הקודמת" tooltipPosition="top">
+          <i [class]="getChangeIcon(profitability.profit_vs_last_period)"></i>
+          {{ formatPercent(Math.abs(profitability.profit_vs_last_period)) }}
+        </span>
+      </div>
+      <span class="kpi-label">רווח גולמי</span>
+      <span class="kpi-value" [class.negative]="profitability.total_profit < 0">{{ formatCurrency(profitability.total_profit) }}</span>
+      <span class="kpi-foot">{{ profitability.completed_events }} אירועים הסתיימו</span>
+    </article>
 
-    <!-- Profit Margin -->
-    <p-card class="kpi-card h-full">
-      <ng-template pTemplate="content">
-        <div class="flex flex-column align-items-center justify-content-center text-center h-full gap-3 py-2">
-          <div class="stat-icon bg-purple-100 m-0">
-            <i class="pi pi-percentage text-purple-600"></i>
-          </div>
-          <div>
-            <div class="text-500 mb-2 font-bold text-sm">אחוז רווחיות</div>
-            <div class="text-3xl font-bold text-purple-600">
-              {{ formatPercent(profitability.profit_margin_percent) }}
-            </div>
-            <div class="mt-3">
-              <p-tag [severity]="getMarginSeverity(profitability.profit_margin_percent)" 
-                     [value]="profitability.profit_margin_percent >= 20 ? 'טוב' : profitability.profit_margin_percent >= 10 ? 'סביר' : 'נמוך'"
-                     styleClass="px-3" [rounded]="true">
-              </p-tag>
-            </div>
-          </div>
-        </div>
-      </ng-template>
-    </p-card>
-  </div>
+    <article class="kpi kpi-margin">
+      <div class="kpi-top">
+        <span class="kpi-icon"><i class="pi pi-percentage"></i></span>
+        <span class="margin-pill" [ngClass]="'sev-' + getMarginSeverity(profitability.profit_margin_percent)">
+          {{ getMarginLabel(profitability.profit_margin_percent) }}
+        </span>
+      </div>
+      <span class="kpi-label">אחוז רווחיות</span>
+      <div class="ring-row">
+        <span class="kpi-value">{{ formatPercent(profitability.profit_margin_percent) }}</span>
+        <svg class="ring" viewBox="0 0 36 36" aria-hidden="true">
+          <circle class="ring-track" cx="18" cy="18" r="15.9"></circle>
+          <circle class="ring-fill" *ngIf="profitability.profit_margin_percent > 0" cx="18" cy="18" r="15.9"
+                  [attr.stroke-dasharray]="clampPercent(profitability.profit_margin_percent) + ' 100'"></circle>
+        </svg>
+      </div>
+    </article>
+  </section>
 
-  <!-- Secondary Stats Row -->
-  <div class="kpi-grid mb-5" *ngIf="profitability">
-    <p-card class="stat-card-mini h-full">
-      <ng-template pTemplate="content">
-        <div class="flex flex-column align-items-center justify-content-center text-center h-full gap-3 py-2">
-          <div class="stat-icon-mini bg-orange-100 text-orange-600 m-0">
-            <i class="pi pi-calendar"></i>
-          </div>
+  <!-- ===== Chart + Upcoming ===== -->
+  <section class="row row-2-1">
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <span class="title-icon ti-orange"><i class="pi pi-chart-bar"></i></span>
           <div>
-            <div class="text-500 mb-2 font-bold text-sm">סה"כ אירועים</div>
-            <div class="text-2xl font-bold text-900">{{ profitability.total_events }}</div>
+            <h3>מגמות הכנסות ורווח</h3>
+            <span class="panel-sub">לפי חודש</span>
           </div>
         </div>
-      </ng-template>
-    </p-card>
-    
-    <p-card class="stat-card-mini h-full">
-      <ng-template pTemplate="content">
-        <div class="flex flex-column align-items-center justify-content-center text-center h-full gap-3 py-2">
-          <div class="stat-icon-mini bg-purple-100 text-purple-600 m-0">
-            <i class="pi pi-users"></i>
-          </div>
-          <div>
-            <div class="text-500 mb-2 font-bold text-sm">סה"כ אורחים</div>
-            <div class="text-2xl font-bold text-900">{{ profitability.total_guests }}</div>
-          </div>
+      </div>
+      <div class="chart-wrap">
+        <p-chart *ngIf="hasTrendData"
+                 type="bar" [data]="revenueChartData" [options]="revenueChartOptions" height="320px">
+        </p-chart>
+        <div class="empty" *ngIf="!hasTrendData">
+          <i class="pi" [ngClass]="loading ? 'pi-spin pi-spinner' : 'pi-chart-bar'"></i>
+          <span>{{ loading ? 'טוען נתונים…' : 'אין עדיין נתונים לתקופה זו' }}</span>
         </div>
-      </ng-template>
-    </p-card>
-    
-    <p-card class="stat-card-mini h-full">
-      <ng-template pTemplate="content">
-        <div class="flex flex-column align-items-center justify-content-center text-center h-full gap-3 py-2">
-          <div class="stat-icon-mini bg-blue-100 text-blue-600 m-0">
-            <i class="pi pi-wallet"></i>
-          </div>
-          <div>
-            <div class="text-500 mb-2 font-bold text-sm">רווח ממוצע לאירוע</div>
-            <div class="text-2xl font-bold text-900">{{ formatCurrency(profitability.avg_profit_per_event) }}</div>
-          </div>
-        </div>
-      </ng-template>
-    </p-card>
-    
-    <p-card class="stat-card-mini h-full">
-      <ng-template pTemplate="content">
-        <div class="flex flex-column align-items-center justify-content-center text-center h-full gap-3 py-2">
-          <div class="stat-icon-mini bg-green-100 text-green-600 m-0">
-            <i class="pi pi-user"></i>
-          </div>
-          <div>
-            <div class="text-500 mb-2 font-bold text-sm">רווח ממוצע לאורח</div>
-            <div class="text-2xl font-bold text-900">{{ formatCurrency(profitability.avg_profit_per_guest) }}</div>
-          </div>
-        </div>
-      </ng-template>
-    </p-card>
-  </div>
-
-  <!-- Charts Row -->
-  <div class="grid mb-5">
-    <!-- Revenue/Profit Trend Chart -->
-    <div class="col-12 lg:col-8">
-      <p-card class="chart-card h-full">
-        <ng-template pTemplate="header">
-          <div class="card-header-custom">
-            <h3 class="text-lg font-semibold text-900 m-0">
-              <i class="pi pi-chart-line ml-2"></i>מגמות הכנסות ורווח
-            </h3>
-          </div>
-        </ng-template>
-        <ng-template pTemplate="content">
-          <div class="chart-container" style="height: 350px;">
-            <p-chart 
-              type="line" 
-              [data]="revenueChartData" 
-              [options]="revenueChartOptions"
-              class="w-full h-full"
-              *ngIf="revenueChartData">
-            </p-chart>
-            <div *ngIf="!revenueChartData" class="flex align-items-center justify-content-center h-full">
-              <i class="pi pi-spin pi-spinner text-4xl text-400"></i>
-            </div>
-          </div>
-        </ng-template>
-      </p-card>
+      </div>
     </div>
 
-    <!-- Expense Breakdown Chart -->
-    <!-- <div class="col-12 lg:col-4">
-      <p-card class="chart-card h-full">
-        <ng-template pTemplate="header">
-          <div class="card-header-custom">
-            <h3 class="text-lg font-semibold text-900 m-0">
-              <i class="pi pi-chart-pie ml-2"></i>התפלגות הוצאות
-            </h3>
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <span class="title-icon ti-violet"><i class="pi pi-calendar-clock"></i></span>
+          <div>
+            <h3>אירועים קרובים</h3>
+            <span class="panel-sub">30 הימים הקרובים</span>
           </div>
-        </ng-template>
-        <ng-template pTemplate="content">
-          <div class="chart-container" style="height: 350px;">
-            <p-chart 
-              type="doughnut" 
-              [data]="expenseChartData" 
-              [options]="expenseChartOptions"
-              class="w-full h-full"
-              *ngIf="expenseChartData">
-            </p-chart>
-            <div *ngIf="!expenseChartData" class="flex align-items-center justify-content-center h-full">
-              <span class="text-500">אין נתוני הוצאות</span>
+        </div>
+        <span class="count-chip" *ngIf="upcomingEvents.length">{{ upcomingEvents.length }}</span>
+      </div>
+
+      <ul class="timeline" *ngIf="upcomingEvents.length; else noUpcoming">
+        <li *ngFor="let event of upcomingEvents.slice(0, 5)" [routerLink]="['/events', event.id]" class="tl-item">
+          <div class="date-tile">
+            <span class="d">{{ event.date | date:'d' }}</span>
+            <span class="m">{{ event.date | date:'MMM' }}</span>
+          </div>
+          <div class="tl-body">
+            <div class="tl-name">{{ event.name }}</div>
+            <div class="tl-meta">
+              <span><i class="pi pi-users"></i>{{ event.guest_count }}</span>
+              <span *ngIf="event.event_time"><i class="pi pi-clock"></i>{{ event.event_time }}</span>
+              <span *ngIf="event.city"><i class="pi pi-map-marker"></i>{{ event.city }}</span>
             </div>
           </div>
-        </ng-template>
-      </p-card>
+          <div class="tl-side">
+            <span class="status" [ngClass]="'sev-' + getStatusSeverity(event.status)">{{ event.status }}</span>
+            <span class="days">{{ getDaysUntilLabel(event.date) }}</span>
+          </div>
+        </li>
+      </ul>
+      <ng-template #noUpcoming>
+        <div class="empty small">
+          <i class="pi pi-calendar"></i>
+          <span>אין אירועים בחודש הקרוב</span>
+          <a routerLink="/events/new" class="link">יצירת אירוע</a>
+        </div>
+      </ng-template>
+      <a routerLink="/events" class="panel-link" *ngIf="upcomingEvents.length > 5">
+        לכל האירועים <i class="pi pi-arrow-left"></i>
+      </a>
     </div>
-  </div> -->
+  </section>
 
-  <!-- Events Table and Inventory Row -->
-  <div class="grid mb-5">
-    <!-- Events Profitability Table -->
-    <div class="col-12 lg:col-8">
-      <p-card class="events-card h-full">
+  <!-- ===== Table + Inventory / Actions ===== -->
+  <section class="row row-2-1">
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <span class="title-icon ti-green"><i class="pi pi-list-check"></i></span>
+          <div>
+            <h3>רווחיות לפי אירוע</h3>
+            <span class="panel-sub">{{ profitability?.events_profitability?.length || 0 }} אירועים בתקופה</span>
+          </div>
+        </div>
+        <a routerLink="/events" class="panel-link inline">כל האירועים <i class="pi pi-arrow-left"></i></a>
+      </div>
+
+      <div class="highlights" *ngIf="profitability?.most_profitable_event || profitability?.highest_margin_event">
+        <a class="hl" *ngIf="profitability?.most_profitable_event as e" [routerLink]="['/events', e.event_id]">
+          <i class="pi pi-trophy"></i>
+          <div><span>הרווחי ביותר</span><strong>{{ e.event_name }}</strong></div>
+          <b>{{ formatCurrency(e.gross_profit) }}</b>
+        </a>
+        <a class="hl" *ngIf="profitability?.highest_margin_event as e" [routerLink]="['/events', e.event_id]">
+          <i class="pi pi-star-fill"></i>
+          <div><span>אחוז הרווח הגבוה</span><strong>{{ e.event_name }}</strong></div>
+          <b>{{ formatPercent(e.profit_margin_percent) }}</b>
+        </a>
+      </div>
+
+      <p-table
+        [value]="profitability?.events_profitability || []"
+        [rows]="6"
+        [paginator]="(profitability?.events_profitability?.length || 0) > 6"
+        styleClass="dash-table"
+        [tableStyle]="{ 'min-width': '40rem' }">
         <ng-template pTemplate="header">
-          <div class="card-header-custom flex justify-content-between align-items-center">
-            <h3 class="m-0">
-              <i class="pi pi-list"></i>רווחיות לפי אירוע
-            </h3>
-            <p-button 
-              label="כל האירועים" 
-              icon="pi pi-arrow-left" 
-              iconPos="left"
-              [text]="true" 
-              routerLink="/events"
-              styleClass="text-orange-600 hover:bg-orange-50 font-bold p-2">
-            </p-button>
-          </div>
+          <tr>
+            <th>אירוע</th>
+            <th>תאריך</th>
+            <th>אורחים</th>
+            <th>הכנסה</th>
+            <th>עלות</th>
+            <th>רווח</th>
+            <th>רווחיות</th>
+          </tr>
         </ng-template>
-        <ng-template pTemplate="content">
-          <p-table 
-            [value]="profitability?.events_profitability || []" 
-            [rows]="5"
-            [paginator]="true"
-            [rowsPerPageOptions]="[5, 10, 20]"
-            styleClass="p-datatable-sm"
-            [tableStyle]="{'min-width': '40rem'}">
-            <ng-template pTemplate="header">
-              <tr>
-                <th>אירוע</th>
-                <th>תאריך</th>
-                <th>אורחים</th>
-                <th>הכנסה</th>
-                <th>עלות</th>
-                <th>רווח</th>
-                <th>% רווחיות</th>
-              </tr>
-            </ng-template>
-            <ng-template pTemplate="body" let-event>
-              <tr>
-                <td>
-                  <a [routerLink]="['/events', event.event_id]" class="text-orange-600 hover:text-orange-700 font-bold no-underline">
-                    {{ event.event_name }}
-                  </a>
-                </td>
-                <td class="text-500 font-medium">{{ event.event_date | date:'dd/MM/yyyy' }}</td>
-                <td><p-badge [value]="event.guest_count" severity="secondary" styleClass="bg-purple-100 text-purple-700"></p-badge></td>
-                <td class="text-blue-600 font-bold">{{ formatCurrency(event.revenue) }}</td>
-                <td class="text-orange-500">{{ formatCurrency(event.total_cost) }}</td>
-                <td class="font-bold" [ngClass]="getProfitClass(event.gross_profit)">{{ formatCurrency(event.gross_profit) }}</td>
-                <td>
-                  <p-tag [severity]="getMarginSeverity(event.profit_margin_percent)" 
-                         [value]="formatPercent(event.profit_margin_percent)">
-                  </p-tag>
-                </td>
-              </tr>
-            </ng-template>
-            <ng-template pTemplate="emptymessage">
-              <tr>
-                <td colspan="7" class="text-center p-4">
-                  <i class="pi pi-inbox text-4xl text-400 mb-3 block"></i>
-                  <span class="text-500">אין אירועים בתקופה זו</span>
-                </td>
-              </tr>
-            </ng-template>
-          </p-table>
-        </ng-template>
-      </p-card>
-    </div>
-
-    <!-- Inventory Summary + Quick Actions -->
-    <div class="col-12 lg:col-4 flex flex-column gap-4">
-      <!-- Inventory Summary -->
-      <p-card class="inventory-card" *ngIf="inventory">
-        <ng-template pTemplate="header">
-          <div class="card-header-custom">
-            <h3 class="m-0 flex align-items-center gap-2">
-              <i class="pi pi-box text-orange-600 bg-orange-100 p-2 border-round-xl"></i>סטטוס מלאי
-            </h3>
-          </div>
-        </ng-template>
-        <ng-template pTemplate="content">
-          <div class="mb-4 bg-f8fafc p-3 border-round-xl border-1 surface-border">
-            <div class="flex justify-content-between mb-2 align-items-center">
-              <span class="text-600 font-bold">בריאות מלאי</span>
-              <p-tag [value]="inventory.healthy_stock_count + '/' + inventory.total_products" severity="success" [rounded]="true"></p-tag>
-            </div>
-            <p-progressBar 
-              [value]="getInventoryHealthPercent()" 
-              [showValue]="false"
-              [style]="{ height: '10px' }">
-            </p-progressBar>
-            
-            <div class="flex justify-content-between text-sm mt-3 pt-3 border-top-1 surface-border">
-              <span class="text-500 font-bold">שווי מלאי כולל:</span>
-              <span class="font-bold text-lg text-900">{{ formatCurrency(inventory.total_value) }}</span>
-            </div>
-          </div>
-
-          <div class="inventory-stats-group">
-            <div class="inv-stat-box success">
-              <div class="inv-stat-val">{{ inventory.healthy_stock_count }}</div>
-              <div class="inv-stat-lbl">תקין</div>
-            </div>
-            <div class="inv-stat-box warning">
-              <div class="inv-stat-val">{{ inventory.low_stock_count }}</div>
-              <div class="inv-stat-lbl">נמוך</div>
-            </div>
-            <div class="inv-stat-box danger">
-              <div class="inv-stat-val">{{ inventory.out_of_stock_count }}</div>
-              <div class="inv-stat-lbl">אזל</div>
-            </div>
-          </div>
-
-          <p-button 
-            label="ניהול מלאי מורחב" 
-            icon="pi pi-arrow-left" 
-            iconPos="left"
-            [outlined]="true" 
-            styleClass="w-full mt-4 p-button-secondary font-bold"
-            routerLink="/products">
-          </p-button>
-        </ng-template>
-      </p-card>
-
-      <!-- Quick Actions -->
-      <p-card class="quick-actions-card">
-        <ng-template pTemplate="header">
-          <div class="card-header-custom pb-0">
-            <h3 class="m-0"><i class="pi pi-bolt mr-2 text-purple-600"></i>פעולות מהירות</h3>
-          </div>
-        </ng-template>
-        <ng-template pTemplate="content">
-          <div class="quick-actions-grid mt-2">
-            <div *ngFor="let action of quickActions" class="quick-action-button">
-              <p-button 
-                [label]="action.label"
-                [icon]="action.icon"
-                [routerLink]="action.route"
-                class="w-full h-full"
-                pRipple>
-              </p-button>
-            </div>
-          </div>
-        </ng-template>
-      </p-card>
-    </div>
-  </div>
-
-  <!-- Upcoming Events Row -->
-  <!-- <div class="grid" *ngIf="upcomingEvents.length > 0">
-    <div class="col-12">
-      <p-card class="upcoming-card">
-        <ng-template pTemplate="header">
-          <div class="card-header-custom flex justify-content-between align-items-center">
-            <h3 class="m-0 text-xl">
-              <i class="pi pi-calendar-plus ml-2 text-orange-500"></i>אירועים קרובים
-            </h3>
-            <p-badge [value]="upcomingEvents.length.toString()" styleClass="bg-purple-100 text-purple-700"></p-badge>
-          </div>
-        </ng-template>
-        <ng-template pTemplate="content">
-          <div class="upcoming-grid">
-            <div *ngFor="let event of upcomingEvents.slice(0, 4)" class="upcoming-event-card cursor-pointer"
-                 [routerLink]="['/events', event.id]">
-              <div class="flex justify-content-between align-items-start mb-3">
-                <span class="event-title m-0">{{ event.name }}</span>
-                <p-tag [severity]="getStatusSeverity(event.status)" [value]="event.status" [rounded]="true"></p-tag>
+        <ng-template pTemplate="body" let-event>
+          <tr>
+            <td><a [routerLink]="['/events', event.event_id]" class="ev-link">{{ event.event_name }}</a></td>
+            <td class="muted">{{ event.event_date | date:'dd/MM/yy' }}</td>
+            <td><span class="guests">{{ event.guest_count }}</span></td>
+            <td class="num">{{ formatCurrency(event.revenue) }}</td>
+            <td class="num muted">{{ formatCurrency(event.total_cost) }}</td>
+            <td class="num strong" [class.neg]="event.gross_profit < 0" [class.pos]="event.gross_profit > 0">{{ formatCurrency(event.gross_profit) }}</td>
+            <td>
+              <div class="margin-cell">
+                <div class="mini-bar"><span [ngClass]="'sev-' + getMarginSeverity(event.profit_margin_percent)" [style.width.%]="clampPercent(event.profit_margin_percent)"></span></div>
+                <span class="mv">{{ formatPercent(event.profit_margin_percent) }}</span>
               </div>
-              <div class="event-detail">
-                <i class="pi pi-calendar"></i>
-                <span class="ml-2">{{ event.date | date:'dd/MM/yyyy' }}</span>
-                <span *ngIf="event.event_time" class="mr-2">{{ event.event_time }}</span>
-              </div>
-              <div class="event-detail">
-                <i class="pi pi-users"></i>
-                <span class="ml-2">{{ event.guest_count }} אורחים</span>
-              </div>
-              <div class="event-detail" *ngIf="event.city">
-                <i class="pi pi-map-marker"></i>
-                <span class="ml-2">{{ event.city }}</span>
-              </div>
+            </td>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="emptymessage">
+          <tr>
+            <td colspan="7">
+              <div class="empty small"><i class="pi pi-inbox"></i><span>אין אירועים בתקופה זו</span></div>
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </div>
+
+    <div class="side-stack">
+      <!-- Inventory -->
+      <div class="panel" *ngIf="inventory">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span class="title-icon ti-blue"><i class="pi pi-box"></i></span>
+            <div>
+              <h3>מצב מלאי</h3>
+              <span class="panel-sub">{{ inventory.total_products }} מוצרים</span>
             </div>
           </div>
-        </ng-template>
-      </p-card>
-    </div> -->
-  </div>
+          <span class="health" [ngClass]="'h-' + getInventoryHealthColor()">{{ getInventoryHealthPercent() | number:'1.0-0' }}% תקין</span>
+        </div>
+
+        <div class="stack-bar" *ngIf="inventory.total_products > 0">
+          <span class="seg ok" [style.flex-grow]="inventory.healthy_stock_count" pTooltip="תקין"></span>
+          <span class="seg low" [style.flex-grow]="inventory.low_stock_count" pTooltip="נמוך"></span>
+          <span class="seg out" [style.flex-grow]="inventory.out_of_stock_count" pTooltip="אזל"></span>
+        </div>
+
+        <div class="inv-legend">
+          <div class="lg ok"><span class="dot"></span><b>{{ inventory.healthy_stock_count }}</b><small>תקין</small></div>
+          <div class="lg low"><span class="dot"></span><b>{{ inventory.low_stock_count }}</b><small>נמוך</small></div>
+          <div class="lg out"><span class="dot"></span><b>{{ inventory.out_of_stock_count }}</b><small>אזל</small></div>
+        </div>
+
+        <div class="inv-value">
+          <span>שווי מלאי כולל</span>
+          <strong>{{ formatCurrency(inventory.total_value) }}</strong>
+        </div>
+
+        <ul class="alerts" *ngIf="lowStockItems.length">
+          <li *ngFor="let item of lowStockItems">
+            <i class="pi pi-exclamation-triangle"></i>
+            <span class="an">{{ item.name }}</span>
+            <span class="aq" *ngIf="item.min_stock_level; else qtyOnly">{{ item.quantity_in_stock | number:'1.0-2' }} / {{ item.min_stock_level | number:'1.0-2' }}</span>
+            <ng-template #qtyOnly><span class="aq out">{{ item.quantity_in_stock > 0 ? (item.quantity_in_stock | number:'1.0-2') : 'אזל' }}</span></ng-template>
+          </li>
+        </ul>
+
+        <a routerLink="/products" class="panel-link">לניהול המלאי <i class="pi pi-arrow-left"></i></a>
+      </div>
+
+      <!-- Quick actions -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span class="title-icon ti-amber"><i class="pi pi-bolt"></i></span>
+            <h3>פעולות מהירות</h3>
+          </div>
+        </div>
+        <div class="actions">
+          <a *ngFor="let action of quickActions" class="action" [ngClass]="'ac-' + action.color" [routerLink]="action.route" pRipple>
+            <span class="ac-icon"><i [class]="action.icon"></i></span>
+            <span class="ac-text"><b>{{ action.label }}</b><small>{{ action.description }}</small></span>
+            <i class="pi pi-chevron-left ac-arrow"></i>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
 </div>
