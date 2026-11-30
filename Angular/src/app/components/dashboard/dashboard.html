@@ -1,12 +1,14 @@
 <div class="dashboard-container">
   <!-- Header with Period Selector -->
-  <div class="dashboard-header mb-5">
-    <div class="flex align-items-center justify-content-between flex-wrap gap-3">
-      <div>
-        <h1 class="gradient-text mb-1">לוח בקרה - רווחיות</h1>
-        <p class="text-600 m-0 font-medium">{{ profitability?.period_label || 'סקירת רווחיות העסק' }}</p>
-      </div>
-      <div class="flex align-items-center gap-3">
+  <div class="page-header dashboard-header">
+    <div class="page-icon">
+      <i class="pi pi-chart-bar"></i>
+    </div>
+    <div class="page-title">
+      <h1>לוח בקרה - רווחיות</h1>
+      <p>{{ profitability?.period_label || 'סקירת רווחיות העסק' }}</p>
+    </div>
+    <div class="header-actions">
         <p-selectButton 
           [options]="periodOptions" 
           [(ngModel)]="selectedPeriod"
@@ -24,7 +26,6 @@
           pTooltip="רענן נתונים"
           styleClass="p-button-rounded bg-white">
         </p-button>
-      </div>
     </div>
   </div>
 

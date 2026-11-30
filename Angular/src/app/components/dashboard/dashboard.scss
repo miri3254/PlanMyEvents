@@ -1,79 +1,36 @@
 // Dashboard Container Redesign
 .dashboard-container {
+  // page padding / width come from the app shell (app.scss)
   direction: rtl;
-  font-family: 'Heebo', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  padding: 2rem;
-  max-width: 1600px;
-  margin: 0 auto;
-  min-height: 100vh;
-  background-color: #f8fafc;
-
-  @media (max-width: 768px) {
-    padding: 1rem;
-  }
+  font-family: inherit;
 }
 
-// Global Dashboard Typography & Gradients
-.gradient-text {
-  background: linear-gradient(135deg, #f97316 0%, #a855f7 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
 
-// Header Styles
-.dashboard-header {
-  margin-bottom: 2.5rem;
-  padding: 1.5rem 2rem;
-  background: white;
-  border-radius: 20px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
-  border: 1px solid rgba(249, 115, 22, 0.1);
-  position: relative;
-  overflow: hidden;
+// Page header, icon tile, title and actions are owned by the global
+// design system (src/styles.scss, section 4). Do not redefine them here.
 
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 6px;
-    height: 100%;
-    background: linear-gradient(to bottom, #f97316, #a855f7);
-  }
-
-  h1 {
-    font-size: 2.25rem !important;
-    font-weight: 800;
-    margin-bottom: 0.5rem;
-    color: #1e293b;
-  }
-
-  .text-600 {
-    font-size: 1.1rem;
-    color: #64748b;
-  }
-
+.dashboard-container .dashboard-header {
   .p-selectbutton .p-button {
-    border-radius: 12px;
+    border-radius: var(--radius-md);
     margin: 0 0.2rem;
-    
+
     &.p-highlight {
-      background: linear-gradient(135deg, #f97316, #ea580c);
+      background: var(--gradient-primary);
       border-color: transparent;
-      color: white;
-      box-shadow: 0 4px 12px rgba(249, 115, 22, 0.3);
+      color: var(--on-primary);
+      box-shadow: var(--shadow-glow);
     }
   }
 }
 
+
 // Card Global Styling
 ::ng-deep .p-card {
-  border-radius: 24px !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.03) !important;
-  border: 1px solid rgba(226, 232, 240, 0.8) !important;
+  border-radius: var(--radius-xl) !important;
+  box-shadow: var(--shadow-lg) !important;
+  border: 1px solid hsla(36, 20%, 88%, 0.8) !important;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  background: white !important;
+  background: var(--card-bg) !important;
   height: 100%;
 
   .p-card-body {
@@ -82,8 +39,8 @@
 
   &:hover {
     transform: translateY(-5px);
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.06) !important;
-    border-color: rgba(249, 115, 22, 0.3) !important;
+    box-shadow: var(--shadow-lg) !important;
+    border-color: hsla(24, 95%, 53%, 0.3) !important;
   }
 }
 
@@ -112,21 +69,10 @@
     justify-content: center;
   }
 
-  &::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(135deg, rgba(249, 115, 22, 0.02) 0%, rgba(168, 85, 247, 0.02) 100%);
-    pointer-events: none;
-  }
-
   .stat-icon {
     width: 64px;
     height: 64px;
-    border-radius: 18px;
+    border-radius: var(--radius-lg);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -141,24 +87,24 @@
     
     // Icon Gradients
     &.bg-orange-100 { 
-      background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%) !important;
-      box-shadow: 0 8px 16px rgba(249, 115, 22, 0.15);
-      i { color: #f97316 !important; }
+      background: linear-gradient(135deg, var(--primary-light) 0%, var(--primary-light) 100%) !important;
+      box-shadow: var(--shadow-glow);
+      i { color: var(--primary) !important; }
     }
     &.bg-purple-100 { 
-      background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%) !important;
-      box-shadow: 0 8px 16px rgba(168, 85, 247, 0.15);
-      i { color: #a855f7 !important; }
+      background: linear-gradient(135deg, var(--primary-light) 0%, var(--primary-light) 100%) !important;
+      box-shadow: var(--shadow-glow);
+      i { color: var(--primary-dark) !important; }
     }
     &.bg-blue-100 { 
-      background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
-      box-shadow: 0 8px 16px rgba(59, 130, 246, 0.15);
-      i { color: #3b82f6 !important; }
+      background: linear-gradient(135deg, var(--info-soft) 0%, var(--info-soft) 100%) !important;
+      box-shadow: 0 8px 16px hsla(217, 91%, 60%, 0.15);
+      i { color: var(--info) !important; }
     }
     &.bg-green-100 { 
-      background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%) !important;
-      box-shadow: 0 8px 16px rgba(34, 197, 94, 0.15);
-      i { color: #22c55e !important; }
+      background: linear-gradient(135deg, var(--success-soft) 0%, var(--success-soft) 100%) !important;
+      box-shadow: var(--shadow-glow);
+      i { color: var(--success) !important; }
     }
   }
 
@@ -167,7 +113,7 @@
   }
 
   .text-500 {
-    color: #64748b !important;
+    color: var(--muted-foreground) !important;
     text-transform: uppercase;
     letter-spacing: 0.5px;
     font-size: 0.85rem;
@@ -177,14 +123,14 @@
   .text-3xl {
     font-size: 2rem !important;
     font-weight: 800;
-    color: #0f172a;
+    color: var(--foreground);
     letter-spacing: -0.5px;
   }
 }
 
 // Mini Stat Cards
 .stat-card-mini {
-  border-radius: 20px !important;
+  border-radius: var(--radius-xl) !important;
   height: 100%;
   aspect-ratio: 1;
   display: flex;
@@ -201,7 +147,7 @@
   .stat-icon-mini {
     width: 54px;
     height: 54px;
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -224,17 +170,17 @@
 .chart-card {
   .card-header-custom {
     padding-bottom: 1.5rem;
-    border-bottom: 1px solid #f1f5f9;
+    border-bottom: 1px solid var(--surface-subtle);
     margin-bottom: 1.5rem;
     
     h3 {
       font-size: 1.25rem;
-      color: #1e293b;
+      color: var(--foreground);
       display: flex;
       align-items: center;
       
       i {
-        background: linear-gradient(135deg, #f97316, #a855f7);
+        background: linear-gradient(135deg, var(--primary), var(--primary-dark));
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
         font-size: 1.4rem;
@@ -247,17 +193,17 @@
 .events-card {
   ::ng-deep .p-datatable {
     .p-datatable-header {
-      background: white;
+      background: var(--card-bg);
       border: none;
       padding: 0;
     }
     
     .p-datatable-thead > tr > th {
-      background: #f8fafc;
-      color: #64748b;
+      background: var(--surface-subtle);
+      color: var(--muted-foreground);
       font-weight: 700;
       border: none;
-      border-bottom: 2px solid #e2e8f0;
+      border-bottom: 2px solid var(--border);
       padding: 1rem;
       
       &:first-child { border-radius: 0 12px 12px 0; }
@@ -268,14 +214,14 @@
       transition: background-color 0.2s;
       
       &:hover {
-        background-color: #f8fafc !important;
+        background-color: var(--surface-subtle) !important;
       }
       
       > td {
         padding: 1rem;
         border: none;
-        border-bottom: 1px solid #f1f5f9;
-        color: #334155;
+        border-bottom: 1px solid var(--surface-subtle);
+        color: var(--foreground);
         font-weight: 500;
       }
     }
@@ -291,11 +237,11 @@
 }
 
 .upcoming-event-card {
-  background: white;
-  border-radius: 16px;
+  background: var(--card-bg);
+  border-radius: var(--radius-lg);
   padding: 1.5rem;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 4px 15px rgba(0,0,0,0.02);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
   transition: all 0.3s ease;
   position: relative;
   overflow: hidden;
@@ -310,15 +256,15 @@
     right: 0;
     width: 4px;
     height: 100%;
-    background: linear-gradient(to bottom, #a855f7, #f97316);
+    background: linear-gradient(to bottom, var(--primary-dark), var(--primary));
     opacity: 0;
     transition: opacity 0.3s ease;
   }
 
   &:hover {
     transform: translateY(-5px);
-    box-shadow: 0 12px 25px rgba(249, 115, 22, 0.1);
-    border-color: rgba(168, 85, 247, 0.2);
+    box-shadow: var(--shadow-glow);
+    border-color: hsla(14, 90%, 48%, 0.2);
     
     &::before {
       opacity: 1;
@@ -328,20 +274,20 @@
   .event-title {
     font-size: 1.15rem;
     font-weight: 800;
-    color: #0f172a;
+    color: var(--foreground);
     margin-bottom: 1rem;
   }
 
   .event-detail {
     display: flex;
     align-items: center;
-    color: #64748b;
+    color: var(--muted-foreground);
     font-size: 0.95rem;
     margin-bottom: 0.75rem;
     font-weight: 500;
 
     i {
-      color: #a855f7;
+      color: var(--primary-dark);
       margin-left: 0.75rem;
       width: 20px;
       text-align: center;
@@ -360,10 +306,10 @@
     ::ng-deep .p-button {
       height: 100%;
       padding: 1.25rem 1rem;
-      border-radius: 16px;
+      border-radius: var(--radius-lg);
       border: 2px solid transparent;
-      background: #f8fafc;
-      color: #334155;
+      background: var(--surface-subtle);
+      color: var(--foreground);
       font-weight: 700;
       transition: all 0.2s;
       display: flex;
@@ -373,7 +319,7 @@
 
       .p-button-icon {
         font-size: 1.8rem;
-        background: linear-gradient(135deg, #f97316, #a855f7);
+        background: linear-gradient(135deg, var(--primary), var(--primary-dark));
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
         margin: 0 !important;
@@ -384,9 +330,9 @@
       }
 
       &:hover {
-        background: white;
-        border-color: #f97316;
-        box-shadow: 0 8px 20px rgba(249, 115, 22, 0.1);
+        background: var(--card-bg);
+        border-color: var(--primary);
+        box-shadow: var(--shadow-glow);
         transform: translateY(-2px);
       }
     }
@@ -401,11 +347,11 @@
 
   .inv-stat-box {
     flex: 1;
-    background: #f8fafc;
-    border-radius: 16px;
+    background: var(--surface-subtle);
+    border-radius: var(--radius-lg);
     padding: 1.25rem 0.5rem;
     text-align: center;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--border);
     transition: transform 0.2s;
 
     &:hover {
@@ -421,36 +367,36 @@
     .inv-stat-lbl {
       font-size: 0.8rem;
       font-weight: 700;
-      color: #64748b;
+      color: var(--muted-foreground);
       margin-top: 0.25rem;
     }
 
     &.success {
-      background: #f0fdf4;
-      border-color: #bbf7d0;
-      .inv-stat-val { color: #16a34a; }
+      background: var(--success-soft);
+      border-color: var(--success-soft);
+      .inv-stat-val { color: var(--success-dark); }
     }
     &.warning {
-      background: #fefce8;
-      border-color: #fef08a;
-      .inv-stat-val { color: #ca8a04; }
+      background: var(--warning-soft);
+      border-color: var(--warning-soft);
+      .inv-stat-val { color: var(--warning-dark); }
     }
     &.danger {
-      background: #fef2f2;
-      border-color: #fecaca;
-      .inv-stat-val { color: #dc2626; }
+      background: var(--danger-soft);
+      border-color: var(--danger-soft);
+      .inv-stat-val { color: var(--danger-dark); }
     }
   }
 }
 
 // Progress Bar Customization
 ::ng-deep .p-progressbar {
-  border-radius: 10px;
-  background: #f1f5f9;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
   
   .p-progressbar-value {
-    background: linear-gradient(90deg, #f97316, #a855f7);
-    border-radius: 10px;
+    background: linear-gradient(90deg, var(--primary), var(--primary-dark));
+    border-radius: var(--radius-sm);
   }
 }
 
@@ -487,11 +433,11 @@
 .font-medium { font-weight: 500 !important; }
 
 // Utility colors matching brand
-.text-purple-600 { color: #a855f7 !important; }
-.text-orange-600 { color: #f97316 !important; }
-.bg-purple-100 { background-color: #f3e8ff !important; }
-.bg-orange-100 { background-color: #ffedd5 !important; }
-.bg-gradient-primary { background: linear-gradient(135deg, #f97316 0%, #ea580c 100%) !important; color: white; }
+.text-purple-600 { color: var(--primary-dark) !important; }
+.text-orange-600 { color: var(--primary) !important; }
+.bg-purple-100 { background-color: var(--primary-light) !important; }
+.bg-orange-100 { background-color: var(--primary-light) !important; }
+.bg-gradient-primary { background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%) !important; color: var(--on-primary); }
 
 
 // Inventory Card
@@ -537,19 +483,19 @@
 }
 
 // Profit Colors
-.text-green-500 { color: rgb(34, 197, 94) !important; }
-.text-red-500 { color: rgb(239, 68, 68) !important; }
-.text-gray-500 { color: rgb(107, 114, 128) !important; }
+.text-green-500 { color: hsl(142, 71%, 45%) !important; }
+.text-red-500 { color: hsl(0, 84%, 60%) !important; }
+.text-gray-500 { color: hsl(220, 9%, 46%) !important; }
 
 // Inventory status backgrounds
-.bg-green-50 { background-color: rgba(34, 197, 94, 0.1) !important; }
-.bg-yellow-50 { background-color: rgba(234, 179, 8, 0.1) !important; }
-.bg-red-50 { background-color: rgba(239, 68, 68, 0.1) !important; }
+.bg-green-50 { background-color: hsla(142, 71%, 45%, 0.1) !important; }
+.bg-yellow-50 { background-color: hsla(45, 93%, 47%, 0.1) !important; }
+.bg-red-50 { background-color: hsla(0, 84%, 60%, 0.1) !important; }
 
 .text-green-700 { color: rgb(21, 128, 61) !important; }
 .text-yellow-600 { color: rgb(202, 138, 4) !important; }
 .text-yellow-700 { color: rgb(161, 98, 7) !important; }
-.text-red-700 { color: rgb(185, 28, 28) !important; }
+.text-red-700 { color: hsl(0, 74%, 42%) !important; }
 
 // Select Button RTL
 ::ng-deep .p-selectbutton {
@@ -568,9 +514,9 @@
 
 // Progress Bar
 ::ng-deep .p-progressbar {
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   
   .p-progressbar-value {
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
   }
 }

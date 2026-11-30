@@ -230,24 +230,24 @@ export class DashboardComponent implements OnInit {
         {
           label: 'הכנסות',
           data: trends.map(t => t.total_revenue),
-          borderColor: '#36A2EB',
-          backgroundColor: 'rgba(54, 162, 235, 0.2)',
+          borderColor: 'hsl(24, 95%, 53%)',
+          backgroundColor: 'hsla(24, 95%, 53%, 0.18)',
           fill: true,
           tension: 0.4
         },
         {
           label: 'עלויות',
           data: trends.map(t => t.total_cost),
-          borderColor: '#FF6384',
-          backgroundColor: 'rgba(255, 99, 132, 0.2)',
+          borderColor: 'hsl(0, 84%, 60%)',
+          backgroundColor: 'hsla(0, 84%, 60%, 0.18)',
           fill: true,
           tension: 0.4
         },
         {
           label: 'רווח',
           data: trends.map(t => t.gross_profit),
-          borderColor: '#4BC0C0',
-          backgroundColor: 'rgba(75, 192, 192, 0.2)',
+          borderColor: 'hsl(142, 71%, 45%)',
+          backgroundColor: 'hsla(142, 71%, 45%, 0.18)',
           fill: true,
           tension: 0.4
         }
@@ -260,8 +260,8 @@ export class DashboardComponent implements OnInit {
       labels: expenses.map(e => e.category),
       datasets: [{
         data: expenses.map(e => e.amount),
-        backgroundColor: expenses.map(e => e.color || '#999'),
-        hoverBackgroundColor: expenses.map(e => (e.color || '#999') + 'CC')
+        backgroundColor: expenses.map(e => e.color || 'hsl(25, 8%, 45%)'),
+        hoverBackgroundColor: expenses.map(e => (e.color || 'hsl(25, 8%, 45%)') + 'CC')
       }]
     };
 
@@ -271,7 +271,7 @@ export class DashboardComponent implements OnInit {
       datasets: [{
         label: 'רווח גולמי',
         data: trends.map(t => t.gross_profit),
-        backgroundColor: trends.map(t => t.gross_profit >= 0 ? '#4BC0C0' : '#FF6384'),
+        backgroundColor: trends.map(t => t.gross_profit >= 0 ? 'hsl(142, 71%, 45%)' : 'hsl(0, 84%, 60%)'),
         borderRadius: 8
       }]
     };

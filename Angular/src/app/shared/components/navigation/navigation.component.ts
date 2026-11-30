@@ -326,11 +326,11 @@ type EventFormState = {
       justify-content: center;
       gap: 16px;
       padding: 16px 24px;
-      background: linear-gradient(135deg, #dc2626, #b91c1c);
-      color: white;
+      background: linear-gradient(135deg, var(--danger), var(--danger-dark));
+      color: var(--on-primary);
       font-size: 1rem;
       text-align: center;
-      box-shadow: 0 4px 20px rgba(220, 38, 38, 0.4);
+      box-shadow: 0 4px 20px hsla(0, 84%, 60%, 0.4);
     }
 
     .connection-banner .banner-content i.pi-exclamation-triangle {
@@ -357,7 +357,7 @@ type EventFormState = {
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      color: white;
+      color: var(--on-primary);
       transition: background 0.2s;
     }
 
@@ -376,7 +376,7 @@ type EventFormState = {
       align-items: center;
       gap: 6px;
       padding: 8px 14px;
-      border-radius: 20px;
+      border-radius: var(--radius-xl);
       font-size: 0.85rem;
       font-weight: 600;
       cursor: pointer;
@@ -384,29 +384,29 @@ type EventFormState = {
     }
 
     .connection-status-indicator.connected {
-      background: linear-gradient(135deg, rgba(34, 197, 94, 0.15), rgba(22, 163, 74, 0.15));
-      color: #16a34a;
-      border: 1px solid rgba(34, 197, 94, 0.3);
+      background: linear-gradient(135deg, hsla(142, 71%, 45%, 0.15), hsla(142, 72%, 33%, 0.15));
+      color: var(--success-dark);
+      border: 1px solid hsla(142, 71%, 45%, 0.3);
     }
 
     .connection-status-indicator.connected:hover {
-      background: linear-gradient(135deg, rgba(34, 197, 94, 0.25), rgba(22, 163, 74, 0.25));
+      background: linear-gradient(135deg, hsla(142, 71%, 45%, 0.25), hsla(142, 72%, 33%, 0.25));
     }
 
     .connection-status-indicator.disconnected {
-      background: linear-gradient(135deg, rgba(220, 38, 38, 0.15), rgba(185, 28, 28, 0.15));
-      color: #dc2626;
-      border: 1px solid rgba(220, 38, 38, 0.3);
+      background: linear-gradient(135deg, hsla(0, 84%, 60%, 0.15), hsla(0, 74%, 42%, 0.15));
+      color: var(--danger-dark);
+      border: 1px solid hsla(0, 84%, 60%, 0.3);
       animation: attention 2s infinite;
     }
 
     .connection-status-indicator.disconnected:hover {
-      background: linear-gradient(135deg, rgba(220, 38, 38, 0.25), rgba(185, 28, 28, 0.25));
+      background: linear-gradient(135deg, hsla(0, 84%, 60%, 0.25), hsla(0, 74%, 42%, 0.25));
     }
 
     @keyframes attention {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.4); }
-      50% { box-shadow: 0 0 0 6px rgba(220, 38, 38, 0); }
+      0%, 100% { box-shadow: 0 0 0 0 hsla(0, 84%, 60%, 0.4); }
+      50% { box-shadow: 0 0 0 6px hsla(0, 84%, 60%, 0); }
     }
 
   .connection-status-indicator .pi {
@@ -417,14 +417,15 @@ type EventFormState = {
       position: sticky;
       top: 0;
       z-index: 1000;
-      background: white;
-      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+      background: var(--card-bg);
+      box-shadow: var(--shadow-sm);
+      border-bottom: 1px solid var(--border);
     }
 
     .gradient-header {
       height: 4px;
       width: 100%;
-      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      background: var(--gradient-primary);
     }
 
     .nav-container {
@@ -468,11 +469,11 @@ type EventFormState = {
       align-items: center;
       gap: 8px;
       padding: 10px 16px;
-      border-radius: 8px;
+      border-radius: var(--radius-xs);
       text-decoration: none;
       color: var(--foreground);
-      font-weight: 500;
-      transition: all 0.3s ease;
+      font-weight: 600;
+      transition: all 0.25s ease;
       border: 2px solid transparent;
     }
 
@@ -482,8 +483,8 @@ type EventFormState = {
     }
 
     .menu-item.active {
-      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-      color: white;
+      background: var(--gradient-primary);
+      color: var(--on-primary);
       box-shadow: var(--shadow-glow);
     }
 
@@ -506,7 +507,7 @@ type EventFormState = {
         hsla(24, 95%, 53%, 0.1), 
         hsla(14, 90%, 48%, 0.1));
       border: 2px solid hsla(24, 95%, 53%, 0.2);
-      border-radius: 8px;
+      border-radius: var(--radius-xs);
       color: var(--primary);
       font-weight: 600;
       font-size: 0.875rem;
@@ -523,15 +524,13 @@ type EventFormState = {
       padding: 0 18px 0 20px !important;
       border: 0 !important;
       outline: 0 !important;
-      border-radius: 999px !important;
-      background: linear-gradient(135deg, #f97316 0%, #ea580c 52%, #c2410c 100%) !important;
-      color: #ffffff !important;
-      font-weight: 800;
+      border-radius: var(--radius-md) !important;
+      background: var(--gradient-primary) !important;
+      color: var(--on-primary) !important;
+      font-weight: 700;
       letter-spacing: 0;
-      box-shadow: 0 12px 24px rgba(234, 88, 12, 0.24) !important;
-      transition: none !important;
-      transform: none !important;
-      filter: none !important;
+      box-shadow: var(--shadow-glow) !important;
+      transition: box-shadow 0.25s ease, transform 0.25s ease, background 0.25s ease !important;
       white-space: nowrap;
     }
 
@@ -562,12 +561,10 @@ type EventFormState = {
       padding: 0 18px 0 20px !important;
       border: 0 !important;
       outline: 0 !important;
-      background: linear-gradient(135deg, #f97316 0%, #ea580c 52%, #c2410c 100%) !important;
-      color: #ffffff !important;
-      box-shadow: 0 12px 24px rgba(234, 88, 12, 0.24) !important;
-      filter: none !important;
-      transform: none !important;
-      transition: none !important;
+      background: var(--gradient-primary-hover) !important;
+      color: var(--on-primary) !important;
+      box-shadow: var(--shadow-hover) !important;
+      transform: translateY(-1px);
     }
 
     /* Event Form Styles */
