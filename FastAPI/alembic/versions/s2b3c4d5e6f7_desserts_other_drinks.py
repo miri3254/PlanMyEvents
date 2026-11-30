@@ -2,7 +2,7 @@
 from alembic import op
 import sqlalchemy as sa
 revision = 's2b3c4d5e6f7'
-down_revision = 'q0f1a2b3c4d5'
+down_revision = 'r1a2b3c4d5e6'  # linearized 2026-11-30 (was a second head on q0)
 branch_labels = None
 depends_on = None
 

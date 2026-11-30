@@ -5,6 +5,7 @@ import { ExcelExportService } from '../../services/excel-export.service';
 import { Subject, EMPTY, forkJoin, of, Observable } from 'rxjs';
 import { takeUntil, map, catchError, finalize } from 'rxjs/operators';
 import { LoadingOverlayComponent } from '../../shared/loading-overlay/loading-overlay.component';
+import { StockCountDraft } from '../../shared/stock-count-draft';
 import { ApiProductService } from '../../services/api-product.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
 import { Product } from '../../core/models';
@@ -12,6 +13,7 @@ import { ApiProduct, ProductCreate, ProductUpdate, LookupValue } from '../../cor
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
+import { TextareaModule } from 'primeng/textarea';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { CardModule } from 'primeng/card';
 import { TagModule } from 'primeng/tag';
@@ -24,7 +26,6 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { CheckboxModule } from 'primeng/checkbox';
 import { DividerModule } from 'primeng/divider';
 import { TooltipModule } from 'primeng/tooltip';
-import { TabsModule } from 'primeng/tabs';
 
 const FALLBACK_INVENTORY_STATUSES = ['במלאי', 'מלאי נמוך', 'אין במלאי'];
 const FALLBACK_PRODUCT_CATEGORIES = ['ירקות', 'בצק', 'ירקות עלים ועשבי תיבול', 'פירות', 'קטניות', 'דגנים', 'פסטה וקמחים', 'מוצרים יבשים', 'ביצים', 'מוצרי בשר ועוף', 'דגים', 'מוצרי חלב', 'שמנים ושומנים', 'תבלינים ואבקות מרק', 'רטבים ממרחים', 'שימורים', 'אגוזים זרעים ופירות יבשים', 'אפייה קינוחים וממתיקים', 'נוזלים', 'שתיה', 'קפואים'];
@@ -38,6 +39,7 @@ const FALLBACK_PRODUCT_CATEGORIES = ['ירקות', 'בצק', 'ירקות עלי�
     ButtonModule,
     DialogModule,
     InputTextModule,
+    TextareaModule,
     InputNumberModule,
     CardModule,
     TagModule,
@@ -49,7 +51,6 @@ const FALLBACK_PRODUCT_CATEGORIES = ['ירקות', 'בצק', 'ירקות עלי�
     CheckboxModule,
     DividerModule,
     TooltipModule,
-    TabsModule,
     LoadingOverlayComponent
   ],
   templateUrl: './products.html',
@@ -84,12 +85,13 @@ export class ProductsComponent implements OnInit, OnDestroy {
   private readonly destroy$ = new Subject<void>();
   
   // UI state
-  viewMode: 'table' | 'grid' = 'table';
   searchValue: string = '';
   filterInventoryStatus: string = '';
   productDialog: boolean = false;
   submitted: boolean = false;
   isLoading = true;
+  stockCount = new StockCountDraft();
+  isSavingStock = false;
   
   // Sorting state
   sortField: string = '';
@@ -274,10 +276,6 @@ export class ProductsComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  setViewMode(mode: 'table' | 'grid'): void {
-    this.viewMode = mode;
-  }
-
   applyFilters(): void {
     // First, filter the products
     this.filteredProducts = this.products.filter(product => {
@@ -341,10 +339,6 @@ export class ProductsComponent implements OnInit, OnDestroy {
     this.searchValue = '';
     this.filterInventoryStatus = '';
     this.applyFilters();
-  }
-
-  toggleView(): void {
-    this.viewMode = this.viewMode === 'table' ? 'grid' : 'table';
   }
 
   openNew(): void {
@@ -525,6 +519,60 @@ export class ProductsComponent implements OnInit, OnDestroy {
     } else {
       this.selectedProducts = [];
     }
+  }
+
+  // ========================================
+  // Stock count mode (edit the whole stock column, save changed rows)
+  // ========================================
+
+  startStockCount(): void {
+    this.stockCount.start(this.products);
+  }
+
+  cancelStockCount(): void {
+    if (this.stockCount.changes().length === 0) {
+      this.stockCount.reset();
+      return;
+    }
+    this.confirmationService.confirm({
+      message: 'יש שינויים שלא נשמרו. לבטל אותם?',
+      header: 'ביטול ספירת מלאי',
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'כן, לבטל',
+      rejectLabel: 'המשך ספירה',
+      accept: () => this.stockCount.reset()
+    });
+  }
+
+  saveStockCount(): void {
+    const changes = this.stockCount.changes();
+    if (changes.length === 0) {
+      this.stockCount.reset();
+      return;
+    }
+    this.isSavingStock = true;
+    forkJoin(changes.map(change =>
+      this.productService.updateProduct(change.id, { quantity_in_stock: change.quantity }).pipe(
+        map(() => true),
+        catchError(error => {
+          console.error('Error updating stock:', error);
+          return of(false);
+        })
+      )
+    ))
+      .pipe(takeUntil(this.destroy$), finalize(() => this.isSavingStock = false))
+      .subscribe(results => {
+        const failed = results.filter(ok => !ok).length;
+        const saved = results.length - failed;
+        if (saved > 0) {
+          this.messageService.add({ severity: 'success', summary: 'המלאי עודכן', detail: `עודכנו ${saved} מוצרים`, life: 3000 });
+        }
+        if (failed > 0) {
+          this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: `עדכון ${failed} מוצרים נכשל`, life: 5000 });
+        }
+        this.stockCount.reset();
+        this.loadProducts();
+      });
   }
 
   // Inline editing methods for table

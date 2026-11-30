@@ -462,7 +462,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     this.eventService.addDishToEvent(this.eventId, {dish_id: dish.id, quantity, is_upgrade: true,
       extra_charge: dish.client_price || 0}).pipe(takeUntil(this.destroy$)).subscribe({next: event => {
         this.event = event; this.savingDishIds.delete(dish.id);
-      }, error: () => {this.savingDishIds.delete(dish.id); this.messageService.add({severity: 'error', summary: 'המנה לא נוספה'});}});
+      }, error: err => {this.savingDishIds.delete(dish.id); this.messageService.add({severity: 'error', summary: 'המנה לא נוספה', detail: typeof err?.error?.detail === 'string' ? err.error.detail : undefined});}});
   }
 
   removeFreeDish(dishId: number): void {
@@ -620,9 +620,9 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
         step.selectedDishIds.add(dish.dish_id);
         this.savingDishIds.delete(dish.dish_id);
       },
-      error: () => {
+      error: err => {
         this.savingDishIds.delete(dish.dish_id);
-        this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: 'לא ניתן להוסיף את המנה' });
+        this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: typeof err?.error?.detail === 'string' ? err.error.detail : 'לא ניתן להוסיף את המנה' });
       }
     });
   }

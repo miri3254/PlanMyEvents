@@ -255,3 +255,59 @@ def block(*parts) -> KeepTogether:
 
 def gap(height: float = 8) -> Spacer:
     return Spacer(1, height)
+
+
+# ── caterer-editable rich text (bold / underline / strike / highlight / lists) ──
+HIGHLIGHT = "#fde047"
+
+
+def _rtl_word(word: str) -> str:
+    from bidi.algorithm import get_display
+    return str(get_display(word, base_dir="R"))
+
+
+def _styled(word: str, word_styles: frozenset) -> str:
+    text = escape(_rtl_word(word))
+    if "bold" in word_styles:
+        text = f'<font name="HebrewBold">{text}</font>'
+    if "underline" in word_styles:
+        text = f"<u>{text}</u>"
+    if "strike" in word_styles:
+        text = f"<strike>{text}</strike>"
+    if "highlight" in word_styles:
+        text = f'<font backColor="{HIGHLIGHT}">{text}</font>'
+    return text
+
+
+def rich(html: str | None, kind: str = "body", width: float = CONTENT_W) -> list:
+    """Sanitized rich text -> RTL paragraphs. Wraps by logical words, then reverses word order per line
+    (Hebrew-only text; each word gets its own bidi pass so numbers like 050-123 keep their order)."""
+    from app.utils.rich_text import to_blocks
+
+    style = styles()[kind]
+    usable = max(20.0, width - 4)
+    space_w = stringWidth(" ", style.fontName, style.fontSize)
+    out = []
+    for block in to_blocks(html):
+        rendered: list[str] = []
+        for line_index, runs in enumerate(block["lines"]):
+            words: list[tuple[str, frozenset]] = []
+            if block["marker"] and line_index == 0:
+                words.append((block["marker"], frozenset()))
+            for text, run_styles in runs:
+                words += [(w, run_styles) for w in text.split(" ") if w]
+            current: list[tuple[str, frozenset]] = []
+            current_w = 0.0
+            for word, word_styles in words:
+                font = "HebrewBold" if "bold" in word_styles else style.fontName
+                w = stringWidth(word, font, style.fontSize)
+                if current and current_w + space_w + w > usable:
+                    rendered.append(" ".join(_styled(x, s) for x, s in reversed(current)))
+                    current, current_w = [], 0.0
+                current.append((word, word_styles))
+                current_w += (space_w if current_w else 0) + w
+            if current:
+                rendered.append(" ".join(_styled(x, s) for x, s in reversed(current)))
+        if rendered:
+            out.append(Paragraph("<br/>".join(rendered), style))
+    return out

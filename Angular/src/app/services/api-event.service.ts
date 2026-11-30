@@ -8,6 +8,9 @@ import {
   EventStatusUpdate,
   EventPriceUpdate,
   DeliveryNoteTemplate,
+  EventPricePreview,
+  DriverTextSection,
+  EventPricePreviewRequest,
   ApiEventDish,
   EventDishCreate,
   EventsQueryParams,
@@ -42,6 +45,22 @@ export class ApiEventService extends BaseApiService {
 
   getDeliveryNoteTemplates(): Observable<DeliveryNoteTemplate[]> {
     return this.get<DeliveryNoteTemplate[]>('/events/delivery-note-templates');
+  }
+
+  getDriverTexts(): Observable<DriverTextSection[]> {
+    return this.get<DriverTextSection[]>('/document-texts/driver');
+  }
+
+  saveDriverText(key: string, html: string): Observable<DriverTextSection[]> {
+    return this.put<DriverTextSection[]>(`/document-texts/driver/${key}`, { html });
+  }
+
+  resetDriverText(key: string): Observable<DriverTextSection[]> {
+    return this.delete<DriverTextSection[]>(`/document-texts/driver/${key}`);
+  }
+
+  previewEventPrice(request: EventPricePreviewRequest): Observable<EventPricePreview> {
+    return this.post<EventPricePreview>('/events/price-preview', request);
   }
 
   createEvent(event: EventCreate): Observable<ApiEvent> {

@@ -200,6 +200,8 @@
                 <span class="dishes-count-badge" *ngIf="cat.dish_mappings?.length">{{ cat.dish_mappings!.length }} מנות</span>
                 <p-button icon="pi pi-plus" size="small" [text]="true" severity="success"
                   pTooltip="הוסף מנה לקטגוריה" (onClick)="openDishPicker(cat)"></p-button>
+                <p-button icon="pi pi-pencil" size="small" [text]="true" severity="secondary"
+                  pTooltip="ערוך קטגוריה" (onClick)="openCategoryEdit(cat, subMeal.id)"></p-button>
                 <p-button icon="pi pi-trash" size="small" [text]="true" severity="danger"
                   pTooltip="מחק קטגוריה" (onClick)="deleteCategory(cat, subMeal)"></p-button>
               </div>
@@ -261,6 +263,8 @@
               <span class="dishes-count-badge" *ngIf="cat.dish_mappings?.length">{{ cat.dish_mappings!.length }} מנות</span>
               <p-button icon="pi pi-plus" size="small" [text]="true" severity="success"
                 pTooltip="הוסף מנה" (onClick)="openDishPicker(cat)"></p-button>
+              <p-button icon="pi pi-pencil" size="small" [text]="true" severity="secondary"
+                pTooltip="ערוך קטגוריה" (onClick)="openCategoryEdit(cat)"></p-button>
               <p-button icon="pi pi-trash" size="small" [text]="true" severity="danger"
                 pTooltip="מחק קטגוריה" (onClick)="deleteCategory(cat)"></p-button>
             </div>
@@ -489,50 +493,71 @@
   <!-- Category Form Dialog -->
   <p-dialog
     [(visible)]="categoryFormVisible"
-    [style]="{ width: '450px' }"
+    [style]="{ width: '620px', maxWidth: '95vw' }"
     [modal]="true"
     [draggable]="false"
+    [dismissableMask]="true"
     styleClass="menu-support-dialog"
-    header="הוספת קטגוריה">
+    [header]="editingCategoryId ? 'עריכת קטגוריה' : 'הוספת קטגוריה'">
 
-    <div class="form-field">
-      <label>שם הקטגוריה (עברית) *</label>
-      <input pInputText [(ngModel)]="categoryForm.nameHebrew" placeholder="לדוגמה: סלטים" class="w-full" />
-    </div>
-    <div class="form-field">
-      <label>שם מזהה (אנגלית)</label>
-      <input pInputText [(ngModel)]="categoryForm.name" placeholder="לדוגמה: salads" class="w-full" />
-    </div>
-    <div class="form-field" *ngIf="subMealsForSelect.length > 0">
-      <label>שייך לסעודה (אופציונלי)</label>
-      <p-select
-        [options]="subMealsForSelect"
-        optionLabel="label"
-        optionValue="value"
-        [(ngModel)]="categoryForm.subMealId"
-        placeholder="בחר סעודה או השאר ריק"
-        [showClear]="true"
-        class="w-full">
-      </p-select>
-    </div>
-    <div class="form-field">
-      <label>כמות לבחירה (quota)</label>
-      <p-inputnumber [(ngModel)]="categoryForm.quota" [min]="0" placeholder="כמות מנות לבחירה" class="w-full"></p-inputnumber>
-    </div>
-    <div class="form-field">
-      <label>סדר תצוגה</label>
-      <p-inputnumber [(ngModel)]="categoryForm.displayOrder" [min]="0" class="w-full"></p-inputnumber>
+    <div class="support-form">
+      <section class="support-form-group">
+        <h4 class="support-group-title"><i class="pi pi-tag"></i> פרטי הקטגוריה</h4>
+
+        <div class="support-field">
+          <label for="catName" class="support-label required">שם הקטגוריה</label>
+          <input id="catName" pInputText [(ngModel)]="categoryForm.nameHebrew"
+                 placeholder="לדוגמה: סלטים, דגים, מנות עיקריות" autofocus />
+        </div>
+
+        <div class="support-field" *ngIf="subMealsForSelect.length > 0">
+          <label class="support-label">שייך לסעודה</label>
+          <p-select
+            [options]="subMealsForSelect"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="categoryForm.subMealId"
+            placeholder="בחר סעודה או השאר ריק"
+            [showClear]="true"
+            appendTo="body"
+            styleClass="w-full">
+          </p-select>
+          <small class="support-hint">השאר ריק אם הקטגוריה שייכת לתפריט כולו</small>
+        </div>
+      </section>
+
+      <section class="support-form-group">
+        <h4 class="support-group-title"><i class="pi pi-sliders-h"></i> הגדרות בחירה</h4>
+
+        <div class="support-grid">
+          <div class="support-field">
+            <label class="support-label">כמות מנות לבחירה</label>
+            <p-inputnumber [(ngModel)]="categoryForm.quota" [min]="0"
+                           placeholder="ללא הגבלה" [showButtons]="true"
+                           buttonLayout="horizontal" styleClass="w-full"
+                           incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus"></p-inputnumber>
+            <small class="support-hint">כמה מנות הלקוח בוחר מהקטגוריה</small>
+          </div>
+          <div class="support-field">
+            <label class="support-label">סדר תצוגה</label>
+            <p-inputnumber [(ngModel)]="categoryForm.displayOrder" [min]="0"
+                           [showButtons]="true" buttonLayout="horizontal" styleClass="w-full"
+                           incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus"></p-inputnumber>
+            <small class="support-hint">מספר קטן מוצג ראשון</small>
+          </div>
+        </div>
+      </section>
     </div>
 
     <ng-template pTemplate="footer">
-      <p-button label="ביטול" severity="secondary" [text]="true" (onClick)="closeCategoryForm()"></p-button>
       <p-button
-        label="הוסף קטגוריה"
+        [label]="editingCategoryId ? 'שמור שינויים' : 'הוסף קטגוריה'"
         icon="pi pi-check"
         [loading]="categoryFormSubmitting"
         [disabled]="!categoryForm.nameHebrew"
         (onClick)="submitCategoryForm()">
       </p-button>
+      <p-button label="ביטול" severity="secondary" [text]="true" (onClick)="closeCategoryForm()"></p-button>
     </ng-template>
   </p-dialog>
 

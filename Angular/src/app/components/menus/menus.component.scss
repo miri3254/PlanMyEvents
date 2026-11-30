@@ -4,7 +4,7 @@
 
 .menus-page {
   padding: 1.5rem;
-  max-width: 1200px;
+  max-width: none;
   margin: 0 auto;
 }
 
@@ -382,4 +382,141 @@
 .edit-mode-name {
   font-weight: 600;
   min-width: 80px;
+}
+
+// ====================================
+// Support dialogs (category form) — 2026-11-30
+// ====================================
+
+.support-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding: 0.5rem 0.25rem;
+  overflow-x: hidden;
+}
+
+.support-form-group {
+  background: #fff;
+  border: 1px solid var(--border, #e7e5e4);
+  border-radius: 14px;
+  padding: 1.25rem 1.35rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.support-group-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-color, #292524);
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border, #e7e5e4);
+
+  i {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--primary-light);
+    color: var(--primary);
+    font-size: 0.95rem;
+  }
+}
+
+.support-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.1rem;
+
+  @media (max-width: 560px) { grid-template-columns: 1fr; }
+}
+
+.support-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+
+  > input,
+  ::ng-deep .p-select,
+  ::ng-deep .p-inputnumber {
+    width: 100%;
+  }
+
+  > input,
+  ::ng-deep .p-inputnumber-input,
+  ::ng-deep .p-select {
+    min-height: 48px;
+    font-size: 1.05rem;
+    border-radius: 10px;
+  }
+
+  > input,
+  ::ng-deep .p-inputnumber-input {
+    padding: 0.75rem 1rem;
+  }
+
+  ::ng-deep .p-inputnumber {
+    display: flex;
+    min-width: 0;
+  }
+
+  ::ng-deep .p-inputnumber-input {
+    text-align: center;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    width: 0 !important;
+    border-radius: 0;
+  }
+
+  ::ng-deep .p-select-label {
+    display: flex;
+    align-items: center;
+    font-size: 1.05rem;
+    padding: 0.75rem 1rem;
+  }
+
+  > input:focus,
+  ::ng-deep .p-inputnumber-input:focus,
+  ::ng-deep .p-select.p-focus {
+    border-color: var(--primary) !important;
+    box-shadow: 0 0 0 3px hsla(24, 95%, 53%, 0.18) !important;
+    outline: none;
+  }
+
+  ::ng-deep .p-inputnumber-button {
+    flex: 0 0 3rem;
+    width: 3rem;
+    min-height: 48px;
+    background: var(--primary-light);
+    border-color: var(--border, #e7e5e4);
+    color: var(--primary-dark);
+
+    &:hover { background: hsl(24, 95%, 90%); }
+  }
+}
+
+.support-label {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-color, #44403c);
+
+  &.required::after {
+    content: ' *';
+    color: #ef4444;
+    font-weight: 700;
+  }
+}
+
+.support-hint {
+  font-size: 0.82rem;
+  color: var(--text-color-secondary, #78716c);
 }

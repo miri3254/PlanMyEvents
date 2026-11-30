@@ -12,6 +12,7 @@ from app.models.menu import MenuTemplate, MenuSubMeal, MenuCategory, DishMenuMap
 from app.models.dish import Dish
 from app.core.constants import GUEST_COUNT_RULES
 from app.utils.errors import AppException
+from app.services.kosher_rules import allowed_dish_kosher, is_dish_allowed_in_menu, kosher_conflict_message
 from app.utils.app_logging import logger
 from app.services.tablecloth_rules import LEGACY_PROFILES
 
@@ -167,6 +168,8 @@ class MenuService:
                 "template_id": t.id,
                 "menu_type": menu_type,
                 "template_name": t.name,
+                "kosher_type": t.kosher_type,
+                "allowed_dish_kosher": allowed_dish_kosher(t.kosher_type),
                 "categories": categories,
             })
         return result
@@ -426,7 +429,17 @@ class MenuService:
 
     # ── Dish Mapping CRUD ─────────────────────────────────────────────
 
+    def _ensure_kosher_match(self, dish_id: int, category_id: int) -> None:
+        dish = self.db.query(Dish).filter(Dish.id == dish_id).first()
+        category = self.db.query(MenuCategory).filter(MenuCategory.id == category_id).first()
+        if not dish or not category:
+            return
+        template = category.template or (category.sub_meal.template if category.sub_meal else None)
+        if template and not is_dish_allowed_in_menu(template.kosher_type, dish.kosher_type):
+            raise AppException(400, kosher_conflict_message(dish.name, dish.kosher_type, template.name, template.kosher_type))
+
     def add_dish_mapping(self, data: dict) -> dict:
+        self._ensure_kosher_match(data.get("dish_id"), data.get("category_id"))
         mapping = DishMenuMapping(**data)
         self.db.add(mapping)
         self.db.commit()
@@ -448,6 +461,8 @@ class MenuService:
         mapping = self.db.query(DishMenuMapping).filter(DishMenuMapping.id == mapping_id).first()
         if not mapping:
             raise AppException(404, "שיוך מנה לא נמצא")
+        if "dish_id" in data or "category_id" in data:
+            self._ensure_kosher_match(data.get("dish_id", mapping.dish_id), data.get("category_id", mapping.category_id))
         for key, value in data.items():
             setattr(mapping, key, value)
         self.db.commit()

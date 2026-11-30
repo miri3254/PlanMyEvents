@@ -111,3 +111,58 @@ def test_document_title_is_family_plus_menu(db):
     e = event(db, 10, "תפריט בשרי")
     e.name = "כהן"
     assert EventDocumentsService.display_name(e) == "כהן – תפריט בשרי"
+
+
+def test_driver_texts_default_settings_and_event_copy(db):
+    """User 2026-11-30: driver instructions are rich text; Settings default, per-event copy wins."""
+    from app.services.document_text_service import DocumentTextService
+
+    e = _event_with_dishes(db)
+    svc = DocumentTextService(db)
+    assert "לקחת ארגז אחד בכל פעם" in svc.resolve("driver_stage_1", e.id)  # built-in (caterer email)
+    svc.set_default("driver_stage_3", '<p>לנסוע <b>לאט</b> <span style="background-color: yellow">מאוד</span><script>x</script></p>')
+    assert svc.resolve("driver_stage_3", e.id) == "<p>לנסוע <b>לאט</b> <mark>מאוד</mark>x</p>"
+    svc.replace_event_overrides(e.id, {"driver_stage_3": "<p>רק לאירוע הזה</p>", "unknown": "<p>x</p>"})
+    db.commit()
+    assert svc.event_overrides(e.id) == {"driver_stage_3": "<p>רק לאירוע הזה</p>"}
+    assert svc.resolve("driver_stage_3", None) == "<p>לנסוע <b>לאט</b> <mark>מאוד</mark>x</p>"
+    svc.replace_event_overrides(e.id, {"driver_stage_3": None})  # back to the default
+    assert svc.event_overrides(e.id) == {}
+    svc.reset_default("driver_stage_3")
+    assert "להאט בסיבובים" in svc.resolve("driver_stage_3", None)
+    for method in ("delivery_sheet_pdf", "return_sheet_pdf"):
+        assert getattr(EventDocumentsService(db), method)(e).getvalue().startswith(b"%PDF")
+
+
+def test_rich_text_renders_styles_and_numbers():
+    from app.utils import branded_pdf as B
+    from app.utils.rich_text import plain_text
+
+    html = "<ol><li>אחד <b>מודגש</b></li><li><s>מחוק</s> <mark>מודגש בצבע</mark> <u>קו</u></li></ol><p>טלפון 050-1234567</p>"
+    assert plain_text(html).splitlines() == ["1. אחד מודגש", "2. מחוק מודגש בצבע קו", "טלפון 050-1234567"]
+    paragraphs = B.rich(html)
+    assert len(paragraphs) == 3
+    assert "HebrewBold" in paragraphs[0].text and "strike" in paragraphs[1].text and "050-1234567" in paragraphs[2].text
+
+
+def test_owner_without_name_is_accepted():
+    from app.schemas.event import EventOwnerCreate
+
+    assert EventOwnerCreate(phone="050-1234567").name == ""
+    with pytest.raises(ValueError):
+        EventOwnerCreate(name=" ")
+
+
+def test_price_preview_follows_menu_guests_and_dishware(db):
+    from app.schemas.event import EventPricePreviewRequest
+
+    db.add(MenuTemplate(name="תפריט א", menu_type="תפריט א", kosher_type="בשרי",
+                        base_price_per_guest=100, real_dishes_extra_per_guest=10, min_guests=80))
+    db.commit()
+    svc = EventService(db)
+    out = svc.preview_pricing(EventPricePreviewRequest(menu_type="תפריט א", guest_count=50, is_real_dishes=True))
+    assert out["estimated_total"] == 100 * 50 + 10 * 50
+    assert out["min_guests"] == 80 and out["below_minimum"]
+    e = _event_with_dishes(db)  # 3 dishes on "תפריט בשרי"
+    out = svc.preview_pricing(EventPricePreviewRequest(event_id=e.id, menu_type="תפריט א", guest_count=90))
+    assert out["dishes_to_remove"] == 3 and out["estimated_total"] == 9000 and not out["below_minimum"]

@@ -16,6 +16,8 @@ from app.models.dish import Dish
 from app.models.event import Event, EventDeliveryNote
 from app.models.menu import MenuCategory, MenuSubMeal
 from app.services.event_calculation_service import EventCalculationService
+from app.core.driver_instructions import DRIVER_STAGE_KEYS, driver_lines, driver_title
+from app.services.document_text_service import DocumentTextService
 from app.utils import branded_pdf as B
 from app.utils.pdf_generator import _is_waiter_cutlery
 
@@ -34,77 +36,6 @@ PER_EVENT_WAITER_TOOLS = ["פלטה", "כף שטוחה למלצר מטבח", "כ
                           "מחתה עמוקה לאורז וכדומה", "מצקת לרוטב"]
 PER_WAITER_TOOLS = ["מגש שחור למנה ראשונה ואיסוף", "מלקחיים"]
 EXTRAS = ["כפפות", "אשפתונים", "מלחיות", "מלח", "ברכונים"]
-RETURN_FIXED = ["סירים", "טרמפוטים", "צידניות", "שתייה סגורה", "חד\"פ סגור"]
-
-STAGES = [
-    ("שלב 1 – מהמטבח לרכב", [
-        "לקחת ארגז אחד בכל פעם.",
-        "אם הקרטונים קלים, יציבים ולא גדושים – אפשר לסחוב אחד על השני בהצלבה.",
-        "להרים כל ארגז בשתי ידיים.",
-        "לשמור שהארגז יישאר ישר בהליכה ובהנחה.",
-        "אם כבד – לבקש עזרה. לא לגרור.",
-        "שקיות – לשים בתוך קרטון שלא ייקרעו.",
-        "מוצרים לקירור/הקפאה – להוציא אחרונים מהמטבח וראשונים מהרכב, ולהכניס מיד למקרר/מקפיא של האולם.",
-    ]),
-    ("שלב 2 – הנחה ברכב", [
-        "לשמור מראש מקום לסירים אם יש, לפי הגדלים.",
-        "חם ליד חם וקר ליד קר, שלא יחמיץ או יימס.",
-        "צידניות וקרטונים סגורים קשיחים – אפשר אחד על השני.",
-        "דברים עדינים – לא אחד על השני כלל. אסור לשים כבד על רך.",
-        "למלא חללים ברכב בקרטון/שקיות כדי שלא יזוזו בנסיעה.",
-        "לא לדחוס בכוח מה שלא נכנס – לחפש פתרון, לא לדחוס, לכווץ ולהזיק.",
-    ]),
-    ("שלב 3 – נסיעה", [
-        "להאט בסיבובים ובפסי האטה.",
-        "לדאוג שלא תהיה שמש על האוכל כל הנסיעה.",
-        "להדליק מזגן על טורבו כל הנסיעה והחנייה.",
-    ]),
-    ("שלב 4 – מהרכב למקום האירוע", [
-        "לקחת בכל פעם ארגז אחד בלבד.",
-        "אם הקרטונים קלים, יציבים ולא גדושים – אפשר לסחוב אחד על השני בהצלבה.",
-        "להרים כל ארגז בשתי ידיים.",
-        "לשמור את הארגז ישר גם בסחיבה וגם בהנחה.",
-        "אם כבד – מבקשים עזרה מהמלצרים.",
-        "לא לגרור.",
-        "אין לבקש עזרה מבעלי השמחה בשום אופן.",
-        "שקיות – לסחוב בתוך קרטון.",
-    ]),
-    ("שלב 5 – הנחה במקום האירוע", [
-        "מוצרים לקירור/הקפאה – להכניס מיד למקרר/מקפיא.",
-        "סירים שממשיכים לחימום – להדליק את הפלטה, לוודא שהיא עובדת ולהניח עליה.",
-    ]),
-]
-AESTHETICS = ("האסתטיקה והמקצועיות של עובדי העסק הן חלק חשוב בנראות העסק ובפרט ברושם הראשוני. אם משהו נשבר, נשפך "
-              "או איבד את צורתו – נפגעים השם והנראות של כל העסק ולא רק המנה. עדיף לקחת עוד 2 דקות בזהירות "
-              "מאשר שעתיים של תיקונים (ולא תמיד אפשר לתקן).")
-BEFORE_LEAVING = [
-    "להתעדכן מול המשרד לגבי שינויים של הרגע האחרון.",
-    "לספור את הארגזים ולהשוות לכמות הרשומה בדף.",
-    "לוודא שהשתייה והלחמניות הועמסו.",
-    "מוצרים לקירור/הקפאה הועמסו אחרונים.",
-]
-ON_ARRIVAL = [
-    "מוצרים לקירור/הקפאה הוכנסו מיד למקרר/מקפיא.",
-    "המקפיא עובד – אם לא, לחבר אותו ולבדוק שנדלק.",
-    "הפלטה דולקת – אם לא, לחבר אותה ולבדוק שנדלקת.",
-    "ספירת ארגזים והשוואה לכמות בדף – הכל הגיע.",
-    "השתייה במקרר – אם לא, להכניס למקפיא.",
-    "הלחמניות הגיעו – אם לא, לעדכן מיד את מנהל המשרד.",
-    "הציוד הונח רק במקום המוגדר, בתיאום עם איש הקשר בשטח.",
-    "ספירה חוזרת, השלמת הבדיקות ואישור איש הקשר – לפני העזיבה.",
-    "הודעה לבעלי הקייטרינג שהמשלוח נמסר והכל סודר.",
-]
-RETURN_INSTRUCTIONS = [
-    "לבדוק על השולחנות, במטבח ובפינות שלא נשאר שום מוצר של הקייטרינג.",
-    "לבדוק שלא חוזר לקייטרינג משהו שאינו של הקייטרינג.",
-    "אם יש שאלה על מוצר מסוים – להתקשר למנהל המשרד לברר.",
-    "לבדוק שכל כלי המלצר נארזו לפי המספור. אם חסר – לדווח מיד.",
-    "לבדוק את מספר המפות.",
-    "לבדוק שכל הצידניות חזרו.",
-    "לא לדפוק באמצע הלילה – להשאיר בחוץ ולעדכן מיד טלפונית אם עונים.",
-]
-
-
 def _fmt(value) -> str:
     try:
         number = float(value)
@@ -320,39 +251,48 @@ class EventDocumentsService:
         part("קרטונים", boxes)
         return B.build(f, footer_text=f"{event.name} – רשימת אריזה")
 
+    def _driver_text(self, event: Event, key: str) -> list:
+        """Caterer text block: this event's copy, else the Settings default, else the built-in text."""
+        return B.rich(DocumentTextService(self.db).resolve(key, event.id))
+
     def delivery_sheet_pdf(self, event: Event) -> BytesIO:
+        """Order follows the caterer's driver instructions (user 2026-11-30)."""
         ctx = self._context(event)
         f = B.title("דף הוראות למוביל – הלוך", self.display_name(event))
+        f += [B.block(B.section(driver_title("driver_before")), B.gap(3), *self._driver_text(event, "driver_before")), B.gap()]
         f += [B.section("פרטי האירוע ואנשי קשר"), B.gap(4), B.info_grid(self._header_pairs(event, ctx, driver=True)), B.gap()]
-        f += [B.section("גישה ופריקה"), B.gap(4), B.info_grid([
-            ("חניה קרובה", _yes(event.has_nearby_parking)), ("כניסה אחורית", _yes(event.has_back_entrance)),
-            ("דרוש עגלות", _yes(event.requires_carts)), ("מעלית", _yes(event.has_elevator)),
-            ("הערות גישה", event.access_notes), ("מיקום פריקה והנחת ציוד", event.equipment_dropoff_location),
-        ]), B.gap()]
         boxes = [(b.box_type, _fmt(b.quantity), b.notes or "", "") for b in event.boxes]
         total = sum(b.quantity or 0 for b in event.boxes)
-        f += [B.section(f"קרטונים – סה\"כ במערכת: {total}"), B.gap(3)]
+        f += [B.section(f"מספר וסוג קרטונים – סה\"כ במערכת: {total}"), B.gap(3)]
         if boxes:
             f.append(B.table(["סוג ארגז", "כמות במערכת", "הערה", "נספר בפועל"], boxes, [5, 3, 5, 3]))
         f += [B.paragraph("סה\"כ ארגזים שנספרו בפועל: ____________"), B.gap()]
+        f += [B.section("גישה ופריקה"), B.gap(4), B.info_grid([
+            ("חניה קרובה", _yes(event.has_nearby_parking)), ("כניסה אחורית", _yes(event.has_back_entrance)),
+            ("דרוש עגלות", _yes(event.requires_carts)), ("מעלית", _yes(event.has_elevator)),
+            ("הערות גישה", event.access_notes),
+            ("סוג כלים", event.dishware_type or ("כלים אמיתיים" if event.is_real_dishes else "חד פעמי")),
+            ("מיקום הפריקה והנחת הציוד", event.equipment_dropoff_location),
+        ]), B.gap()]
+        extra_texts = [(label, t) for label, t in (
+            ("תכולת המשלוח ומוצרים נלווים", getattr(event, "delivery_contents_notes", None)),
+            ("פריטים להוצאה ברגע האחרון", getattr(event, "last_minute_items", None)),
+            ("הערות מיוחדות", getattr(event, "delivery_special_notes", None))) if t]
+        if extra_texts:
+            f += [B.section("הערות למשלוח"), B.gap(3), *[B.paragraph(f"{label}: {t}") for label, t in extra_texts], B.gap()]
+        f += [B.section("הוראות הובלה"), B.gap(4)]
+        for key in DRIVER_STAGE_KEYS:
+            body = self._driver_text(event, key)
+            if body:
+                f += [B.block(B.paragraph(driver_title(key), "label"), *body), B.gap(4)]
         notes = [link.template.note for link in self.db.query(EventDeliveryNote).filter(EventDeliveryNote.event_id == event.id) if link.template]
         special = [label for flag, label in (
             (getattr(event, "check_refrigerator", False), "לבדוק מקרר"), (getattr(event, "check_freezer", False), "לבדוק מקפיא"), (getattr(event, "check_hot_plate", False), "לבדוק פלטה"),
             (getattr(event, "connect_gas", False), "לחבר גז"), (getattr(event, "put_in_refrigerator", False), "להכניס למקרר"), (getattr(event, "put_in_freezer", False), "להכניס למקפיא"),
             (getattr(event, "put_on_hot_plate", False), "להניח על הפלטה"), (getattr(event, "count_boxes", False), "לספור ארגזים"), (getattr(event, "check_drinks", False), "לבדוק שתייה"),
             (getattr(event, "check_rolls", False), "לבדוק לחמניות")) if flag]
-        extra_texts = [t for t in (getattr(event, "delivery_contents_notes", None), getattr(event, "last_minute_items", None), getattr(event, "delivery_special_notes", None)) if t]
-        f += [B.block(B.section("בדיקה לפני היציאה מהמטבח"), B.gap(3), B.checklist(BEFORE_LEAVING)), B.gap()]
-        f += [B.block(B.section("בדיקה בהגעה למקום האירוע"), B.gap(3), B.checklist(ON_ARRIVAL)), B.gap()]
         if special or notes:
             f += [B.block(B.section("בדיקות מיוחדות לאירוע הזה"), B.gap(3), B.checklist(special + notes)), B.gap()]
-        if extra_texts:
-            f += [B.section("הערות למשלוח"), B.gap(3), *[B.paragraph(t) for t in extra_texts], B.gap()]
-        f += [B.section("הוראות הובלה"), B.gap(4)]
-        for stage, lines in STAGES:
-            f += [B.block(B.paragraph(stage, "label"), *B.numbered(lines)), B.gap(4)]
-            if stage.startswith("שלב 4"):
-                f += [B.paragraph(AESTHETICS, "note"), B.gap(4)]
         f += [B.section("אישור מסירה"), B.gap(4), B.paragraph("שם המאשר במקום: ____________________   שעת מסירה: __________"),
               B.paragraph("המוביל הודיע לבעלי הקייטרינג שהמשלוח נמסר: כן / לא")]
         return B.build(f, footer_text=f"{event.name} – מוביל הלוך")
@@ -365,10 +305,10 @@ class EventDocumentsService:
                     if _get(r, "is_reusable")]
         per_event, per_waiter = self._waiter_tools(event, ctx)
         rows = [(n, q, u, "") for n, q, u in reusable + per_event + per_waiter]
-        rows += [(name, "", "", "") for name in RETURN_FIXED]
+        rows += [(name, "", "", "") for name in driver_lines(self.db, "driver_return_fixed")]
         f += [B.section("פריטים שאמורים לחזור לקייטרינג"), B.gap(3),
               B.table(["פריט", "יצא", "יחידה", "חזר בפועל"], rows, [8, 2, 3, 3]), B.gap()]
-        f += [B.block(B.section("הוראות למוביל חזור"), B.gap(3), B.checklist(RETURN_INSTRUCTIONS)), B.gap()]
+        f += [B.block(B.section(driver_title("driver_return")), B.gap(3), *self._driver_text(event, "driver_return")), B.gap()]
         f += [B.paragraph("חסר / הערות: ______________________________________________"),
               B.paragraph("שם המוביל: ________________   שעת החזרה: __________")]
         return B.build(f, footer_text=f"{event.name} – מוביל חזור")

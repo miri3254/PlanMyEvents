@@ -15,6 +15,7 @@ from app.core.enums import (
 from app.db.session import get_db
 from app.models.lookup import LOOKUP_CATEGORIES, LookupData
 from app.models.menu import MenuTemplate
+from app.core.driver_instructions import driver_defaults
 
 router = APIRouter(prefix="/lookup", tags=["lookup"])
 
@@ -54,7 +55,7 @@ DISH_YIELD_UNIT_DEFAULTS = [
 
 
 class LookupValuePayload(BaseModel):
-    value: str = Field(min_length=1, max_length=255)
+    value: str = Field(min_length=1, max_length=255)  # lookup_data.value is String(255)
 
 
 def _default_values(db: Session) -> dict[str, list[str]]:
@@ -70,6 +71,7 @@ def _default_values(db: Session) -> dict[str, list[str]]:
         "tool_categories": [item.value for item in ToolCategory],
         "tool_sub_categories": [item.value for item in ToolSubCategory],
         "dish_yield_units": DISH_YIELD_UNIT_DEFAULTS,
+        **driver_defaults(),
     }
 
 

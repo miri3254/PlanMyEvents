@@ -27,6 +27,7 @@ from app.routers import (
     unit_conversions_router,
 )
 from app.routers.receipts import router as receipts_router
+from app.routers.document_texts import router as document_texts_router
 from app.services.unit_conversion_service import UnitConversionService
 from app.utils.errors import AppException, app_exception_handler
 from app.utils.app_logging import logger
@@ -93,6 +94,7 @@ app.include_router(backup_router, prefix=API_PREFIX)
 app.include_router(lookup_router, prefix=API_PREFIX)
 app.include_router(unit_conversions_router, prefix=API_PREFIX)
 app.include_router(receipts_router, prefix=API_PREFIX)
+app.include_router(document_texts_router, prefix=API_PREFIX)
 
 
 @app.get("/")

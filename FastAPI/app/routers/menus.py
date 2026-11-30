@@ -63,6 +63,8 @@ class MenuCategoryCreateSchema(BaseModel):
 
 
 class MenuCategoryUpdateSchema(BaseModel):
+    template_id: Optional[int] = None
+    sub_meal_id: Optional[int] = None
     name: Optional[str] = None
     name_hebrew: Optional[str] = None
     description: Optional[str] = None

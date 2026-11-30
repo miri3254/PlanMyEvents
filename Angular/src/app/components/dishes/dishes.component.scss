@@ -3,9 +3,9 @@
 // ====================================
 
 .dishes-container {
-  padding: 2rem;
+  padding: 0;
   direction: rtl;
-  max-width: 1400px;
+  max-width: none;
   margin: 0 auto;
 
   // ====================================
@@ -1182,8 +1182,8 @@
 
 .ingredient-count {
   display: inline-flex;
-  min-width: 2rem;
-  height: 2rem;
+  min-width: 1.6rem;
+  height: 1.6rem;
   align-items: center;
   justify-content: center;
   padding: 0 0.5rem;
@@ -1336,7 +1336,7 @@
 // ====================================
 .menu-tags {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 4px;
   align-items: center;
 
@@ -1499,4 +1499,40 @@
       }
     }
   }
+}
+
+// ====================================
+// Field help / visibility tooltips (2026-11-30)
+// ====================================
+::ng-deep .field-help {
+  margin-inline-start: 0.35rem;
+  font-size: 0.85rem;
+  color: #94a3b8;
+  cursor: help;
+  vertical-align: middle;
+
+  &:hover,
+  &:focus {
+    color: #ff732d;
+    outline: none;
+  }
+}
+
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  .checkbox-label {
+    margin: 0;
+    cursor: pointer;
+  }
+}
+
+.kosher-blocked-note {
+  font-size: 0.8rem;
+  color: #b91c1c;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
 }

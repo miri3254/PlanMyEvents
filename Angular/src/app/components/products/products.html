@@ -29,6 +29,34 @@
                         tooltipPosition="bottom"
                         styleClass="export-shortages-btn">
                     </p-button>
+                    <ng-container *ngIf="!stockCount.active; else stockCountActions">
+                        <p-button
+                            label="ספירת מלאי"
+                            icon="pi pi-calculator"
+                            [outlined]="true"
+                            (onClick)="startStockCount()"
+                            pTooltip="עדכון מהיר של המלאי לכל השורות בטבלה"
+                            tooltipPosition="bottom">
+                        </p-button>
+                    </ng-container>
+                    <ng-template #stockCountActions>
+                        <p-button
+                            [label]="'שמירת ספירה (' + stockCount.changes().length + ')'"
+                            icon="pi pi-check"
+                            severity="success"
+                            [loading]="isSavingStock"
+                            [disabled]="stockCount.changes().length === 0"
+                            (onClick)="saveStockCount()">
+                        </p-button>
+                        <p-button
+                            label="ביטול ספירה"
+                            icon="pi pi-times"
+                            severity="secondary"
+                            [outlined]="true"
+                            [disabled]="isSavingStock"
+                            (onClick)="cancelStockCount()">
+                        </p-button>
+                    </ng-template>
                     <p-button 
                         label="מוצר חדש" 
                         icon="pi pi-plus" 
@@ -79,27 +107,6 @@
                         </p-button>
                     </div>
                     
-                    <!-- מעבר תצוגה -->
-                    <div class="filter-actions">
-                        <div class="view-toggle-group">
-                            <p-button 
-                                label="טבלה"
-                                icon="pi pi-list" 
-                                [outlined]="viewMode !== 'table'"
-                                [text]="viewMode !== 'table'"
-                                size="small"
-                                (onClick)="setViewMode('table')">
-                            </p-button>
-                            <p-button 
-                                label="כרטיסיות"
-                                icon="pi pi-th-large" 
-                                [outlined]="viewMode !== 'grid'"
-                                [text]="viewMode !== 'grid'"
-                                size="small"
-                                (onClick)="setViewMode('grid')">
-                            </p-button>
-                        </div>
-                    </div>
                 </div>
             </div>
         </div>
@@ -108,7 +115,11 @@
 
 
     <!-- תצוגת טבלה -->
-    <p-card *ngIf="viewMode === 'table'">
+    <p-card>
+        <div *ngIf="stockCount.active" class="stock-count-banner">
+            <i class="pi pi-calculator"></i>
+            <span>מצב ספירת מלאי: מקלידים את הכמות בפועל בעמודת "במלאי" ולוחצים "שמירת ספירה". נשמרות רק שורות ששונו.</span>
+        </div>
         <p-table [value]="filteredProducts" [tableStyle]="{'min-width': '60rem'}">
             <ng-template pTemplate="header">
                 <tr>
@@ -164,9 +175,8 @@
                 </tr>
             </ng-template>
             <ng-template pTemplate="body" let-product>
-                <tr 
-                    (click)="editProduct(product)"
-                    style="cursor: pointer">
+                <tr class="clickable-row"
+                    (click)="!stockCount.active && editProduct(product)">
                     <td><h3>{{product.name}}</h3></td>
                     <td>{{product.brand}}</td>
                     <td>{{product.supplier}}</td>
@@ -178,9 +188,22 @@
                         <span>₪{{product.estimatedPrice}}</span>
                     </td>
                     <td>
-                        <span class="font-bold" [class.text-danger]="product.quantityInStock <= product.minStockLevel">
+                        <div *ngIf="stockCount.active; else stockView" class="stock-count-cell"
+                             [class.changed]="stockCount.isChanged(product.id)" (click)="$event.stopPropagation()">
+                            <p-inputNumber
+                                [(ngModel)]="stockCount.values[product.id]"
+                                [min]="0"
+                                [maxFractionDigits]="3"
+                                [useGrouping]="false"
+                                inputStyleClass="stock-count-input">
+                            </p-inputNumber>
+                            <span class="stock-count-unit">{{product.unit}}</span>
+                        </div>
+                        <ng-template #stockView>
+                            <span class="font-bold" [class.text-danger]="product.quantityInStock <= product.minStockLevel">
                             {{product.quantityInStock | number:'1.1-3'}} {{product.unit}}
-                        </span>
+                            </span>
+                        </ng-template>
                     </td>
                     <td>
                         <p-tag 
@@ -210,7 +233,7 @@
             </ng-template>
             <ng-template pTemplate="emptymessage">
                 <tr>
-                    <td colspan="8" class="text-center py-6">
+                    <td colspan="9" class="text-center py-6">
                         <p class="text-muted">לא נמצאו מוצרים</p>
                     </td>
                 </tr>
@@ -218,78 +241,12 @@
         </p-table>
     </p-card>
 
-    <!-- תצוגת גריד -->
-    <div *ngIf="viewMode === 'grid'" class="products-grid">
-        <div class="product-card-wrapper" *ngFor="let product of filteredProducts; trackBy: trackByProduct">
-            <p-card styleClass="product-card hover-card h-full">
-                <ng-template pTemplate="header">
-                    <div class="card-header-wrapper">
-                        <h1 class="card-title">{{product.name}}</h1>
-                        <p-tag 
-                            class="card-status"
-                            [value]="product.inventoryStatus"
-                            [severity]="getStatusSeverity(product.inventoryStatus)"
-                            [icon]="getStatusIcon(product.inventoryStatus)">
-                        </p-tag>
-                    </div>
-                    <!-- <p class="card-brand">{{product.brand}}</p> -->
-                </ng-template>
-                <div class="product-details">
-                    <div class="detail-row">
-                        <span class="text-muted">ספק:</span>
-                        <span>{{product.supplier}}</span>
-                    </div>
-                    <div class="detail-row">
-                        <span class="text-muted">קטגוריה:</span>
-                        <p-tag [value]="product.category" severity="secondary"></p-tag>
-                    </div>
-                    <div class="detail-row">
-                        <span class="text-muted">כמות באריזה:</span>
-                        <span>{{product.packageQuantity}}</span>
-                    </div>
-                    <div class="detail-row">
-                        <span class="text-muted font-bold">מלאי נוכחי:</span>
-                        <span class="font-bold underline">{{product.quantityInStock | number:'1.1-3'}} {{product.unit}}</span>
-                    </div>
-                    <div class="detail-row" *ngIf="isDisposableProduct(product)">
-                        <span class="text-muted">מחיר:</span>
-                        <span>₪{{product.estimatedPrice}}</span>
-                    </div>
-                </div>
-                <ng-template pTemplate="footer">
-                    <div class="flex gap-2">
-                        <p-button 
-                            label="ערוך"
-                            icon="pi pi-pencil" 
-                            [outlined]="true"
-                            class="flex-1"
-                            (onClick)="editProduct(product)">
-                        </p-button>
-                        <p-button 
-                            icon="pi pi-trash" 
-                            severity="danger"
-                            [outlined]="true"
-                            (onClick)="deleteProduct(product)">
-                        </p-button>
-                    </div>
-                </ng-template>
-            </p-card>
-        </div>
-
-    </div>
-
-    <p-card *ngIf="viewMode === 'grid' && filteredProducts.length === 0">
-        <div class="text-center py-6">
-            <p class="text-muted">לא נמצאו מוצרים</p>
-        </div>
-    </p-card>
-
     <!-- דיאלוג עריכת מוצר -->
     <p-dialog 
         [(visible)]="productDialog" 
         [modal]="true" 
-        [style]="{width: '50rem', maxWidth: '90vw'}"
-        [contentStyle]="{overflow: 'auto', maxHeight: '70vh'}"
+        [style]="{width: '56rem', maxWidth: '95vw'}"
+        [contentStyle]="{overflow: 'auto', maxHeight: '75vh'}"
         [draggable]="false" 
         [resizable]="false"
         styleClass="custom-dialog">
@@ -300,183 +257,163 @@
             </div>
         </ng-template>
         
-        <div class="dialog-content p-fluid">
-            <div class="form-field mb-3">
-                <label for="drinkType" class="field-label">סוג שתייה לחישוב אירועים</label>
-                <p-select inputId="drinkType" [options]="drinkTypes" optionLabel="label" optionValue="value"
-                    [(ngModel)]="product.drinkType" (ngModelChange)="onDrinkTypeChange()" class="w-full"></p-select>
-                <small *ngIf="product.drinkType">מוצר אחד לכל סוג. הכמות במלאי היא מספר בקבוקים; מיץ כולל את כל הטעמים יחד. להוספת מלאי יש לעדכן את המוצר הקיים.</small>
-            </div>
-            <!-- מוצר - שם בלבד למעלה בולט -->
-            <div class="form-section highlight-section mb-4">
-                <div class="form-field full-width">
-                    <label for="name" class="field-label required">שם המוצר</label>
-                    <input 
-                        pInputText 
-                        id="name" 
-                        [(ngModel)]="product.name"
-                        placeholder="הזן שם מוצר (לדוגמה: עגבניות חממה, צלחות פלסטיק)"
-                        [class.ng-invalid]="submitted && !product.name"
-                        class="field-input primary-input w-full">
+        <div class="dialog-content p-fluid product-form">
+            <!-- פרטים כלליים -->
+            <section class="form-block">
+                <h3 class="form-block-title"><i class="pi pi-info-circle"></i> פרטים כלליים</h3>
+                <div class="form-grid">
+                    <div class="form-field full-width">
+                        <label for="name" class="field-label required">שם המוצר</label>
+                        <input
+                            pInputText
+                            id="name"
+                            [(ngModel)]="product.name"
+                            placeholder="הזן שם מוצר (לדוגמה: עגבניות חממה, צלחות פלסטיק)"
+                            [class.ng-invalid]="submitted && !product.name"
+                            class="field-input primary-input w-full">
+                    </div>
+
+                    <div class="form-field">
+                        <label for="category" class="field-label">קטגוריה</label>
+                        <p-select
+                            id="category"
+                            [options]="categories"
+                            [(ngModel)]="product.category"
+                            placeholder="בחר קטגוריה"
+                            optionLabel="label"
+                            optionValue="value"
+                            appendTo="body"
+                            styleClass="field-select w-full">
+                        </p-select>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="drinkType" class="field-label">סוג שתייה לחישוב אירועים</label>
+                        <p-select inputId="drinkType" [options]="drinkTypes" optionLabel="label" optionValue="value"
+                            [(ngModel)]="product.drinkType" (ngModelChange)="onDrinkTypeChange()"
+                            appendTo="body" styleClass="field-select w-full"></p-select>
+                    </div>
+                    <small *ngIf="product.drinkType" class="field-hint full-width">מוצר אחד לכל סוג. הכמות במלאי היא מספר בקבוקים; מיץ כולל את כל הטעמים יחד. להוספת מלאי יש לעדכן את המוצר הקיים.</small>
+
+                    <div class="form-field">
+                        <label for="brand" class="field-label">מותג</label>
+                        <input pInputText id="brand" [(ngModel)]="product.brand"
+                            placeholder="שם המותג (אופציונלי)" class="field-input w-full">
+                    </div>
+
+                    <div class="form-field">
+                        <label for="supplier" class="field-label">ספק</label>
+                        <input pInputText id="supplier" [(ngModel)]="product.supplier"
+                            placeholder="שם הספק" class="field-input w-full">
+                    </div>
                 </div>
-            </div>
+            </section>
 
-            <p-tabs value="0">
-                <p-tablist>
-                    <p-tab value="0"><i class="pi pi-info-circle ml-2"></i> מידע כללי</p-tab>
-                    <p-tab value="1"><i class="pi pi-box ml-2"></i> מידות ומחיר</p-tab>
-                    <p-tab value="2"><i class="pi pi-warehouse ml-2"></i> מלאי</p-tab>
-                </p-tablist>
+            <!-- אריזה ומחיר -->
+            <section class="form-block">
+                <h3 class="form-block-title"><i class="pi pi-box"></i> אריזה ומחיר</h3>
+                <div class="form-grid three-cols">
+                    <div class="form-field">
+                        <label for="unit" class="field-label">יחידת מידה</label>
+                        <p-select
+                            id="unit"
+                            [options]="measurementUnits"
+                            [(ngModel)]="product.unit"
+                            [disabled]="!!product.drinkType"
+                            placeholder="בחר יחידה"
+                            optionLabel="label"
+                            optionValue="value"
+                            appendTo="body"
+                            styleClass="field-select w-full">
+                        </p-select>
+                    </div>
 
-                <p-tabpanels>
-                    <!-- קבוצה 1: מידע כללי -->
-                    <p-tabpanel value="0">
-                        <div class="form-group-card">
-                            <div class="form-field mb-3">
-                                <label for="brand" class="field-label">מותג</label>
-                                <input 
-                                    pInputText 
-                                    id="brand" 
-                                    [(ngModel)]="product.brand"
-                                    placeholder="שם המותג (אופציונלי)"
-                                    class="field-input w-full">
-                            </div>
-            
-                            <div class="form-field mb-3">
-                                <label for="supplier" class="field-label">ספק</label>
-                                <input 
-                                    pInputText 
-                                    id="supplier" 
-                                    [(ngModel)]="product.supplier"
-                                    placeholder="שם הספק"
-                                    class="field-input w-full">
-                            </div>
-            
-                            <div class="form-field mb-3">
-                                <label for="category" class="field-label">קטגוריה</label>
-                                <p-select 
-                                    id="category"
-                                    [options]="categories" 
-                                    [(ngModel)]="product.category"
-                                    placeholder="בחר קטגוריה"
-                                    optionLabel="label"
-                                    optionValue="value"
-                                    appendTo="body"
-                                    styleClass="field-select w-full">
-                                </p-select>
-                            </div>
+                    <div class="form-field">
+                        <label for="packageQuantity" class="field-label">כמות באריזה</label>
+                        <p-inputNumber
+                            id="packageQuantity"
+                            [(ngModel)]="product.packageQuantity"
+                            [min]="1"
+                            placeholder="לדוגמה: 1"
+                            styleClass="field-input w-full">
+                        </p-inputNumber>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="estimatedPrice" class="field-label">מחיר למוצר (משוער)</label>
+                        <p-inputNumber
+                            id="estimatedPrice"
+                            [(ngModel)]="product.estimatedPrice"
+                            [min]="0"
+                            mode="currency"
+                            currency="ILS"
+                            locale="he-IL"
+                            styleClass="field-input w-full">
+                        </p-inputNumber>
+                    </div>
+                </div>
+            </section>
+
+            <!-- מלאי -->
+            <section class="form-block">
+                <h3 class="form-block-title"><i class="pi pi-warehouse"></i> מלאי</h3>
+                <div class="form-grid three-cols">
+                    <div class="form-field">
+                        <label for="quantityInStock" class="field-label">כמות במלאי</label>
+                        <div class="p-inputgroup">
+                            <p-inputNumber
+                                id="quantityInStock"
+                                [(ngModel)]="product.quantityInStock"
+                                [min]="0"
+                                [minFractionDigits]="0"
+                                [maxFractionDigits]="3"
+                                placeholder="0"
+                                styleClass="field-input w-full font-bold">
+                            </p-inputNumber>
+                            <span class="p-inputgroup-addon">{{product.unit || 'יח׳'}}</span>
                         </div>
-                    </p-tabpanel>
+                    </div>
 
-                    <!-- קבוצה 2: מידות, מחיר ושונות -->
-                    <p-tabpanel value="1">
-                        <div class="form-group-card">
-                            <div class="flex gap-3 mb-3">
-                                <div class="form-field flex-1">
-                                    <label for="unit" class="field-label">יחידת מידה</label>
-                                    <p-select 
-                                        id="unit"
-                                        [options]="measurementUnits" 
-                                        [(ngModel)]="product.unit"
-                                        [disabled]="!!product.drinkType"
-                                        placeholder="בחר יחידה"
-                                        optionLabel="label"
-                                        optionValue="value"
-                                        appendTo="body"
-                                        styleClass="field-select w-full">
-                                    </p-select>
-                                </div>
-                
-                                <div class="form-field flex-1">
-                                    <label for="packageQuantity" class="field-label">כמות באריזה</label>
-                                    <p-inputNumber 
-                                        id="packageQuantity"
-                                        [(ngModel)]="product.packageQuantity"
-                                        [min]="1"
-                                        placeholder="לדוגמה: 1"
-                                        [showButtons]="true"
-                                        styleClass="field-input w-full">
-                                    </p-inputNumber>
-                                </div>
-                            </div>
+                    <div class="form-field">
+                        <label for="minStockLevel" class="field-label">מלאי מינימלי (התראה)</label>
+                        <p-inputNumber
+                            id="minStockLevel"
+                            [(ngModel)]="product.minStockLevel"
+                            [min]="0"
+                            [minFractionDigits]="0"
+                            [maxFractionDigits]="2"
+                            placeholder="0"
+                            styleClass="field-input w-full">
+                        </p-inputNumber>
+                    </div>
 
-                            <div class="form-field mb-3">
-                                <label for="estimatedPrice" class="field-label">מחיר למוצר (משוער)</label>
-                                <p-inputNumber 
-                                    id="estimatedPrice"
-                                    [(ngModel)]="product.estimatedPrice"
-                                    [min]="0"
-                                    mode="currency"
-                                    currency="ILS"
-                                    locale="he-IL"
-                                    styleClass="field-input w-full">
-                                </p-inputNumber>
-                            </div>
+                    <div class="form-field">
+                        <span class="field-label">סטטוס מלאי</span>
+                        <p-tag
+                            [value]="getComputedInventoryStatus(product)"
+                            [severity]="getStatusSeverity(getComputedInventoryStatus(product))"
+                            [icon]="getStatusIcon(getComputedInventoryStatus(product))"
+                            styleClass="status-tag-inline">
+                        </p-tag>
+                    </div>
+                </div>
+            </section>
 
-                            <div class="form-field mb-3 full-height-textarea">
-                                <label for="description" class="field-label">תיאור / הערות</label>
-                                <textarea 
-                                    pTextarea
-                                    id="description" 
-                                    [(ngModel)]="product.description"
-                                    placeholder="הזן תיאור או הערות רלוונטיות..."
-                                    rows="3"
-                                    class="field-textarea w-full"
-                                    style="resize: none;">
-                                </textarea>
-                            </div>
-                        </div>
-                    </p-tabpanel>
-
-                    <!-- קבוצה 3: ניהול מלאי -->
-                    <p-tabpanel value="2">
-                        <div class="form-group-card stock-section">
-                            <div class="form-field mb-3">
-                                <label for="quantityInStock" class="field-label font-bold text-primary">כמות מדויקת במלאי</label>
-                                <div class="p-inputgroup border-inputgroup rounded-lg overflow-hidden">
-                                    <p-inputNumber 
-                                        id="quantityInStock"
-                                        [(ngModel)]="product.quantityInStock"
-                                        [min]="0"
-                                        [minFractionDigits]="0"
-                                        [maxFractionDigits]="3"
-                                        [showButtons]="false"
-                                        placeholder="0.000"
-                                        styleClass="field-input w-full font-bold">
-                                    </p-inputNumber>
-                                    <span class="p-inputgroup-addon bg-gray-50 border-gray-300 font-bold" style="border-radius: 6px 0 0 6px;">{{product.unit || 'יח׳'}}</span>
-                                </div>
-                            </div>
-            
-                            <div class="form-field mb-3">
-                                <label for="minStockLevel" class="field-label">מלאי מינימלי (התראה)</label>
-                                <p-inputNumber 
-                                    id="minStockLevel"
-                                    [(ngModel)]="product.minStockLevel"
-                                    [min]="0"
-                                    [minFractionDigits]="0"
-                                    [maxFractionDigits]="2"
-                                    placeholder="0"
-                                    [showButtons]="true"
-                                    styleClass="field-input w-full">
-                                </p-inputNumber>
-                            </div>
-
-                            <div class="form-field status-field mb-3">
-                                <label class="field-label">סטטוס מלאי נוכחי</label>
-                                <div class="status-badge-container mt-2">
-                                    <p-tag 
-                                        [value]="getComputedInventoryStatus(product)"
-                                        [severity]="getStatusSeverity(getComputedInventoryStatus(product))"
-                                        [icon]="getStatusIcon(getComputedInventoryStatus(product))"
-                                        styleClass="status-tag-large px-4 py-2 text-base shadow-sm">
-                                    </p-tag>
-                                </div>
-                            </div>
-                        </div>
-                    </p-tabpanel>
-                </p-tabpanels>
-            </p-tabs>
+            <!-- הערות -->
+            <section class="form-block">
+                <h3 class="form-block-title"><i class="pi pi-pencil"></i> תיאור / הערות</h3>
+                <div class="form-field">
+                    <textarea
+                        pTextarea
+                        id="description"
+                        aria-label="תיאור / הערות"
+                        [(ngModel)]="product.description"
+                        placeholder="הזן תיאור או הערות רלוונטיות..."
+                        rows="2"
+                        class="field-textarea w-full"
+                        style="resize: vertical;"></textarea>
+                </div>
+            </section>
         </div>
 
         <ng-template pTemplate="footer">

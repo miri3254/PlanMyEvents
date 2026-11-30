@@ -121,8 +121,8 @@ export class MenusComponent implements OnInit, OnDestroy {
   // Category form state
   categoryFormVisible = false;
   categoryFormSubmitting = false;
+  editingCategoryId: number | null = null;
   categoryForm = {
-    name: '',
     nameHebrew: '',
     subMealId: null as number | null,
     quota: null as number | null,
@@ -758,17 +758,19 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   // ── Category Form Methods ──────────────────────────────────────────
 
-  openCategoryForm(subMealId?: number): void {
-    // Prepare sub-meals dropdown options
+  private prepareSubMealOptions(): void {
     this.subMealsForSelect = (this.selectedMenu?.sub_meals || [])
       .filter(sm => sm.id !== undefined)
       .map(sm => ({
         label: sm.name,
         value: sm.id as number
       }));
+  }
 
+  openCategoryForm(subMealId?: number): void {
+    this.prepareSubMealOptions();
+    this.editingCategoryId = null;
     this.categoryForm = {
-      name: '',
       nameHebrew: '',
       subMealId: subMealId || null,
       quota: null,
@@ -777,35 +779,53 @@ export class MenusComponent implements OnInit, OnDestroy {
     this.categoryFormVisible = true;
   }
 
+  openCategoryEdit(category: MenuCategory, subMealId?: number): void {
+    if (!category.id) return;
+    this.prepareSubMealOptions();
+    this.editingCategoryId = category.id;
+    this.categoryForm = {
+      nameHebrew: category.name_hebrew || '',
+      subMealId: subMealId ?? category.sub_meal_id ?? null,
+      quota: category.quota ?? null,
+      displayOrder: category.display_order ?? 0
+    };
+    this.categoryFormVisible = true;
+  }
+
   closeCategoryForm(): void {
     this.categoryFormVisible = false;
+    this.editingCategoryId = null;
   }
 
   submitCategoryForm(): void {
-    if (!this.selectedMenu?.id || !this.categoryForm.nameHebrew) return;
+    if (!this.selectedMenu?.id || !this.categoryForm.nameHebrew?.trim()) return;
 
     this.categoryFormSubmitting = true;
     const menuId = this.selectedMenu.id;
-    const payload: any = {
+    const nameHebrew = this.categoryForm.nameHebrew.trim();
+    const common: any = {
       template_id: this.categoryForm.subMealId ? null : menuId,
       sub_meal_id: this.categoryForm.subMealId || null,
-      name: this.categoryForm.name || this.categoryForm.nameHebrew.toLowerCase().replace(/\s+/g, '_'),
-      name_hebrew: this.categoryForm.nameHebrew,
-      display_order: this.categoryForm.displayOrder,
-      quota: this.categoryForm.quota,
-      is_required: true
+      name_hebrew: nameHebrew,
+      display_order: this.categoryForm.displayOrder ?? 0,
+      quota: this.categoryForm.quota ?? null
     };
 
-    this.menuService.createCategory(payload)
+    const isEdit = this.editingCategoryId !== null;
+    const request$ = isEdit
+      ? this.menuService.updateCategory(this.editingCategoryId!, common)
+      // Internal key is generated from the Hebrew name; the user never types it.
+      : this.menuService.createCategory({ ...common, name: nameHebrew.replace(/\s+/g, '_'), is_required: true });
+
+    request$
       .pipe(take(1))
       .subscribe({
-        next: (created) => {
-          // Refresh the menu detail
+        next: (saved) => {
           this.loadMenuDetail(menuId);
           this.messageService.add({
             severity: 'success',
-            summary: 'קטגוריה נוספה',
-            detail: `${created.name_hebrew} נוספה בהצלחה`
+            summary: isEdit ? 'קטגוריה עודכנה' : 'קטגוריה נוספה',
+            detail: `${saved.name_hebrew} ${isEdit ? 'עודכנה' : 'נוספה'} בהצלחה`
           });
           this.categoryFormSubmitting = false;
           this.closeCategoryForm();
@@ -814,7 +834,7 @@ export class MenusComponent implements OnInit, OnDestroy {
           this.messageService.add({
             severity: 'error',
             summary: 'שגיאה',
-            detail: err?.message || 'הוספת קטגוריה נכשלה'
+            detail: err?.message || (isEdit ? 'עדכון קטגוריה נכשל' : 'הוספת קטגוריה נכשלה')
           });
           this.categoryFormSubmitting = false;
         }
