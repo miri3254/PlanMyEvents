@@ -21,7 +21,7 @@ Note: local DB data is dummy data; the user allows overwriting it when needed (s
 | Credit fee | installments 1–6 per workbook rates × VAT, alternative rate in settings | 25 |
 | Workbook tools import | 40 tools, 48 options, 4 menu table settings; new stock 0; repeatable, no overwrite | 25 |
 | Menus | `שולחן מתוק` (id 7) and `תפריט שבת` (id 4) exist locally; split-Shabbat as event option was removed by user | — |
-Alembic head: u4d5e6f7a8b9 (2026-12-07; u4 NOT yet applied locally). All migrations applied locally with backups.
+Alembic head: v5e6f7a8b9c0 (2026-12-07; u4 + v5 NOT yet applied locally). All migrations applied locally with backups.
 
 - 2026-11-30 Dashboard UI redesign (dashboard.ts/html/scss only, same API data): hero + period, KPI cards, revenue/cost/profit chart, upcoming-events timeline restored, profitability table, inventory bar + low-stock list, quick actions. tsc OK + visual check; no spec for dashboard.ts.
 
@@ -42,8 +42,8 @@ Alembic head: u4d5e6f7a8b9 (2026-12-07; u4 NOT yet applied locally). All migrati
 - Food requirements don't net out other events' commitments; ToolReservation is per-day reservation, not real return tracking.
 
 ## Known bugs (reproduced in service tests, NOT fixed)
-- `restore_stock` (only via POST /events/{id}/restore-stock, not called from UI): double restore adds twice; restores full amount even if deduction was floored at 0; with ingredient replaced by prepared product both were deducted.
-- `_deduct_inventory` deducts recipe ingredients AND calc product_requirements — verify double counting before stock work. Replaced ingredients (`replaced_product_ids`) are skipped since 2026-11-23.
+- FIXED 2026-12-07: restore_stock/deduct share `_stock_movements`; Event.stock_deducted_at (migration v5e6f7a8b9c0, backfilled for completed) blocks double deduct/restore and restore of never-deducted events.
+- FIXED 2026-12-07: a dish's active calc rule (its product_id or replaces_ingredient_product_id) hides only THAT dish's recipe line for that product (`rule_covered_ingredients`; was event-wide replaced ids). Approved snapshot summary refreshes live stock/shortage (quantities frozen); completed keeps frozen figures.
 - Min guests: MenuTemplate.min_guests wins (constants only without template); below minimum = WARNING (EventResponse.warnings), never a block. Category quota over = warning only (UI already).
 
 ## Lifecycle rules (2026-11-23, test_event_lifecycle_rules.py)
