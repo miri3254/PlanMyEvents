@@ -39,6 +39,24 @@ from app.schemas.calculation import (
 
 
 TABLE_SHAPE_LABELS = {"square": "מרובע", "round": "עגול", "rectangle": "מלבן"}
+
+
+def tablecloth_rows(split: dict | None, main_shape: str) -> list[dict]:
+    """Rows {shape, quantity, mode: add|replace, name?}. Converts the pre-2026-11-30 format
+    {"rectangle": n, "square": m, "extra": [...]} (a full split of the total) to rows."""
+    split = split or {}
+    if "rows" in split:
+        rows = []
+        for row in split.get("rows") or []:
+            shape = row.get("shape") if row.get("shape") in TABLE_SHAPE_LABELS else main_shape
+            rows.append({"shape": shape, "quantity": int(row.get("quantity") or 0),
+                         "mode": "replace" if row.get("mode") == "replace" else "add", "name": (row.get("name") or "").strip()})
+        return rows
+    rows = [{"shape": key, "quantity": int(split.get(key) or 0), "mode": "replace", "name": ""}
+            for key in ("rectangle", "square") if key != main_shape and int(split.get(key) or 0) > 0]
+    rows += [{"shape": main_shape, "quantity": int(row.get("quantity") or 0), "mode": "add",
+              "name": str(row.get("name") or "מפה נוספת").strip()} for row in split.get("extra") or []]
+    return rows
 DESSERT_TYPES = ["מוס", "פחזנייה", "טארטלטים", "מקרונים"]  # caterer list; products matched by name
 BASIS_LABELS = {"table": "לפי שולחנות", "event": "לאירוע", "guest": "לפי סועדים", "dish_unit": "לפי יחידות מנה",
                 "place_setting": "לפי מקומות ערוכים", "serving_group": "כלי לכל 8 ערוכים"}
@@ -418,47 +436,49 @@ class EventCalculationService:
                    'source_sheet': 'חישוב מפות', 'source_cell': cell, 'reserve_cell': 'A8',
                    'rule_version': 'workbook-2026-11-17', 'menu_template_id': template.id if template else None}
         trace.append({"type": "tablecloths", "shape": shape, "formula": formula, **details})
-        split = settings.tablecloth_split or {}
-        rect, square = int(split.get("rectangle") or 0), int(split.get("square") or 0)
-        # Caterer: sometimes additional different tablecloths (e.g. for the מזרח table) – entered by hand,
-        # on top of the portions/8 total, so they are not part of the split check.
-        extras = [
+        # User 2026-11-30: one main table type gets the whole computed total; other types are rows,
+        # either "add" (on top) or "replace" (taken out of the main type's count).
+        counts: dict[str, int] = {shape: quantity}
+        named: list[tuple[str, int]] = []
+        for row in tablecloth_rows(settings.tablecloth_split, shape):
+            row_shape, count, mode = row["shape"], row["quantity"], row["mode"]
+            if count <= 0:
+                continue
+            if row.get("name"):
+                named.append((row["name"], count))
+                continue
+            if mode == "replace":
+                if row_shape == shape:
+                    continue
+                counts[shape] -= count
+            counts[row_shape] = counts.get(row_shape, 0) + count
+        if counts[shape] < 0:
+            warnings.append(f"מפות: הורדו מהסוג העיקרי ({shape_label}) יותר מהסה\"כ לפי החישוב ({quantity}).")
+            counts[shape] = 0
+        base_name = tool.name if tool else "מפות"
+        result = []
+        for key, count in counts.items():
+            if count <= 0 and key != shape:
+                continue
+            is_main = key == shape
+            result.append(CalculationRequirement(
+                source_type="tablecloths", item_type="tool", tool_id=tool.id if tool else None,
+                name=f"{base_name} {TABLE_SHAPE_LABELS.get(key, key)}", quantity=count,
+                raw_quantity=float(raw if is_main and count == quantity else count), unit="יחידות",
+                formula_label=formula if is_main and count == quantity else (
+                    f"{formula}; אחרי שינוי סוגי שולחנות: {count}" if is_main else "סוג שולחן נוסף – הוזן ידנית"),
+                details={**details, "split_shape": key} if is_main else {"split_shape": key, "extra": True},
+                category="מפות", is_reusable=True,
+            ))
+        result += [
             CalculationRequirement(
-                source_type="tablecloths", item_type="tool", tool_id=None, name=str(row.get("name") or "מפה נוספת").strip(),
-                quantity=int(row.get("quantity") or 0), raw_quantity=float(row.get("quantity") or 0), unit="יחידות",
-                formula_label="מפות נוספות – הוזן ידנית", details={"extra": True}, category="מפות", is_reusable=True,
+                source_type="tablecloths", item_type="tool", tool_id=None, name=name_, quantity=count,
+                raw_quantity=float(count), unit="יחידות", formula_label="מפות נוספות – הוזן ידנית",
+                details={"extra": True}, category="מפות", is_reusable=True,
             )
-            for row in (split.get("extra") or []) if int(row.get("quantity") or 0) > 0
+            for name_, count in named
         ]
-        if rect or square:
-            # Caterer: total = portions/8 (+spare); the user marks how many rectangle vs square.
-            if rect + square != quantity:
-                warnings.append(f"מפות: סומנו {rect} מלבן + {square} מרובע = {rect + square}, אבל לפי החישוב צריך {quantity}")
-            base_name = tool.name if tool else "מפות"
-            return [
-                CalculationRequirement(
-                    source_type="tablecloths", item_type="tool", tool_id=tool.id if tool else None,
-                    name=f"{base_name} {TABLE_SHAPE_LABELS.get(key, key)}", quantity=count, raw_quantity=float(count),
-                    unit="יחידות", formula_label=f"{formula}; חלוקה שסומנה: {count}", details={**details, "split_shape": key},
-                    category="מפות", is_reusable=True,
-                )
-                for key, count in (("rectangle", rect), ("square", square)) if count
-            ] + extras
-        return extras + [
-            CalculationRequirement(
-                source_type="tablecloths",
-                item_type="tool",
-                tool_id=tool.id if tool else None,
-                name=name,
-                quantity=quantity,
-                raw_quantity=float(raw),
-                unit="יחידות",
-                formula_label=formula,
-                details=details,
-                category="מפות",
-                is_reusable=True,
-            )
-        ]
+        return result
 
     def _calculate_table_settings(self, event, warnings):
         from app.services.table_setting_rules import default_table_setting_items

@@ -413,7 +413,7 @@
                 <span class="ov-stat-value">{{ getRollTotal() }}</span><span class="ov-stat-label">לחמניות</span>
               </div>
               <div class="ov-stat" *ngIf="getTableclothRequirement() as cloth" [pTooltip]="cloth.formula_label">
-                <span class="ov-stat-value">{{ cloth.quantity }}</span><span class="ov-stat-label">מפות כולל ספייר</span>
+                <span class="ov-stat-value">{{ getTableclothGrandTotal() }}</span><span class="ov-stat-label">מפות כולל ספייר</span>
               </div>
               <div class="ov-stat" pTooltip="2 מלצרים לכל 50 סועדים">
                 <span class="ov-stat-value">{{ calculationSummary.waiter_count }}</span><span class="ov-stat-label">מלצרים</span>
@@ -424,32 +424,37 @@
             </div>
             <ng-template #calcLoading><p class="status-hint">{{ calculationLoading ? 'מחשב…' : 'החישוב אינו זמין' }}</p></ng-template>
 
-            <div class="ov-split" *ngIf="calculationSummary?.settings">
+            <div class="ov-split" *ngIf="calculationSummary?.settings as calcSettings">
               <div class="ov-split-head">
-                <span>חלוקת מפות <small class="ov-sub">(סה"כ לפי החישוב: {{ getTableclothRequiredTotal() }})</small>
-                  <app-field-hints [hints]="formHints['tableclothSplit']"></app-field-hints></span>
-                <span class="ov-warn" *ngIf="(getTableclothSplit().rectangle + getTableclothSplit().square) && getTableclothSplit().rectangle + getTableclothSplit().square !== getTableclothRequiredTotal()">
-                  <i class="pi pi-exclamation-triangle"></i> סומנו {{ getTableclothSplit().rectangle + getTableclothSplit().square }}
-                </span>
+                <span>מפות לפי סוג שולחן <app-field-hints [hints]="formHints['tableclothSplit']"></app-field-hints></span>
               </div>
-              <div class="ov-split-row">
-                <span class="ov-split-name">מלבן</span>
-                <p-inputnumber [ngModel]="getTableclothSplit().rectangle" [min]="0" [showButtons]="true" buttonLayout="horizontal"
+              <div class="ov-split-row ov-split-main">
+                <span class="ov-split-name">סוג שולחנות עיקרי</span>
+                <p-select [options]="tableShapeOptions" optionLabel="label" optionValue="value" [(ngModel)]="calcSettings.table_shape"
+                  (ngModelChange)="onMainTableShapeChange()" appendTo="body"></p-select>
+                <small class="ov-sub">{{ getTableclothRequiredTotal() }} לפי החישוב</small>
+              </div>
+
+              <div class="ov-split-row ov-split-other" *ngFor="let row of getTableclothRows(); let i = index">
+                <ng-container *ngIf="!row.name; else namedRow">
+                  <p-select [options]="tableShapeOptions" optionLabel="label" optionValue="value" [(ngModel)]="row.shape"
+                    (ngModelChange)="saveTableclothExtras()" appendTo="body"></p-select>
+                </ng-container>
+                <ng-template #namedRow>
+                  <input pInputText [(ngModel)]="row.name" (change)="saveTableclothExtras()" />
+                </ng-template>
+                <p-inputnumber [(ngModel)]="row.quantity" [min]="0" [showButtons]="true" buttonLayout="horizontal"
                   incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus" inputStyleClass="ov-num"
-                  (ngModelChange)="onTableclothSplitChange('rectangle', $event)"></p-inputnumber>
+                  (ngModelChange)="saveTableclothExtras()"></p-inputnumber>
+                <p-select [options]="tableclothModeOptions" optionLabel="label" optionValue="value" [(ngModel)]="row.mode"
+                  (ngModelChange)="saveTableclothExtras()" appendTo="body" [disabled]="!!row.name"></p-select>
+                <p-button icon="pi pi-trash" severity="danger" [text]="true" size="small" pTooltip="הסרה" (onClick)="removeTableclothRow(i)"></p-button>
               </div>
-              <div class="ov-split-row">
-                <span class="ov-split-name">מרובע</span>
-                <p-inputnumber [ngModel]="getTableclothSplit().square" [min]="0" [showButtons]="true" buttonLayout="horizontal"
-                  incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus" inputStyleClass="ov-num"
-                  (ngModelChange)="onTableclothSplitChange('square', $event)"></p-inputnumber>
+              <p-button label="שולחנות מסוג אחר" icon="pi pi-plus" size="small" [text]="true" (onClick)="addTableclothRow()"></p-button>
+
+              <div class="ov-chips" *ngIf="getTableclothResult().length">
+                <span class="ov-chip" *ngFor="let cloth of getTableclothResult()"><strong>{{ cloth.quantity }}</strong> {{ cloth.name }}</span>
               </div>
-              <div class="ov-split-row" *ngFor="let extra of getTableclothExtras(); let i = index">
-                <input pInputText class="ov-split-input-name" [(ngModel)]="extra.name" placeholder="מפה נוספת (למשל מזרח)" (change)="saveTableclothExtras()" />
-                <p-inputnumber [(ngModel)]="extra.quantity" [min]="0" inputStyleClass="ov-num" (onBlur)="saveTableclothExtras()"></p-inputnumber>
-                <p-button icon="pi pi-trash" severity="danger" [text]="true" size="small" pTooltip="הסרה" (onClick)="removeTableclothExtra(i)"></p-button>
-              </div>
-              <p-button label="מפות נוספות" icon="pi pi-plus" size="small" [text]="true" (onClick)="addTableclothExtra()"></p-button>
             </div>
           </section>
         </div>
