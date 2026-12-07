@@ -660,6 +660,8 @@ class EventCalculationService:
         selected: list[tuple[Dish, EventDish, str, float, str]] = []
         result: list[CalculationRequirement] = []
         guests = event.guest_count or 1
+        settings = self.get_settings(event.id, create=False)
+        manual_quantities = (getattr(settings, "dish_order_quantities", None) or {}) if settings else {}
         for ed in event.dishes:
             dish = self.db.query(Dish).filter(Dish.id == ed.dish_id).first()
             if not dish:
@@ -676,11 +678,14 @@ class EventCalculationService:
                 continue
             if "פשטיד" in normalized_name:
                 # User 2026-12-07 + workbook sheet 5 C14/D14 = 0: pies are orderable but not the
-                # classic dish, so they take no share and default to 0 (the caterer adds by hand).
+                # classic dish, so they take no share and default to 0; the order quantity is typed
+                # in the dish wizard (settings.dish_order_quantities).
+                manual = float(manual_quantities.get(str(dish.id)) or 0)
                 result.append(CalculationRequirement(
                     source_type="sweet_hot_hot", item_type="product", name=dish.name,
-                    quantity=0, raw_quantity=0, unit="יחידות",
-                    formula_label="0 כברירת מחדל (לא נספר במנות)", details={"source_cell": "C14:D14"},
+                    quantity=math.ceil(manual), raw_quantity=manual, unit="יחידות",
+                    formula_label="כמות שהוזנה בבחירת המנות" if manual else "0 כברירת מחדל (לא נספר במנות)",
+                    details={"source_cell": "C14:D14", "manual": bool(manual)},
                 ))
                 continue
             for token, group, weight, formula in definitions:

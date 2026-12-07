@@ -232,6 +232,10 @@
                       <option value="personal">אישית</option><option value="central">במרכז השולחן</option>
                     </select>
                   </label>
+                  <label class="serving-set-select" *ngIf="isDishSelected(currentStep, dish.dish_id) && isSweetPie(dish.dish_name)" (click)="$event.stopPropagation()">
+                    כמות פשטידות להזמנה (ברירת מחדל 0)
+                    <input type="number" min="0" step="1" [ngModel]="pieQuantity(dish.dish_id)" (change)="setPieQuantity(dish.dish_id, $any($event.target).value)" [disabled]="!editable || !calcSummary || calcSaving">
+                  </label>
                   <label class="serving-set-select" *ngIf="isDishSelected(currentStep, dish.dish_id) && getServingSets(dish.dish_id, 'packaging').length" (click)="$event.stopPropagation()">
                     אריזה
                     <select [ngModel]="selectedServingSets[dish.dish_id + ':packaging']"

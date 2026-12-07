@@ -707,6 +707,7 @@ export interface EventCalculationSettings {
   tablecloth_split?: { rectangle?: number; square?: number; extra?: { name: string; quantity: number | null }[] } | null; // חלוקת המפות + מפות נוספות
   desserts_enabled?: boolean;           // קינוחים 1.5 לסועד בין 4 סוגים
   other_drinks?: OtherDrink[] | null;   // שתייה אחרת
+  dish_order_quantities?: Record<string, number | null> | null; // כמות להזמנה ידנית (פשטידות בשולחן מתוק)
   credit_card_enabled: boolean;
   credit_card_amount?: number | null;
   credit_card_installments?: number;

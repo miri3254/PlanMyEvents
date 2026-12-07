@@ -192,3 +192,16 @@ def test_serving_instructions_include_workbook_guide(db):
     cabbage = next(r for r in rows if r["name"] == "סלט כרוב")
     assert "כרוב לבן + כרוב סגול" in cabbage["instructions"] and "קערה גלאס" in cabbage["vessels"]
     assert "קערה שקופה כפולה" in next(r for r in rows if "לנט" in r["name"])["vessels"]
+
+
+def test_sweet_pie_order_quantity_typed_in_wizard(db):
+    e = event(db, 250, "שולחן מתוק")
+    pie = Dish(name="פשטידת קישואים", serving_size=1)
+    db.add(pie)
+    db.flush()
+    db.add(EventDish(event_id=e.id, dish_id=pie.id, quantity=1))
+    db.add(EventCalculationSettings(event_id=e.id, dish_order_quantities={str(pie.id): 40}))
+    db.commit()
+    db.refresh(e)
+    row = next(r for r in EventService(db).calculations.summarize(e).product_requirements if r.name == "פשטידת קישואים")
+    assert row.quantity == 40

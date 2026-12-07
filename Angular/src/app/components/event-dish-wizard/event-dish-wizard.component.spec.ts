@@ -45,8 +45,11 @@ describe('EventDishWizardComponent', () => {
       'getDishServingSelections',
       'addEventDish',
       'removeEventDish',
-      'getEventDishes', 'addDishToEvent', 'removeDishFromEvent', 'updateEventDish', 'getManualTools', 'updateManualTools'
+      'getEventDishes', 'addDishToEvent', 'removeDishFromEvent', 'updateEventDish', 'getManualTools', 'updateManualTools',
+      'getCalculationSummary', 'updateCalculationSettings'
     ]);
+    mockEventService.getCalculationSummary.and.returnValue(of({ settings: {} } as any));
+    mockEventService.updateCalculationSettings.and.callFake((_id: number, settings: any) => of({ settings } as any));
     mockMenuService = jasmine.createSpyObj('ApiMenuService', [
       'getMenuByType',
       'getCategoryDishes'
@@ -223,5 +226,16 @@ describe('EventDishWizardComponent', () => {
     component.event = {status: 'הסתיים'} as any;
     component.setServingMode(5, 'central');
     expect(mockEventService.updateEventDish.calls.count()).toBe(2);
+  });
+
+  it('saves a sweet-table pie order quantity in the calculation settings', () => {
+    fixture.detectChanges();
+    component.menuTemplate = { tablecloth_profile: 'sweet' } as any;
+    component.event = { ...component.event!, status: 'טיוטה' } as any;
+    expect(component.isSweetPie('פשטידת קישואים')).toBeTrue();
+    expect(component.isSweetPie('נודלס')).toBeFalse();
+    component.setPieQuantity(7, '30');
+    expect(mockEventService.updateCalculationSettings).toHaveBeenCalled();
+    expect(component.pieQuantity(7)).toBe(30);
   });
 });
