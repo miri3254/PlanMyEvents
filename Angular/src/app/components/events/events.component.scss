@@ -2507,3 +2507,21 @@
   grid-template-columns: minmax(0, 1fr);
   > *, ::ng-deep .p-tabpanels, ::ng-deep .p-tabpanel { min-width: 0; }
 }
+
+// Tablecloths by table type (2026-11-30)
+.event-overview {
+  .ov-split-main { grid-template-columns: minmax(0, 1fr) 9rem auto; }
+  .ov-split-other {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.4rem;
+    border-radius: 8px;
+    background: #fafaf9;
+    > p-select, > input, > ng-component { flex: 1 1 7rem; min-width: 0; }
+    > p-inputnumber { flex: 0 0 8.5rem; }
+    ::ng-deep .p-select { width: 100%; }
+    input { flex: 1 1 7rem; min-width: 0; }
+  }
+  .ov-split-main ::ng-deep .p-select { width: 100%; }
+}

@@ -200,6 +200,13 @@ interface EventFilterButton {
   label: string;
 }
 
+interface TableclothRow {
+  shape: string;
+  quantity: number | null;
+  mode: 'add' | 'replace';
+  name?: string;
+}
+
 interface EventFormModel {
   id?: number;
   name: string;
@@ -446,7 +453,7 @@ export class EventsComponent implements OnInit, OnDestroy {
     ],
     deliveryNotes: [{ type: 'print', text: 'מודפס בדף מוביל הלוך, בפרק "הערות למשלוח".' }],
     tableclothSplit: [
-      { type: 'info', text: 'הסה"כ מחושב אוטומטית (מנות ÷ 8 + ספייר). כאן מסמנים כמה מתוכו מלבן וכמה מרובע, לפי צורת השולחנות באולם. "מפות נוספות" = מפות שונות מעבר לסה"כ, למשל לשולחן המזרח. נשמר אוטומטית.' },
+      { type: 'info', text: 'בוחרים את סוג השולחנות העיקרי באירוע, וכל המפות לפי החישוב (מנות ÷ 8 + ספייר) הן מהסוג הזה. אם יש גם שולחנות מסוג אחר: "מתוך הסה"כ" מוריד אותם מהסוג העיקרי, "בנוסף" מוסיף אותם מעל הסה"כ (למשל שולחן מזרח). השרת מחשב, ונשמר אוטומטית.' },
       { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות) ומופיע בחישובי הכמויות. באירוע מאושר הכמויות והשריונים מתעדכנים, המחירים לא.' },
     ],
     checks: [
@@ -792,50 +799,83 @@ export class EventsComponent implements OnInit, OnDestroy {
     this.eventForm.onsiteContactPhone = owner.phone || '';
   }
 
-  /** Additional different tablecloths (e.g. מזרח), on top of the portions/8 total. */
-  getTableclothExtras(): { name: string; quantity: number | null }[] {
-    const settings = this.calculationSummary?.settings;
-    if (!settings) return [];
-    settings.tablecloth_split ??= {};
-    settings.tablecloth_split.extra ??= [];
-    return settings.tablecloth_split.extra;
-  }
+  /** Table shapes used by the tablecloth calculation (settings.table_shape). */
+  readonly tableShapeOptions = [
+    { label: 'מלבן', value: 'rectangle' },
+    { label: 'מרובע', value: 'square' },
+    { label: 'עגול', value: 'round' },
+  ];
+  readonly tableclothModeOptions = [
+    { label: 'מתוך הסה"כ', value: 'replace' },
+    { label: 'בנוסף', value: 'add' },
+  ];
 
-  addTableclothExtra(): void {
-    this.getTableclothExtras().push({ name: '', quantity: null });
-  }
-
-  removeTableclothExtra(index: number): void {
-    this.getTableclothExtras().splice(index, 1);
-    this.saveTableclothExtras();
-  }
-
-  /** Tablecloth split/extras: save once after the clicks/typing stop (not on every +/- click). */
+  /** Tablecloth save once after the clicks/typing stop (not on every +/- click). */
   private readonly tableclothSave$ = new Subject<void>();
 
   saveTableclothExtras(): void {
     this.tableclothSave$.next();
   }
 
-  /** סה"כ מפות לפי החישוב (מנות ÷ 8 + ספייר) – מהשרת; החלוקה למלבן/מרובע מסומנת ידנית. */
+  /**
+   * Rows of other table types (user 2026-11-30): the main type (table_shape) gets the computed total;
+   * each row is "replace" (taken out of the main type) or "add" (on top). The server does the math.
+   * Older events stored {rectangle, square, extra}; shown here as rows (same meaning, server reads both).
+   */
+  getTableclothRows(): TableclothRow[] {
+    const split = this.calculationSummary?.settings?.tablecloth_split as { rows?: TableclothRow[] } | null | undefined;
+    return split?.rows || [];
+  }
+
+  /** Called when the summary loads: older {rectangle, square, extra} becomes rows (same meaning). */
+  private normalizeTableclothSplit(settings: EventCalculationSummary['settings']): void {
+    if (!settings) return;
+    const split = (settings.tablecloth_split || {}) as Record<string, any>;
+    if (Array.isArray(split['rows'])) return;
+    const main = settings.table_shape || 'rectangle';
+    const rows: TableclothRow[] = ['rectangle', 'square']
+      .filter(key => key !== main && Number(split[key] || 0) > 0)
+      .map(key => ({ shape: key, quantity: Number(split[key]), mode: 'replace' as const }));
+    for (const extra of split['extra'] || []) {
+      rows.push({ shape: main, quantity: Number(extra.quantity || 0), mode: 'add', name: extra.name || '' });
+    }
+    settings.tablecloth_split = { rows };
+  }
+
+  addTableclothRow(): void {
+    const settings = this.calculationSummary?.settings;
+    if (!settings) return;
+    const main = settings.table_shape || 'rectangle';
+    const other = this.tableShapeOptions.find(option => option.value !== main)!.value;
+    settings.tablecloth_split = { rows: [...this.getTableclothRows(), { shape: other, quantity: 1, mode: 'replace' }] };
+    this.tableclothSave$.next();
+  }
+
+  removeTableclothRow(index: number): void {
+    this.getTableclothRows().splice(index, 1);
+    this.tableclothSave$.next();
+  }
+
+  onMainTableShapeChange(): void {
+    this.tableclothSave$.next();
+  }
+
+  /** Server result per table type (e.g. 8 מלבן · 4 מרובע). */
+  getTableclothResult(): { name: string; quantity: number }[] {
+    return (this.calculationSummary?.tool_requirements || [])
+      .filter(row => row.source_type === 'tablecloths')
+      .map(row => ({ name: row.name, quantity: Number(row.quantity || 0) }));
+  }
+
+  getTableclothGrandTotal(): number {
+    return this.getTableclothResult().reduce((sum, row) => sum + row.quantity, 0);
+  }
+
+  /** סה"כ מפות לפי החישוב (מנות ÷ 8 + ספייר) – מהשרת. */
   getTableclothRequiredTotal(): number {
     const row = this.getTableclothRequirement();
     const details = (row?.details || {}) as Record<string, number>;
     return Number(details['base_quantity'] || 0) + Number(details['spare_quantity'] || 0) || Number(row?.quantity || 0);
-  }
-
-  getTableclothSplit(): { rectangle: number; square: number } {
-    const split = this.calculationSummary?.settings?.tablecloth_split || {};
-    return { rectangle: Number(split.rectangle || 0), square: Number(split.square || 0) };
-  }
-
-  onTableclothSplitChange(shape: 'rectangle' | 'square', value: number | null): void {
-    const settings = this.calculationSummary?.settings;
-    if (!settings) return;
-    const split = this.getTableclothSplit();
-    split[shape] = Math.max(0, Number(value || 0));
-    settings.tablecloth_split = { ...(settings.tablecloth_split || {}), rectangle: split.rectangle, square: split.square };
-    this.tableclothSave$.next();
   }
 
   addSeatingSide(): void {
@@ -902,6 +942,7 @@ export class EventsComponent implements OnInit, OnDestroy {
   }
 
   private prepareCalculationSummary(summary: EventCalculationSummary): void {
+    this.normalizeTableclothSplit(summary.settings);
     if (summary.settings) {
       summary.settings.drink_types ??= {
         pepsi: true, pepsi_max: true, orange_flavored: true, water: true, soda: true

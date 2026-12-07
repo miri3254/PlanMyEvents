@@ -63,8 +63,27 @@ def test_tablecloth_split_and_warning(db):
     db.commit()
     summary = EventService(db).calculations.summarize(e)
     cloths = {r.name: r.quantity for r in summary.tool_requirements if r.source_type == "tablecloths"}
-    assert cloths == {"מפות מלבן": 8, "מפות מרובע": 3}
-    assert any("מפות: סומנו" in w for w in summary.warnings)  # 11 marked, 12 required (10 + spare 2)
+    # Old format is read as rows (user 2026-11-30): 3 square taken out of the 12 -> 9 rectangle.
+    assert cloths == {"מפות מלבן": 9, "מפות מרובע": 3}
+
+
+def test_tablecloth_main_type_with_added_and_replaced_rows(db):
+    e = event(db, 80)  # 10 + spare 2 = 12
+    db.add(EventCalculationSettings(event_id=e.id, table_shape="round", tablecloth_split={"rows": [
+        {"shape": "square", "quantity": 4, "mode": "replace"},
+        {"shape": "rectangle", "quantity": 2, "mode": "add"},
+    ]}))
+    db.commit()
+    summary = EventService(db).calculations.summarize(e)
+    cloths = {r.name: r.quantity for r in summary.tool_requirements if r.source_type == "tablecloths"}
+    assert cloths == {"מפות עגול": 8, "מפות מרובע": 4, "מפות מלבן": 2}
+    settings = db.query(EventCalculationSettings).filter_by(event_id=e.id).one()
+    settings.tablecloth_split = {"rows": [{"shape": "square", "quantity": 20, "mode": "replace"}]}
+    db.commit()
+    summary = EventService(db).calculations.summarize(e)
+    cloths = {r.name: r.quantity for r in summary.tool_requirements if r.source_type == "tablecloths"}
+    assert cloths == {"מפות עגול": 0, "מפות מרובע": 20}
+    assert any("הורדו מהסוג העיקרי" in w for w in summary.warnings)
 
 
 def test_shopping_list_uses_product_name(db):
@@ -104,7 +123,6 @@ def test_other_drinks_and_extra_tablecloths(db):
     assert [(r.name, r.quantity) for r in other] == [("מים בטעמים", 12)]
     cloths = {r.name: r.quantity for r in summary.tool_requirements if r.source_type == "tablecloths"}
     assert cloths == {"מפות מלבן": 8, "מפות מרובע": 4, "מפת מזרח": 2}
-    assert not any("מפות: סומנו" in w for w in summary.warnings)  # extras are not part of the 12 split
 
 
 def test_document_title_is_family_plus_menu(db):

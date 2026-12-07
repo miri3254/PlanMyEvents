@@ -704,7 +704,11 @@ export interface EventCalculationSettings {
   use_rectangular_for_square: boolean;
   table_overrides?: Array<Record<string, unknown>>;
   event_tool_set_items?: EventToolSetItem[];
-  tablecloth_split?: { rectangle?: number; square?: number; extra?: { name: string; quantity: number | null }[] } | null; // חלוקת המפות + מפות נוספות
+  /** 2026-11-30: {rows: [{shape, quantity, mode: 'add'|'replace', name?}]}; older events: {rectangle, square, extra}. */
+  tablecloth_split?: {
+    rows?: { shape: string; quantity: number | null; mode: 'add' | 'replace'; name?: string }[];
+    rectangle?: number; square?: number; extra?: { name: string; quantity: number | null }[];
+  } | null;
   desserts_enabled?: boolean;           // קינוחים 1.5 לסועד בין 4 סוגים
   other_drinks?: OtherDrink[] | null;   // שתייה אחרת
   dish_order_quantities?: Record<string, number | null> | null; // כמות להזמנה ידנית (פשטידות בשולחן מתוק)

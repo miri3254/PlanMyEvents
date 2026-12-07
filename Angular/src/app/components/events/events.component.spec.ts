@@ -174,6 +174,15 @@ describe('EventsComponent', () => {
   it('should load menu templates on init', () => {
     expect(mockMenuService.getMenuTemplates).toHaveBeenCalled();
   });
+  it('shows an old {rectangle, square, extra} tablecloth split as rows of other table types', () => {
+    const settings: any = { table_shape: 'rectangle', tablecloth_split: { rectangle: 7, square: 6, extra: [{ name: 'מזרח', quantity: 2 }] } };
+    (component as any).normalizeTableclothSplit(settings);
+    expect(settings.tablecloth_split).toEqual({ rows: [
+      { shape: 'square', quantity: 6, mode: 'replace' },
+      { shape: 'rectangle', quantity: 2, mode: 'add', name: 'מזרח' },
+    ] });
+  });
+
   describe('event form (2026-11-30)', () => {
     beforeEach(() => component.openCreateForm(new Date(2026, 11, 20)));
 

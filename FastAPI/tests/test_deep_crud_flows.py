@@ -632,10 +632,10 @@ def test_tablecloth_split_on_approved_event_reaches_summary_and_documents(client
     e = create_event(client, name='split-approved', guest_count=80)
     eid = e['id']
     assert_ok(client.patch(f'/api/events/{eid}/status', json={'status': 'מאושר'}), 200)
-    split = {'rectangle': 8, 'square': 4, 'extra': [{'name': 'מזרח', 'quantity': 2}]}
+    split = {'rows': [{'shape': 'square', 'quantity': 4, 'mode': 'replace'}, {'shape': 'round', 'quantity': 2, 'mode': 'add'}]}
     saved = assert_ok(client.put(f'/api/events/{eid}/calculations/settings', json={'tablecloth_split': split}), 200)
     assert any('האירוע מאושר' in w for w in saved['warnings'])
     summary = assert_ok(client.get(f'/api/events/{eid}/calculations/summary'), 200)
     assert summary['has_approved_snapshot']
     cloths = {r['name']: r['quantity'] for r in summary['tool_requirements'] if r['source_type'] == 'tablecloths'}
-    assert cloths.get('מזרח') == 2 and any(n.endswith('מלבן') and q == 8 for n, q in cloths.items())
+    assert cloths == {'מפות מלבן': 8, 'מפות מרובע': 4, 'מפות עגול': 2}  # 12 total: 4 square taken out, 2 round on top
