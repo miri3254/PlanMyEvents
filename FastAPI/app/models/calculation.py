@@ -63,6 +63,9 @@ class DishServingSet(BaseModel):
     dishware_type = Column(String(50), nullable=True)
     serving_mode = Column(String(20), nullable=True)  # personal | central; null preserves legacy sets
     notes = Column(Text, nullable=True)
+    # Linked to a Settings serving template (user 2026-12-07): the items then come live from the
+    # template's items for this set's dishware_type, and the set's own items stay empty.
+    template_id = Column(Integer, ForeignKey("serving_templates.id", ondelete="SET NULL"), nullable=True)
 
     items = relationship(
         "DishServingSetItem",
@@ -127,3 +130,46 @@ class ToolReservation(BaseModel):
     quantity = Column(Integer, default=1, nullable=False)
     reserved_for_date = Column(DateTime, nullable=False)
     status = Column(String(30), default="active", nullable=False)
+
+
+class ServingTemplate(BaseModel):
+    """A reusable tool combination from the workbook "חישוב כלים" (e.g. קערה גלאס + כף יפה).
+    Managed in Settings; a dish links to it instead of listing tools one by one (user 2026-12-07)."""
+    __tablename__ = "serving_templates"
+
+    name = Column(String(255), nullable=False)
+    serving_mode = Column(String(20), nullable=False, default="central")  # personal | central
+    notes = Column(Text, nullable=True)
+
+    items = relationship("ServingTemplateItem", back_populates="template", cascade="all, delete-orphan",
+                         order_by="ServingTemplateItem.id")
+
+
+class ServingTemplateItem(BaseModel):
+    __tablename__ = "serving_template_items"
+
+    template_id = Column(Integer, ForeignKey("serving_templates.id", ondelete="CASCADE"), nullable=False)
+    tool_id = Column(Integer, ForeignKey("tools.id", ondelete="SET NULL"), nullable=True)
+    dishware_type = Column(String(20), nullable=False, default="disposable")  # disposable | real
+    quantity = Column(Float, default=1.0, nullable=False)
+    quantity_basis = Column(String(30), default="auto", nullable=False)  # auto = by the serving mode
+
+    template = relationship("ServingTemplate", back_populates="items")
+    tool = relationship("Tool")
+
+    # Same reading interface as DishServingSetItem for the calculation.
+    @property
+    def name(self):
+        return self.tool.name if self.tool else None
+
+    is_reusable = None
+
+
+class DishTypeServingTemplate(BaseModel):
+    """Optional default template per dish type (Dish.dish_type); a dish's own sets always win."""
+    __tablename__ = "dish_type_serving_templates"
+
+    dish_type = Column(String(30), nullable=False, unique=True)
+    template_id = Column(Integer, ForeignKey("serving_templates.id", ondelete="CASCADE"), nullable=False)
+
+    template = relationship("ServingTemplate")

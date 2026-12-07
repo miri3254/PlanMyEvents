@@ -1415,3 +1415,10 @@
 
   strong { color: var(--primary-dark); }
 }
+/* Serving combinations (user 2026-12-07) */
+:host ::ng-deep .tool-picker { min-width: 18rem; }
+.set-chip { font-size: .8rem; padding: .1rem .55rem; border-radius: var(--radius-pill); background: var(--surface-hover); }
+.set-chip.linked { color: var(--primary); }
+.serving-default-note { color: var(--muted-foreground); }
+.settings-link { font-size: .9rem; color: var(--primary); }
+.advanced-toggle { font-size: .85rem; }

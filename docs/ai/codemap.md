@@ -10,7 +10,7 @@ Recipe staging artifacts (2026-11-24, local/ignored): `מתכונים/recipe-jso
 | Event dish selection | event_service `add_dish_to_event/bulk_save_dishes/finalize_drafts`, models/menu.py (quota) | components/event-dish-wizard/ | events/wizard specs |
 | Calculations (drinks/rolls/tablecloths/tools/fees) | services/event_calculation_service.py `summarize` + `*_rules.py` | events.component.ts calc panel | test_event_calculations.py, test_*_workbook.py |
 | Workbook formula presets | services/workbook_rules.py, routers/dishes.py `/calculation-presets` | dishes.component.ts rules editor | test_workbook_remaining.py |
-| Serving tools / sets | models/calculation.py DishServingSet*, calc `_calculate_serving_sets/_resolve_serving_set` | dishes.component.ts, event-dish-wizard | test_serving_alternatives.py |
+| Serving tools / sets | models/calculation.py DishServingSet*, ServingTemplate*, DishTypeServingTemplate; services/serving_template_service.py, routers/serving_templates.py; calc `_calculate_serving_sets/_resolve_serving_set/serving_set_items` | dishes.component.ts, shared/serving-templates (Settings), event-dish-wizard | test_serving_alternatives.py, test_serving_templates.py |
 | Menus | models/menu.py, services/menu_service.py, routers/menus.py | components/menus/, services/api-menu.service.ts, models/menu.model.ts | menus spec |
 | Dishes/recipes | models/dish.py, services/dish_service.py, routers/dishes.py | components/dishes/ | dishes spec |
 | Products/stock | models/product.py, services/product_service.py, unit_conversion_service.py | components/products/ | products spec |

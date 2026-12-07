@@ -626,10 +626,9 @@
                 <button type="button" (click)="addEventToolSetItem()">הוסף כלי לסט</button>
               </div>
               <div class="manual-tool-row" *ngFor="let item of settings.event_tool_set_items; let i = index">
-                <select [(ngModel)]="item.tool_id" (ngModelChange)="onEventToolSetToolChange(item)">
-                  <option [ngValue]="null">בחר כלי</option>
-                  <option *ngFor="let tool of availableTools" [ngValue]="tool.id">{{ tool.name }}</option>
-                </select>
+                <p-select [options]="availableTools" optionLabel="name" optionValue="id" [(ngModel)]="item.tool_id"
+                  (ngModelChange)="onEventToolSetToolChange(item)" [filter]="true" filterBy="name" placeholder="בחר כלי"
+                  emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="tool-picker"></p-select>
                 <label>כמות לסועד
                   <input type="number" min="0" step="0.01" [(ngModel)]="item.quantity_per_guest">
                 </label>
@@ -643,10 +642,9 @@
           <div class="manual-tools-editor">
             <div class="calculation-header"><strong>כלים נוספים ידנית</strong><button type="button" (click)="addManualTool()">הוסף כלי</button></div>
             <div class="manual-tool-row" *ngFor="let row of manualCalculationTools; let i = index">
-              <select [(ngModel)]="row.tool_id" (ngModelChange)="onManualToolSelectionChange(row)">
-                <option [ngValue]="null">ללא כלי מקושר</option>
-                <option *ngFor="let tool of availableTools" [ngValue]="tool.id">{{ tool.name }}</option>
-              </select>
+              <p-select [options]="availableTools" optionLabel="name" optionValue="id" [(ngModel)]="row.tool_id"
+                (ngModelChange)="onManualToolSelectionChange(row)" [filter]="true" filterBy="name" [showClear]="true"
+                placeholder="ללא כלי מקושר" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="tool-picker"></p-select>
               <input [(ngModel)]="row.name" placeholder="שם חופשי / שם כלי">
               <input type="number" min="1" [(ngModel)]="row.quantity">
               <label><input type="checkbox" [(ngModel)]="row.is_reusable"> רב־פעמי</label>

@@ -668,3 +668,6 @@
 
   i { color: var(--danger); }
 }
+
+/* Searchable tool pickers (user 2026-12-07) */
+:host ::ng-deep .tool-picker { min-width: 16rem; }

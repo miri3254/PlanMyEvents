@@ -5,6 +5,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Subject, takeUntil, forkJoin } from 'rxjs';
 
 import { ButtonModule } from 'primeng/button';
+import { SelectModule } from 'primeng/select';
+import { PrimeTemplate } from 'primeng/api';
 import { TagModule } from 'primeng/tag';
 import { ToastModule } from 'primeng/toast';
 import { CheckboxModule } from 'primeng/checkbox';
@@ -59,7 +61,9 @@ export interface WizardStep {
     BadgeModule,
     TooltipModule,
     ProgressBarModule,
-    InputNumberModule
+    InputNumberModule,
+    SelectModule,
+    PrimeTemplate
   ],
   providers: [MessageService],
   templateUrl: './event-dish-wizard.component.html',
