@@ -307,6 +307,7 @@ export interface DishCreate {
   notes?: string | null;          // internal recipe notes
   serving_description?: string;
   waiter_notes?: string;
+  dish_type?: string | null;      // סוג מנה (המוציא / סלט / ...) – ברירת מחדל לצירוף כלים
   is_active?: boolean;
 }
 
@@ -336,6 +337,7 @@ export interface ApiDish extends BaseEntity {
   notes?: string | null;
   serving_description?: string;
   waiter_notes?: string;
+  dish_type?: string | null;
   is_active: boolean;
   ingredients?: DishIngredient[];
   equipment?: DishEquipment[];
@@ -783,7 +785,37 @@ export interface DishServingSet {
   dishware_type?: string;
   serving_mode?: 'personal' | 'central';
   notes?: string;
-  items: Array<{ id?: number; tool_id?: number; name?: string; quantity: number; quantity_basis: 'event' | 'table' | 'guest' | 'dish_unit' | 'tray' | 'place_setting' | 'serving_group'; is_reusable?: boolean }>;
+  template_id?: number | null;     // מקושר לצירוף כלים מההגדרות (הכלים מגיעים מהצירוף)
+  template_name?: string | null;
+  items: Array<{ id?: number; tool_id?: number; name?: string; quantity: number; quantity_basis: QuantityBasis; is_reusable?: boolean }>;
+}
+
+/** auto = לפי צורת ההגשה: אישי לכל מקום ערוך, מרכזי כלי לכל 8 מקומות. */
+export type QuantityBasis = 'auto' | 'event' | 'table' | 'guest' | 'dish_unit' | 'tray' | 'place_setting' | 'serving_group';
+
+/** צירוף כלים (הגדרות) – כלים מהמלאי לחד פעמי ו/או לאמיתי, הגשה אישית או מרכזית. */
+export interface ServingTemplateItem {
+  id?: number;
+  tool_id: number | null;
+  tool_name?: string | null;
+  dishware_type: 'disposable' | 'real';
+  quantity: number;
+  quantity_basis: QuantityBasis;
+}
+
+export interface ServingTemplate {
+  id?: number;
+  name: string;
+  serving_mode: 'personal' | 'central';
+  notes?: string | null;
+  used_by_dishes?: number;
+  dish_types?: string[];
+  items: ServingTemplateItem[];
+}
+
+export interface DishTypeDefault {
+  dish_type: string;
+  template_id: number | null;
 }
 
 export interface DishCalculationRule {

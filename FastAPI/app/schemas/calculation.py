@@ -104,7 +104,7 @@ class DishServingSetItemBase(BaseModel):
     tool_id: Optional[int] = None
     name: Optional[str] = Field(None, max_length=255)
     quantity: float = Field(default=1, ge=0)
-    quantity_basis: str = Field(default="dish_unit", pattern="^(event|table|guest|dish_unit|tray|place_setting|serving_group)$")
+    quantity_basis: str = Field(default="dish_unit", pattern="^(auto|event|table|guest|dish_unit|tray|place_setting|serving_group)$")
     is_reusable: Optional[bool] = None
 
 
@@ -138,6 +138,8 @@ class DishServingSetResponse(BaseModel):
     dishware_type: Optional[str] = None
     serving_mode: Optional[str] = None
     notes: Optional[str] = None
+    template_id: Optional[int] = None
+    template_name: Optional[str] = None
     items: list[DishServingSetItemResponse] = []
 
     model_config = {"from_attributes": True}

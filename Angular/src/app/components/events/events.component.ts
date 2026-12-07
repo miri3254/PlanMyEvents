@@ -993,11 +993,11 @@ export class EventsComponent implements OnInit, OnDestroy {
   }
 
   private loadToolsForManualRows(): void {
-    this.toolService.getTools({ limit: 200 })
+    this.toolService.getAllTools()
       .pipe(take(1), takeUntil(this.destroy$))
       .subscribe({
-        next: response => {
-          this.availableTools = response.items || [];
+        next: tools => {
+          this.availableTools = tools || [];
         },
         error: error => {
           console.error('Error loading tools for manual rows:', error);

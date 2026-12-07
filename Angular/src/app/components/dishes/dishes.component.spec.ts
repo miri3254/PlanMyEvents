@@ -11,6 +11,7 @@ import { ApiToolService } from '../../services/api-tool.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
 import { ApiEventService } from '../../services/api-event.service';
 import { ApiMenuService } from '../../services/api-menu.service';
+import { ApiServingTemplateService } from '../../services/api-serving-template.service';
 import { UnitConversionService } from '../../core/services/unit-conversion.service';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { Dish } from '../../core/models';
@@ -97,6 +98,7 @@ describe('DishesComponent', () => {
         { provide: ApiDishService, useValue: mockDishService },
         { provide: ApiProductService, useValue: mockProductService },
         { provide: ApiToolService, useValue: mockToolService },
+        { provide: ApiServingTemplateService, useValue: { dishTypes: () => of(['סלט']), list: () => of([]), applyToDish: () => of([]) } },
         { provide: ApiLookupService, useValue: mockLookupService },
         { provide: ApiEventService, useValue: mockEventService },
         { provide: ApiMenuService, useValue: mockMenuService },

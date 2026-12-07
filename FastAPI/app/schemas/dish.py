@@ -2,7 +2,7 @@
 Dish schemas — dish, ingredients, serving dishes.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List, Any
 from datetime import datetime
 
@@ -82,6 +82,15 @@ class DishMenuMappingInfo(BaseModel):
 
 # ─── Dish ─────────────────────────────────────────────────────────────
 
+def _check_dish_type(value):
+    from app.core.dish_types import DISH_TYPES
+    if value in (None, ""):
+        return None
+    if value not in DISH_TYPES:
+        raise ValueError("סוג מנה לא מוכר")
+    return value
+
+
 class DishCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
@@ -94,9 +103,15 @@ class DishCreate(BaseModel):
     notes: Optional[str] = None
     serving_description: Optional[str] = None
     waiter_notes: Optional[str] = None
+    dish_type: Optional[str] = None
     is_active: bool = True
     ingredients: Optional[List["DishIngredientCreate"]] = []
     serving_dishes: Optional[List["ServingDishCreate"]] = []
+
+    @field_validator("dish_type")
+    @classmethod
+    def validate_dish_type(cls, value):
+        return _check_dish_type(value)
 
 
 class DishUpdate(BaseModel):
@@ -111,7 +126,13 @@ class DishUpdate(BaseModel):
     notes: Optional[str] = None
     serving_description: Optional[str] = None
     waiter_notes: Optional[str] = None
+    dish_type: Optional[str] = None
     is_active: Optional[bool] = None
+
+    @field_validator("dish_type")
+    @classmethod
+    def validate_dish_type(cls, value):
+        return _check_dish_type(value)
 
 
 class DishActiveUpdate(BaseModel):
@@ -131,6 +152,7 @@ class DishResponse(BaseModel):
     notes: Optional[str] = None
     serving_description: Optional[str] = None
     waiter_notes: Optional[str] = None
+    dish_type: Optional[str] = None
     is_active: bool = True
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -218,6 +240,7 @@ class DishResponse(BaseModel):
             notes=dish.notes,
             serving_description=dish.serving_description,
             waiter_notes=dish.waiter_notes,
+            dish_type=dish.dish_type,
             is_active=dish.is_active,
             created_at=dish.created_at,
             updated_at=dish.updated_at,

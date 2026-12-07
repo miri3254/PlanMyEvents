@@ -35,6 +35,9 @@ class Dish(BaseModel):
     yield_unit = Column(String(100), nullable=True)
     notes = Column(Text, nullable=True)  # internal recipe notes (e.g. missing quantities)
     serving_description = Column(Text, nullable=True)
+    # User 2026-12-07: dish type by the workbook sections (app/core/dish_types.py); picks the
+    # default serving template. Menu categories stay per menu.
+    dish_type = Column(String(30), nullable=True)
     waiter_notes = Column(Text, nullable=True)
 
     is_active = Column(Boolean, default=True, nullable=False)

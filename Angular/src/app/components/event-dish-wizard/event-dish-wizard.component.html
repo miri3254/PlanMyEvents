@@ -70,7 +70,9 @@
       </div>
       <h3>כלים נוספים מהמלאי</h3>
       <p>הכמות כאן היא תוספת לכל האירוע, מעבר לכלים המחושבים אוטומטית.</p>
-      <label>כלי <select [(ngModel)]="newToolId"><option [ngValue]="null">בחרו כלי</option><option *ngFor="let tool of extraTools" [ngValue]="tool.id">{{ tool.name }} · {{ tool.sub_category }}</option></select></label>
+      <label>כלי <p-select [options]="extraTools" optionLabel="name" optionValue="id" [(ngModel)]="newToolId" [filter]="true" filterBy="name"
+        placeholder="בחרו כלי" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="tool-picker">
+        <ng-template let-tool pTemplate="item">{{ tool.name }} · {{ tool.sub_category }}</ng-template></p-select></label>
       <label>כמות <input type="number" min="1" step="1" [(ngModel)]="newToolQuantity"></label>
       <button type="button" (click)="addFreeTool()" [disabled]="!editable || !extrasLoaded || manualSaving || !newToolId">הוסף כלי</button>
       <div class="extras-row" *ngFor="let tool of manualTools; let i = index"><span>{{ tool.name }} × {{ tool.quantity }}</span><button type="button" (click)="removeFreeTool(i)" [disabled]="!editable || manualSaving">הסר תוספת</button></div>

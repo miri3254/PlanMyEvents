@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 from fractions import Fraction
 from collections import defaultdict
 from datetime import datetime, time, timedelta
@@ -14,10 +15,12 @@ from app.core.enums import EventStatus, ToolSubCategory
 from app.models.calculation import (
     DishCalculationRule,
     DishServingSet,
+    DishTypeServingTemplate,
     EventCalculationSettings,
     EventCalculationSnapshot,
     EventDishServingSelection,
     EventManualToolRow,
+    ServingTemplate,
     ToolReservation,
 )
 from app.models.dish import Dish
@@ -59,7 +62,8 @@ def tablecloth_rows(split: dict | None, main_shape: str) -> list[dict]:
     return rows
 DESSERT_TYPES = ["מוס", "פחזנייה", "טארטלטים", "מקרונים"]  # caterer list; products matched by name
 BASIS_LABELS = {"table": "לפי שולחנות", "event": "לאירוע", "guest": "לפי סועדים", "dish_unit": "לפי יחידות מנה",
-                "place_setting": "לפי מקומות ערוכים", "serving_group": "כלי לכל 8 ערוכים"}
+                "place_setting": "לפי מקומות ערוכים", "serving_group": "כלי לכל 8 ערוכים",
+                "auto": "אוטומטי לפי צורת ההגשה"}
 
 
 class EventCalculationService:
@@ -762,11 +766,13 @@ class EventCalculationService:
                         tool = self.db.query(Tool).filter(Tool.id == sd.tool_id).first() if sd.tool_id else None
                         result.append(self._tool_req("serving", sd.name or (tool.name if tool else "כלי הגשה"), sd.quantity * ed.quantity, "יחידות", "כלי הגשה ישן * כמות מנה", sd.tool_id, self._tool_is_reusable(tool)))
                 continue
-            for item in serving_set.items:
-                qty = self._quantity_by_basis(item.quantity, item.quantity_basis, event, ed.quantity, settings)
+            for item in self.serving_set_items(serving_set):
+                basis = self._effective_basis(item.quantity_basis, serving_set.serving_mode)
+                qty = self._quantity_by_basis(item.quantity, basis, event, ed.quantity, settings)
                 tool = item.tool or (self.db.query(Tool).filter(Tool.id == item.tool_id).first() if item.tool_id else None)
-                requirement = self._tool_req("serving", (tool.name if tool else item.name) or "כלי הגשה", qty, "יחידות", f"{BASIS_LABELS.get(item.quantity_basis, item.quantity_basis)} × {item.quantity:g}", item.tool_id, self._tool_is_reusable(tool, item.is_reusable if not serving_set.serving_mode else None))
-                requirement.details = {"event_dish_id": ed.id, "dish_id": ed.dish_id, "set_id": serving_set.id, "serving_mode": serving_set.serving_mode}
+                requirement = self._tool_req("serving", (tool.name if tool else item.name) or "כלי הגשה", qty, "יחידות", f"{BASIS_LABELS.get(basis, basis)} × {item.quantity:g}", item.tool_id, self._tool_is_reusable(tool, item.is_reusable if not serving_set.serving_mode else None))
+                requirement.details = {"event_dish_id": ed.id, "dish_id": ed.dish_id, "set_id": serving_set.id, "serving_mode": serving_set.serving_mode,
+                                       "template_id": getattr(serving_set, "template_id", None)}
                 result.append(requirement)
         return result
 
@@ -798,6 +804,36 @@ class EventCalculationService:
             or_(MenuCategory.template_id == template.id, MenuSubMeal.template_id == template.id)).first()
         return mapping.default_serving_mode if mapping else None
 
+    def serving_set_items(self, serving_set) -> list:
+        """A set's tools: its own items, or live from its linked Settings template (same dishware)."""
+        template_id = getattr(serving_set, "template_id", None)
+        if not template_id:
+            return list(serving_set.items)
+        template = self.db.get(ServingTemplate, template_id)
+        if not template or template.is_deleted:
+            return []
+        return [item for item in template.items if item.dishware_type == serving_set.dishware_type]
+
+    @staticmethod
+    def _effective_basis(basis: str | None, serving_mode: str | None) -> str:
+        """User 2026-12-07: quantities follow the serving mode (workbook: central = 1 per 8 set places)."""
+        if basis in (None, "", "auto"):
+            return {"personal": "place_setting", "central": "serving_group"}.get(serving_mode or "", "dish_unit")
+        return basis
+
+    def _dish_type_default_set(self, event, dish_id):
+        """No serving set on the dish: use the Settings default template for its dish type (virtual set)."""
+        dish = self.db.get(Dish, dish_id)
+        if not dish or not getattr(dish, "dish_type", None):
+            return None
+        link = self.db.query(DishTypeServingTemplate).filter(
+            DishTypeServingTemplate.dish_type == dish.dish_type, DishTypeServingTemplate.is_deleted == False).first()  # noqa: E712
+        if not link or not link.template or link.template.is_deleted:
+            return None
+        kind = "real" if event.is_real_dishes else "disposable"
+        return SimpleNamespace(id=None, name=link.template.name, serving_mode=link.template.serving_mode,
+                               dishware_type=kind, is_default=True, template_id=link.template_id, items=[])
+
     def _resolve_serving_set(self, event, dish_id, selected_id=None, event_dish=None):
         sets = self.db.query(DishServingSet).filter(
             DishServingSet.dish_id == dish_id, DishServingSet.set_type == "serving"
@@ -805,6 +841,10 @@ class EventCalculationService:
         ed = event_dish or next((d for d in event.dishes if d.dish_id == dish_id), None)
         mode = ed.serving_mode if ed else None
         menu_mode = self._menu_serving_mode(event, ed)
+        if not sets:
+            default = self._dish_type_default_set(event, dish_id)
+            if default and (mode or menu_mode or default.serving_mode) == default.serving_mode:
+                return default
         variants = [row for row in sets if row.serving_mode]
         if not variants:
             if mode or menu_mode:

@@ -50,7 +50,7 @@ describe('EventsComponent', () => {
     mockLookupService = jasmine.createSpyObj('ApiLookupService', ['getLookupCategory', 'getAllLookupData']);
     mockMenuService = jasmine.createSpyObj('ApiMenuService', ['getMenuTemplates']);
     mockProductService = jasmine.createSpyObj('ApiProductService', ['getProducts']);
-    mockToolService = jasmine.createSpyObj('ApiToolService', ['getTools']);
+    mockToolService = jasmine.createSpyObj('ApiToolService', ['getTools', 'getAllTools']);
 
     mockEventService.getEvents.and.returnValue(of({ items: [], total: 0 } as any));
     mockEventService.getDeliveryNoteTemplates.and.returnValue(of([]));
@@ -63,6 +63,7 @@ describe('EventsComponent', () => {
     mockMenuService.getMenuTemplates.and.returnValue(of([]));
     mockProductService.getProducts.and.returnValue(of({ items: [], total: 0 } as any));
     mockToolService.getTools.and.returnValue(of({ items: [], total: 0 } as any));
+    mockToolService.getAllTools.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
       imports: [

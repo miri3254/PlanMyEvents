@@ -6,6 +6,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.orm import Session
+from pydantic import BaseModel
 
 from app.db.session import get_db
 from app.services.dish_service import DishService
@@ -156,8 +157,22 @@ def _dish_or_404(dish_id: int, db: Session) -> Dish:
 
 @router.get("/{dish_id}/serving-sets", response_model=list[DishServingSetResponse])
 def get_serving_sets(dish_id: int, db: Session = Depends(get_db)):
+    from app.services.serving_template_service import ServingTemplateService
     _dish_or_404(dish_id, db)
-    return db.query(DishServingSet).filter(DishServingSet.dish_id == dish_id).all()
+    svc = ServingTemplateService(db)
+    return [svc.serialize_set(row) for row in db.query(DishServingSet).filter(DishServingSet.dish_id == dish_id).order_by(DishServingSet.id)]
+
+
+class _ApplyTemplate(BaseModel):
+    template_id: int
+
+
+@router.post("/{dish_id}/serving-sets/from-template", status_code=201, response_model=list[DishServingSetResponse])
+def apply_serving_template(dish_id: int, data: _ApplyTemplate, db: Session = Depends(get_db)):
+    """Link the dish to a Settings tool combination (one set per dishware type in it)."""
+    from app.services.serving_template_service import ServingTemplateService
+    svc = ServingTemplateService(db)
+    return [svc.serialize_set(row) for row in svc.apply_to_dish(dish_id, data.template_id)]
 
 
 @router.post("/{dish_id}/serving-sets", status_code=201, response_model=DishServingSetResponse)
@@ -232,6 +247,8 @@ def update_serving_set(dish_id: int, set_id: int, data: DishServingSetCreate, db
         ).update({"is_default": False})
     for field in ["name", "set_type", "is_default", "dishware_type", "serving_mode", "notes"]:
         setattr(serving_set, field, getattr(data, field))
+    # Editing the tools of a linked set makes it the dish's own copy (no longer follows the template).
+    serving_set.template_id = None
     serving_set.items.clear()
     serving_set.items.extend(DishServingSetItem(**item.model_dump()) for item in data.items)
     db.commit()

@@ -58,6 +58,7 @@ export interface Dish {
   notes?: string | null;
   servingDescription?: string;
   waiterNotes?: string;
+  dishType?: string | null;
   isActive: boolean;
   createdDate?: Date;
   lastModified?: Date;

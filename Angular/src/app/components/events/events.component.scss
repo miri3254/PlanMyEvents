@@ -2525,3 +2525,6 @@
   }
   .ov-split-main ::ng-deep .p-select { width: 100%; }
 }
+
+/* Searchable tool pickers (user 2026-12-07) */
+:host ::ng-deep .tool-picker { min-width: 16rem; }

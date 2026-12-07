@@ -7,13 +7,15 @@ import { Observable, Subject, combineLatest, EMPTY, BehaviorSubject, forkJoin, o
 import { map, takeUntil, catchError, finalize, switchMap } from 'rxjs/operators';
 import { LoadingOverlayComponent } from '../../shared/loading-overlay/loading-overlay.component';
 import { ApiDishService } from '../../services/api-dish.service';
+import { ApiServingTemplateService } from '../../services/api-serving-template.service';
+import { QUANTITY_BASIS_OPTIONS } from '../../shared/serving-templates/serving-templates.component';
 import { ApiProductService } from '../../services/api-product.service';
 import { ApiToolService } from '../../services/api-tool.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
 import { ApiEventService } from '../../services/api-event.service';
 import { ApiMenuService } from '../../services/api-menu.service';
 import { UnitConversionService } from '../../core/services/unit-conversion.service';
-import { ApiDish, ApiProduct, ApiTool, ApiEvent, DishCreate, DishUpdate, EventDishCreate, DishServingSet, DishCalculationRule } from '../../core/models/api.models';
+import { ApiDish, ApiProduct, ApiTool, ApiEvent, DishCreate, DishUpdate, EventDishCreate, DishServingSet, DishCalculationRule, ServingTemplate } from '../../core/models/api.models';
 import { Dish, DishIngredient, ServingDish, Product, Tool, Event, DishMenuMappingInfo, UnitConversion } from '../../core/models';
 import { KOSHER_TYPES, UNIT_TYPES, KosherType } from '../../core/models/enums';
 import { ButtonModule } from 'primeng/button';
@@ -26,6 +28,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { ToastModule } from 'primeng/toast';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { SelectModule } from 'primeng/select';
+import { RouterLink } from '@angular/router';
 import { TableModule } from 'primeng/table';
 import { TooltipModule } from 'primeng/tooltip';
 import { Tabs, TabPanel, TabList, TabPanels, Tab } from 'primeng/tabs';
@@ -52,6 +55,7 @@ import { DishMenuMappingCreate } from '../../models/menu.model';
     ConfirmDialogModule,
     ToastModule,
     SelectModule,
+    RouterLink,
     TableModule,
     Tabs,
     TabPanel,
@@ -129,6 +133,12 @@ export class DishesComponent implements OnInit, OnDestroy {
   originalIngredients: DishIngredient[] = [];
   originalServingDishes: any[] = [];
   dishServingSets: DishServingSet[] = [];
+  /** Settings tool combinations + dish types (user 2026-12-07). */
+  servingTemplates: ServingTemplate[] = [];
+  dishTypes: string[] = [];
+  templateToApply: number | null = null;
+  readonly quantityBasisOptions = QUANTITY_BASIS_OPTIONS;
+  private readonly toolOptionCache = new Map<string, { label: string; value: number }[]>();
   workbookPresets: WorkbookPreset[] = [];
   workbookPresetKey = '';
   dishCalculationRules: Array<DishCalculationRule & { paramsJson?: string }> = [];
@@ -161,7 +171,8 @@ export class DishesComponent implements OnInit, OnDestroy {
     private menuService: ApiMenuService,
     private unitConversionService: UnitConversionService,
     private confirmationService: ConfirmationService,
-    private messageService: MessageService
+    private messageService: MessageService,
+    private servingTemplateService: ApiServingTemplateService
   ) {
     this.dishes$ = new BehaviorSubject<Dish[]>([]);
     this.products$ = new BehaviorSubject<Product[]>([]);
@@ -189,8 +200,11 @@ export class DishesComponent implements OnInit, OnDestroy {
       this.products = products;
     });
 
+    this.servingTemplateService.dishTypes().pipe(takeUntil(this.destroy$)).subscribe({ next: types => this.dishTypes = types, error: () => {} });
+
     this.tools$.pipe(takeUntil(this.destroy$)).subscribe(tools => {
       this.tools = tools;
+      this.toolOptionCache.clear();
     });
 
     this.currentEvent$.pipe(takeUntil(this.destroy$)).subscribe(event => {
@@ -436,6 +450,7 @@ export class DishesComponent implements OnInit, OnDestroy {
       notes: apiDish.notes ?? null,
       servingDescription: apiDish.serving_description || '',
       waiterNotes: apiDish.waiter_notes || '',
+      dishType: apiDish.dish_type ?? null,
       isActive: apiDish.is_active,
       createdDate: apiDish.created_at ? new Date(apiDish.created_at) : undefined,
       lastModified: apiDish.updated_at ? new Date(apiDish.updated_at) : undefined,
@@ -509,6 +524,7 @@ export class DishesComponent implements OnInit, OnDestroy {
       notes: dish.notes?.trim() || null,
       serving_description: dish.servingDescription?.trim() || undefined,
       waiter_notes: dish.waiterNotes?.trim() || undefined,
+      dish_type: dish.dishType || null,
       is_active: dish.isActive
     };
   }
@@ -665,6 +681,8 @@ export class DishesComponent implements OnInit, OnDestroy {
       rules: this.dishService.getCalculationRules(dish.id)
     }).pipe(takeUntil(this.destroy$)).subscribe(({ sets, rules }) => {
       this.dishServingSets = sets;
+      this.templateToApply = null;
+      this.loadServingTemplates();
       this.dishCalculationRules = rules.map(rule => ({ ...rule, paramsJson: JSON.stringify(rule.params || {}, null, 2) }));
     });
     
@@ -685,7 +703,71 @@ export class DishesComponent implements OnInit, OnDestroy {
   }
 
   addDishServingSetItem(set: DishServingSet): void {
-    set.items.push({ quantity: 1, quantity_basis: set.set_type === 'packaging' ? 'tray' : (set.serving_mode === 'central' ? 'serving_group' : 'guest') });
+    // Serving: quantity follows the serving mode (personal = per set place, central = 1 per 8).
+    set.items.push({ quantity: 1, quantity_basis: set.set_type === 'packaging' ? 'tray' : 'auto' });
+  }
+
+  /** Searchable tool options; a serving option offers the tools of its dishware kind. */
+  toolOptionsFor(kind?: string | null): { label: string; value: number }[] {
+    const cacheKey = kind || 'all';
+    if (!this.toolOptionCache.has(cacheKey)) {
+      const material = kind === 'real' ? 'אמיתי' : kind === 'disposable' ? 'חד פעמי' : null;
+      this.toolOptionCache.set(cacheKey, this.tools
+        .filter(t => !material || !t.subCategory || t.subCategory === material)
+        .map(t => ({ label: t.subCategory && !t.name.includes(t.subCategory) ? `${t.name} · ${t.subCategory}` : t.name, value: t.id })));
+    }
+    return this.toolOptionCache.get(cacheKey)!;
+  }
+
+  loadServingTemplates(): void {
+    this.servingTemplateService.list().pipe(takeUntil(this.destroy$)).subscribe({
+      next: templates => this.servingTemplates = templates,
+      error: () => this.messageService.add({ severity: 'error', summary: 'לא ניתן לטעון את צירופי הכלים' })
+    });
+  }
+
+  get servingTemplateOptions(): { label: string; value: number }[] {
+    return this.servingTemplates.filter(t => t.id).map(t => ({
+      label: `${t.name} (${t.serving_mode === 'personal' ? 'אישית' : 'מרכזית'})`, value: t.id!
+    }));
+  }
+
+  /** Default combination for this dish's type, if the Settings define one (used only without own sets). */
+  get dishTypeDefaultName(): string | null {
+    const type = this.editingDish?.dishType;
+    return type ? this.servingTemplates.find(t => t.dish_types?.includes(type))?.name ?? null : null;
+  }
+
+  applyServingTemplate(): void {
+    if (!this.editingDish?.id || !this.templateToApply) return;
+    this.servingTemplateService.applyToDish(this.editingDish.id, this.templateToApply).pipe(takeUntil(this.destroy$)).subscribe({
+      next: created => {
+        this.dishServingSets = [...this.dishServingSets, ...created];
+        this.templateToApply = null;
+        this.messageService.add({ severity: 'success', summary: 'צירוף הכלים נוסף למנה' });
+      },
+      error: error => this.messageService.add({ severity: 'error', summary: 'הצירוף לא נוסף', detail: typeof error.error?.detail === 'string' ? error.error.detail : '' })
+    });
+  }
+
+  /** Make a linked set this dish's own copy, to change its tools only here. */
+  customizeServingSet(set: DishServingSet): void {
+    set.template_id = null;
+    set.items = set.items.map(item => ({ tool_id: item.tool_id, name: item.name, quantity: item.quantity, quantity_basis: item.quantity_basis }));
+    if (set.template_name) set.name = `${set.template_name} (מותאם למנה)`;
+    set.template_name = null;
+  }
+
+  servingToolNames(set: DishServingSet): string {
+    return set.items.map(item => item.name || this.tools.find(t => t.id === item.tool_id)?.name || '').filter(Boolean).join(' + ');
+  }
+
+  isAdvancedSet(set: DishServingSet): boolean {
+    return !!(set as any)._advanced || set.set_type === 'packaging';
+  }
+
+  toggleAdvancedSet(set: DishServingSet): void {
+    (set as any)._advanced = !(set as any)._advanced;
   }
 
   saveDishServingSet(set: DishServingSet): void {
