@@ -1163,6 +1163,7 @@ class EventService:
 
             # סיכום הכמויות — המרה ליחידת היעד
             total_qty = 0.0
+            unconverted: dict[str, float] = {}
             for qty, unit in data["quantities"]:
                 if unit == target_unit:
                     total_qty += qty
@@ -1171,11 +1172,28 @@ class EventService:
                         converted, _ = conv_svc.convert(qty, unit, target_unit)
                         total_qty += converted
                     except Exception as e:
-                        # אם ההמרה נכשלת, נוסיף את הכמות כמות שהיא
+                        # Never add e.g. 3 cloves as 3 kg: keep the amount in its own unit on a separate line.
                         logger.warning(
                             f"Shopping list: failed to convert {qty} {unit} → {target_unit} for '{name}': {e}"
                         )
-                        total_qty += qty
+                        unit_str = unit.value if hasattr(unit, "value") else str(unit)
+                        unconverted[unit_str] = unconverted.get(unit_str, 0.0) + qty
+
+            for unit_str, qty in unconverted.items():
+                items.append(ShoppingListItem(
+                    product_id=None,
+                    name=name,
+                    quantity=round(qty, 4),
+                    unit=unit_str,
+                    category=cat,
+                    estimated_price=0.0,
+                    need_to_buy_quantity=round(qty, 4),
+                    packages_to_buy=math.ceil(qty),
+                    source_type="unconverted",
+                    formula_label=f"אין המרה מ-{unit_str} ל-{target_unit_str}; יש להגדיר המרה בהגדרות",
+                ))
+            if not total_qty and unconverted:
+                continue
 
             # חישוב כמות לקניה (חיסור מלאי)
             need_to_buy = max(0.0, total_qty - stock)
@@ -1225,6 +1243,15 @@ class EventService:
             total_price += req.estimated_price
 
         items = self._merge_shopping_items(items)
+        # Price follows the MERGED need-to-buy. Each part used to subtract the whole stock on
+        # its own, so a merged item could need 10 units yet cost 0.
+        products = self._lookup_by_ids(Product, [item.product_id for item in items])
+        for item in items:
+            prod = products.get(item.product_id)
+            prod_unit = (prod.unit.value if hasattr(prod.unit, "value") else str(prod.unit)) if prod else None
+            if prod and item.unit == prod_unit:
+                item.estimated_price = round((prod.price_per_unit or 0) * item.need_to_buy_quantity, 2)
+        total_price = sum(item.estimated_price for item in items)
 
         return ShoppingListResponse(
             event_id=event_id,
