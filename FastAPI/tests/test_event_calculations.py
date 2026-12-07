@@ -174,7 +174,7 @@ def test_credit_card_fee(db):
         credit_card_enabled=True, credit_card_amount=7797
     ))
     charge = service.summarize(row).charge_requirements[0]
-    assert charge.amount == pytest.approx(174.81, abs=0.01)
+    assert charge.amount == pytest.approx(202.41, abs=0.01)  # 7797 × 2.2% × 1.18
 
 
 def test_approved_snapshot_does_not_change(db):

@@ -127,19 +127,19 @@ def test_credit_fee_is_added_on_top_and_not_income(db):
     event = _plain_event(db, guests=10, base_price_per_guest=100)
     calc = EventCalculationService(db)
     settings = calc.get_settings(event.id)
-    settings.credit_card_enabled = True  # 1 installment: 1.9% × 1.18 → 22.42 on 1000
+    settings.credit_card_enabled = True  # 2.2% × 1.18 → 25.96 on 1000
     svc = EventService(db)
     svc._recalc_total(event)
-    assert event.calculated_price == pytest.approx(1022.42)
+    assert event.calculated_price == pytest.approx(1025.96)
     assert calc.revenue_before_fee(event) == pytest.approx(1000)
     assert DashboardService(db)._event_revenue(event) == pytest.approx(1000)
-    # Agreed price 900 → discount is measured against 1000 (before the fee), not 1022.42.
+    # Agreed price 900 → discount is measured against 1000 (before the fee), not 1025.96.
     event.final_price = 900
     svc._recalc_total(event)
     assert event.discount_amount == pytest.approx(100)
     assert event.discount_percent == pytest.approx(10)
     fee = calc.summarize(event).charge_requirements[0]
-    assert fee.amount == pytest.approx(20.18)  # fee on the final price, added on top
+    assert fee.amount == pytest.approx(23.36)  # fee on the final price, added on top
 
 
 def test_tray_cost_is_per_tray_not_dish_cost_per_guest(db):

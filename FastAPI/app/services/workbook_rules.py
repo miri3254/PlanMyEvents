@@ -55,11 +55,17 @@ def calculate_preset(key, guests, profile, params=None):
     formula = f"{guests} × {float(audience):g} × {float(factor):g} / {float(divisor):g}" + (' / 2' if profile == 'sweet' else '')
     return quantity, float(raw), unit, formula
 
-INSTALLMENT_RATES = {1: 1.9, 2: 2.36, 3: 2.74, 4: 3.12, 5: 3.49, 6: 3.87}
+# Workbook "חישוב עמלת סליקה", block "מקס מעודכן" (user 2026-12-07): 2.2% (+ VAT ×1.18) for 1–3
+# installments; the clearing agreement allows at most 3 installments. Old block (1.9%–3.87%, 1–6) is obsolete.
+MAX_INSTALLMENTS = 3
+INSTALLMENT_RATES = {1: 2.2, 2: 2.2, 3: 2.2}
 
 def clearing_rate(settings):
     override = getattr(settings, 'credit_card_rate', None)
-    return float(override if override is not None else INSTALLMENT_RATES.get(getattr(settings, 'credit_card_installments', 1) or 1, 1.9))
+    if override is not None:
+        return float(override)
+    installments = min(max(int(getattr(settings, 'credit_card_installments', 1) or 1), 1), MAX_INSTALLMENTS)
+    return float(INSTALLMENT_RATES[installments])
 
 def clearing_fee(amount, settings):
     vat = getattr(settings, 'credit_card_vat_multiplier', None) or 1.18

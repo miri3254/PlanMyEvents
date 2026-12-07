@@ -8,9 +8,9 @@
 
 
   <section class="extras-panel drinks-desserts-panel" *ngIf="!initialLoading && event">
-    <h2>שתייה וקינוחים</h2>
-    <button type="button" (click)="toggleDrinksDesserts()">{{ drinksDessertsOpen ? 'סגירה' : 'שתייה וקינוחים לאירוע' }}</button>
-    <div *ngIf="drinksDessertsOpen">
+    <h2>שתייה</h2>
+    <button type="button" (click)="toggleDrinks()">{{ drinksOpen ? 'סגירה' : 'שתייה לאירוע' }}</button>
+    <div *ngIf="drinksOpen">
       <p *ngIf="!calcSummary">טוען...</p>
       <ng-container *ngIf="calcSummary">
         <h3>שתייה (מחושבת אוטומטית לפי התפריט)</h3>
@@ -29,6 +29,16 @@
           <button type="button" (click)="removeOtherDrink(i)" [disabled]="!editable">הסר</button>
         </div>
         <button type="button" (click)="addOtherDrink()" [disabled]="!editable">+ שתייה אחרת</button>
+      </ng-container>
+    </div>
+  </section>
+
+  <section class="extras-panel drinks-desserts-panel" *ngIf="!initialLoading && event">
+    <h2>קינוחים</h2>
+    <button type="button" (click)="toggleDesserts()">{{ dessertsOpen ? 'סגירה' : 'קינוחים לאירוע' }}</button>
+    <div *ngIf="dessertsOpen">
+      <p *ngIf="!calcSummary">טוען...</p>
+      <ng-container *ngIf="calcSummary">
         <h3>קינוחים (1.5 לסועד, מחולק בין 4 סוגים)</h3>
         <label><input type="checkbox" [ngModel]="calcSummary.settings?.desserts_enabled ?? true" (ngModelChange)="setDessertsEnabled($event)" [disabled]="!editable || calcSaving"> לכלול קינוחים באירוע</label>
         <div class="extras-row" *ngFor="let row of calcRows('dessert')"><span>{{ row.name }}: {{ row.quantity }} {{ row.unit }}</span></div>
@@ -198,7 +208,7 @@
           </div>
 
           <!-- Standard Dishes -->
-          <label class="dish-filter" *ngIf="currentStep.loaded && (currentStep.standardDishes.length + currentStep.upgradeDishes.length) > 6">
+          <label class="dish-filter" *ngIf="currentStep.loaded && (currentStep.standardDishes.length + currentStep.upgradeDishes.length) > 0">
             חיפוש מנה בקטגוריה <input [(ngModel)]="dishFilter" placeholder="הקלידו חלק משם המנה">
           </label>
           <div class="dishes-section" *ngIf="currentStep.loaded && currentStep.standardDishes.length > 0">

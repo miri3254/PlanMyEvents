@@ -4,6 +4,7 @@ Edit rule: REPLACE the relevant line when status changes (date it); don't append
 Note: local DB data is dummy data; the user allows overwriting it when needed (still back it up first).
 
 ## Implemented (with tests)
+- 2026-12-07 Caterer notes: credit fee = 2.2% × VAT for 1–3 installments (workbook "מקס מעודכן"; >3 clamped); label "סכום העסקה". Sweet pies (פשטיד) = 0 by default, no hot-group share; cigars = guests/2 order only. Box calculation removed (form editor, driver sheet table, packing list). Wizard: drinks and desserts separate panels, dish search always shown; menu picker loads all dish pages. Seating arrangement options + מזרח/ארוכים/ח׳ (free text allowed). Serving instructions: WORKBOOK_SERVING_GUIDE (חישוב כלים A12:C59) adds contents line + vessel/utensil fallback per dish; seating total row.
 - 2026-12-07 User answers: credit fee ADDED on top of price (discount vs price before fee; revenue/profit exclude fee: `revenue_before_fee`); tray menus cost per tray = MenuCategory.tray_cost, frozen to EventTraySelection.cost_per_tray on approval (migration u4d5e6f7a8b9; editable in category form of tray menus with tray price/quantity); salad_garnish bowls = table_count (ceil); dashboard labor 15% removed.
 - 2026-12-07 Calc audit fixes (test_calculation_audit.py): shopping list keeps unconvertible ingredient amounts on their own unit line (was added as product unit, e.g. 3 cloves → 3 kg); merged shopping price = price × merged need; dashboard food cost uses snapshot price + unit-converted ingredient fallback; dashboard periods include the whole last day; events UI no longer shows its own (×units×guests) cost fallback.
 - 2026-11-30 Event name = `event_category + family` (stored composed in `name`; form edits family only, `familyFromEventName` strips prefix). Demo events: `FastAPI/scripts/create_demo_events.py` (API, backup first, drafts). Alembic s2 desserts linearized onto r1; local DB migrated.
@@ -18,7 +19,7 @@ Note: local DB data is dummy data; the user allows overwriting it when needed (s
 | Table settings | MenuTemplate.table_setting_items (bases place_setting / serving_group), editable in menu UI | 24, 25 |
 | Workbook presets | 23 formulas in workbook_rules.py (sides, sauces, live salads, salads to send), editable in dish UI; g↔kg, ml↔l normalized before stock | 25 |
 | Crackers (מציות) | sweet menu: ceil(N/16) packages | 25 |
-| Credit fee | installments 1–6 per workbook rates × VAT, alternative rate in settings | 25 |
+| Credit fee | 2026-12-07: 2.2% × VAT, 1–3 installments; alternative rate in settings | 25 |
 | Workbook tools import | 40 tools, 48 options, 4 menu table settings; new stock 0; repeatable, no overwrite | 25 |
 | Menus | `שולחן מתוק` (id 7) and `תפריט שבת` (id 4) exist locally; split-Shabbat as event option was removed by user | — |
 Alembic head: v5e6f7a8b9c0 (2026-12-07; u4 + v5 NOT yet applied locally). All migrations applied locally with backups.

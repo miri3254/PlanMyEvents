@@ -570,14 +570,14 @@
             <small>כמויות השתייה בבקבוקים, לפי מספר המנות. ביטול סוג אינו מגדיל את יתר הסוגים. מלאי מיץ משותף לכל הטעמים.</small>
             <label><input type="checkbox" [(ngModel)]="settings.credit_card_enabled"> תשלום באשראי</label>
             <ng-container *ngIf="settings.credit_card_enabled">
-              <label>מספר תשלומים <select [(ngModel)]="settings.credit_card_installments"><option *ngFor="let n of [1,2,3,4,5,6]" [ngValue]="n">{{ n }}</option></select></label>
-              <label>אחוז עמלה חלופי (ריק = לפי האקסל) <input type="number" min="0" max="100" step="0.01" [(ngModel)]="settings.credit_card_rate"></label>
+              <label>סכום העסקה
+                <input type="number" min="0" [(ngModel)]="settings.credit_card_amount" placeholder="ריק = כל מחיר האירוע">
+              </label>
+              <label>מספר תשלומים <select [(ngModel)]="settings.credit_card_installments"><option *ngFor="let n of [1,2,3]" [ngValue]="n">{{ n }}</option></select></label>
+              <label>אחוז עמלה חלופי (ריק = 2.2%) <input type="number" min="0" max="100" step="0.01" [(ngModel)]="settings.credit_card_rate"></label>
               <label>מקדם מע״מ <input type="number" min="1" max="2" step="0.01" [(ngModel)]="settings.credit_card_vat_multiplier"></label>
-              <small>שיעורי המקור: 1.9%, 2.36%, 2.74%, 3.12%, 3.49%, 3.87% לפני מע״מ. אפשר לשנות בהתאם להסכם הסליקה.</small>
+              <small>העמלה: 2.2% + מע״מ מסכום העסקה, עד 3 תשלומים. היא מתווספת למחיר ומחושבת מחדש אחרי שמירה.</small>
             </ng-container>
-            <label *ngIf="settings.credit_card_enabled">סכום אשראי
-              <input type="number" min="0" [(ngModel)]="settings.credit_card_amount" placeholder="ריק = כל המחיר">
-            </label>
             <div class="calculation-subsettings">
               <strong>חלוקת לחמניות (סה״כ 100%)</strong>
               <div class="roll-split-summary">
@@ -819,7 +819,7 @@
                     <input pInputText placeholder="צד (גברים / נשים / מזרח...)" [(ngModel)]="side.side" />
                     <input pInputText type="number" min="0" placeholder="מקומות" [(ngModel)]="side.places" />
                     <p-select [options]="arrangementOptionsFor(side.arrangement)" [ngModel]="side.arrangement || null" (ngModelChange)="side.arrangement = $event || ''"
-                      placeholder="צורת שולחנות" [showClear]="true" appendTo="body"></p-select>
+                      placeholder="צורת שולחנות" [showClear]="true" [editable]="true" appendTo="body"></p-select>
                     <button pButton type="button" icon="pi pi-trash" class="p-button-text p-button-danger" (click)="removeSeatingSide(i)"></button>
                   </div>
                   <button pButton type="button" icon="pi pi-plus" label="הוספת צד" class="p-button-text" (click)="addSeatingSide()"></button>
@@ -923,14 +923,7 @@
           <!-- ── לשונית 3: משלוח ומוביל — מה יוצא, מה לבדוק, הוראות למוביל ── -->
           <p-tabpanel value="delivery">
             <div class="form-section">
-              <h4><i class="pi pi-box"></i> מה יוצא לאירוע <app-field-hints [hints]="formHints['boxes']"></app-field-hints></h4>
-              <div class="box-editor" *ngFor="let box of eventForm.boxes; let i = index; trackBy: trackByIndex">
-                <input pInputText [(ngModel)]="box.boxType" placeholder="סוג ארגז" />
-                <p-inputnumber [(ngModel)]="box.quantity" [min]="1" mode="decimal"></p-inputnumber>
-                <input pInputText [(ngModel)]="box.notes" placeholder="הערה" />
-                <p-button icon="pi pi-trash" severity="danger" size="small" [text]="true" (onClick)="removeBoxRow(i)"></p-button>
-              </div>
-              <p-button label="הוסף סוג ארגז" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addBoxRow()"></p-button>
+              <h4><i class="pi pi-box"></i> מה יוצא לאירוע</h4>
               <div class="two-col mt-3">
                 <div class="field">
                   <label>תכולת המשלוח ומוצרים נלווים <app-field-hints [hints]="formHints['deliveryNotes']"></app-field-hints></label>

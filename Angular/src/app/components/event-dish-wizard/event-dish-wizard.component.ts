@@ -87,7 +87,8 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
 
   extrasOpen = false;
   // Caterer list: drinks and desserts are chosen separately from the menu dishes.
-  drinksDessertsOpen = false;
+  drinksOpen = false;
+  dessertsOpen = false;
   calcSummary: EventCalculationSummary | null = null;
   calcSaving = false;
   readonly drinkTypeLabels: { key: string; label: string }[] = [
@@ -120,14 +121,29 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     return term ? dishes.filter(d => (d.dish_name || '').includes(term)) : dishes;
   }
 
-  toggleDrinksDesserts(): void {
-    this.drinksDessertsOpen = !this.drinksDessertsOpen;
-    if (this.drinksDessertsOpen && !this.calcSummary) {
-      this.eventService.getCalculationSummary(this.eventId).pipe(takeUntil(this.destroy$)).subscribe({
-        next: summary => this.calcSummary = summary,
-        error: () => this.messageService.add({ severity: 'error', summary: 'טעינת השתייה והקינוחים נכשלה' }),
-      });
-    }
+  /** User 2026-12-07: drinks and desserts are separate panels; both read the same server summary. */
+  toggleDrinks(): void {
+    this.drinksOpen = !this.drinksOpen;
+    if (this.drinksOpen) this.ensureCalcSummary();
+  }
+
+  toggleDesserts(): void {
+    this.dessertsOpen = !this.dessertsOpen;
+    if (this.dessertsOpen) this.ensureCalcSummary();
+  }
+
+  private calcSummaryLoading = false;
+
+  private ensureCalcSummary(): void {
+    if (this.calcSummary || this.calcSummaryLoading) return;
+    this.calcSummaryLoading = true;
+    this.eventService.getCalculationSummary(this.eventId).pipe(takeUntil(this.destroy$)).subscribe({
+      next: summary => { this.calcSummary = summary; this.calcSummaryLoading = false; },
+      error: () => {
+        this.calcSummaryLoading = false;
+        this.messageService.add({ severity: 'error', summary: 'טעינת השתייה והקינוחים נכשלה' });
+      },
+    });
   }
 
   /** Calculated rows from the server (drinks / desserts / other drinks); the UI never recomputes them. */

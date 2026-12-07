@@ -47,10 +47,12 @@ def test_known_source_cells_and_units():
     assert convert_quantity(2187.5, 'מ״ל', 'ליטר') == 2.1875
     assert convert_quantity(1, 'ליטר', 'ק"ג') is None
 
-@pytest.mark.parametrize('installments,rate', [(1,1.9),(2,2.36),(3,2.74),(4,3.12),(5,3.49),(6,3.87)])
-def test_clearing_original_rates(installments, rate):
+@pytest.mark.parametrize('installments', [1, 2, 3, 4, 6])
+def test_clearing_updated_rate_2_2_up_to_3_installments(installments):
+    # Workbook "מקס מעודכן": 2.2% × 1.18 for 1–3 installments (A17: 1200 → 31.152); >3 is capped at 3.
     settings = SimpleNamespace(credit_card_installments=installments, credit_card_rate=None, credit_card_vat_multiplier=1.18)
-    assert clearing_fee(10000, settings) == pytest.approx(rate * 118)
+    assert clearing_fee(1200, settings) == pytest.approx(31.15)
+    assert clearing_fee(10000, settings) == pytest.approx(2.2 * 118)
     settings.credit_card_rate = 2
     assert clearing_fee(10000, settings) == 236
 
