@@ -20,6 +20,7 @@ class EventCalculationSettingsBase(BaseModel):
     tablecloth_split: Optional[dict[str, Any]] = None  # {"rectangle": n, "square": m, "extra": [{"name", "quantity"}]}
     desserts_enabled: bool = True
     other_drinks: Optional[list[dict[str, Any]]] = None  # [{"name", "quantity", "notes"}]
+    dish_order_quantities: Optional[dict[str, Optional[float]]] = None  # {"<dish_id>": quantity}
     credit_card_enabled: bool = False
     credit_card_amount: Optional[float] = Field(None, ge=0)
     credit_card_installments: int = Field(1, ge=1, le=6)

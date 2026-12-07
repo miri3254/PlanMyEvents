@@ -33,6 +33,8 @@ class EventCalculationSettings(BaseModel):
     # Caterer list 2026-11-24: desserts 1.5/guest split between 4 types; free 'other' drinks with notes
     desserts_enabled = Column(Boolean, default=True, server_default='1', nullable=False)
     other_drinks = Column(JSON, nullable=True)
+    # {"<dish_id>": quantity}: manual order quantity (sweet-table pies default to 0), user 2026-12-07
+    dish_order_quantities = Column(JSON, nullable=True)
 
     credit_card_enabled = Column(Boolean, default=False, nullable=False)
     credit_card_amount = Column(Float, nullable=True)

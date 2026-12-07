@@ -367,6 +367,7 @@ class EventService:
                 "tablecloth_split": calc_settings.tablecloth_split,
                 "desserts_enabled": calc_settings.desserts_enabled,
                 "other_drinks": calc_settings.other_drinks,
+                "dish_order_quantities": calc_settings.dish_order_quantities,
                 "credit_card_enabled": calc_settings.credit_card_enabled,
                 "credit_card_amount": calc_settings.credit_card_amount,
                 "credit_card_installments": calc_settings.credit_card_installments,

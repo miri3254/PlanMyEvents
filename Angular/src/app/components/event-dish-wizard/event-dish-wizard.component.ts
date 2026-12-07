@@ -134,6 +134,24 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
 
   private calcSummaryLoading = false;
 
+  /** Sweet table (user 2026-12-07): pies are orderable but not the classic dish, so they count 0
+   *  unless the caterer types an order quantity here. The server does the calculation. */
+  isSweetPie(dishName: string | undefined): boolean {
+    return this.menuTemplate?.tablecloth_profile === 'sweet' && (dishName || '').includes('פשטיד');
+  }
+
+  pieQuantity(dishId: number): number | null {
+    return this.calcSummary?.settings?.dish_order_quantities?.[String(dishId)] ?? null;
+  }
+
+  setPieQuantity(dishId: number, value: number | string | null): void {
+    const settings = this.calcSummary?.settings;
+    if (!settings) return;
+    const quantity = value === null || value === '' ? null : Math.max(0, Number(value));
+    settings.dish_order_quantities = { ...(settings.dish_order_quantities || {}), [String(dishId)]: quantity };
+    this.saveCalcSettings();
+  }
+
   private ensureCalcSummary(): void {
     if (this.calcSummary || this.calcSummaryLoading) return;
     this.calcSummaryLoading = true;
@@ -190,7 +208,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     this.calcSaving = true;
     this.eventService.updateCalculationSettings(this.eventId, settings).pipe(takeUntil(this.destroy$)).subscribe({
       next: summary => { this.calcSummary = summary; this.calcSaving = false; },
-      error: () => { this.calcSaving = false; this.messageService.add({ severity: 'error', summary: 'שמירת השתייה והקינוחים נכשלה' }); },
+      error: () => { this.calcSaving = false; this.messageService.add({ severity: 'error', summary: 'שמירת ההגדרות נכשלה' }); },
     });
   }
 
@@ -274,6 +292,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     this.eventService.getEvent(this.eventId).pipe(takeUntil(this.destroy$)).subscribe({
       next: (event) => {
         this.event = event;
+        this.ensureCalcSummary(); // pies' order quantity lives in the calculation settings
         this.eventService.getDishServingSelections(this.eventId).pipe(takeUntil(this.destroy$)).subscribe({
           next: selections => {
             this.selectedServingSets = {};
