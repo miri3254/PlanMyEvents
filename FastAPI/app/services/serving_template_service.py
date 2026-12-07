@@ -44,7 +44,64 @@ WORKBOOK_TEMPLATES = [
     ("לחמניות – קערה", "central", ["קערה"], ["קערה"]),
     ("מצות – קסרול שקוף", "central", ["קסרול שקוף"], ["קסרול שקוף"]),
     ("קינוחים – אובל גדול / מגש זהב + כפית", "central", ["אובל גדול", "כפית"], ["אובל גדול", "כפית"]),
+    ("תוספת – קערה כלנית + כף יפה", "central", ["קערה כלנית", "כף יפה"], ["קערה כלנית", "כף יפה"]),
 ]
+
+# Default combination per dish type, where the workbook repeats one form (user 2026-12-07: "set some
+# yourself by what repeats"). Salads vary (6 different vessels), so they get no default.
+DEFAULT_TEMPLATE_BY_TYPE = {
+    "המוציא": "לחמניות – קערה",
+    "מנה ראשונה": "מנה אישית – צלחת שקופה פשוטה + מזלג פשוט",  # 4 first courses, all personal
+    "מנה עיקרית": "אובל עמוק + כף יפה",                       # chicken + salmon (schnitzel: low oval)
+    "תוספת": "תוספת – קערה כלנית + כף יפה",                   # rice, potatoes, pasta
+    "קינוח": "קינוחים – אובל גדול / מגש זהב + כפית",
+}
+
+# Dish type from the menu category name (first match wins; order matters: "לחמים ותוספות" → תוספת).
+CATEGORY_TYPE_RULES = [
+    (("סלט", "מטבל"), "סלט"),
+    (("ראשונ", "מרק"), "מנה ראשונה"),
+    (("עיקרי",), "מנה עיקרית"),
+    (("תוספ", "פשטיד", "קוגל"), "תוספת"),
+    (("קינוח",), "קינוח"),
+    (("לחמ", "המוציא"), "המוציא"),
+]
+# Fallback from the dish name (workbook rows + catalogue names); first match wins.
+NAME_TYPE_RULES = [
+    (("סלט", "חומוס", "חציל", "כרוב", "חסה", "מטבוחה", "טחינה", "סחוג", "חמוצ", "מטבל", "בטטה", "עגבני", "שרי",
+      "זית", "טפנד", "גבינת שמנת", "מטבלים"), "סלט"),
+    (("מרק", "טורטי", "בלינצ", "פלפל ממולא", "פילו", "ביצים וכבד", "קיש", "קישים", "לזניה", "שקשוקה"), "מנה ראשונה"),
+    (("שניצל", "עוף", "סלמון", "סלומון", "בשר", "צלי", "קציצ", "דג", "דגים", "מושט", "חזה", "שוקיים", "כרעיים",
+      "רולדה", "פרגית", "פרגיות", "פסטרמה", "שווארמה"), "מנה עיקרית"),
+    (("אורז", "תפוחי", "תפו\"א", "תפוא", "תפוחיאדמה", "שעועית", "פסטה", "קוגל", "סיגר", "סיגרי", "פשטיד", "צולנט",
+      "צ'ולנט", "נודלס", "קישקע", "אנטיפסטי", "פתיתים", "בורגול", "קינואה", "הום פרייז"), "תוספת"),
+    (("עוג", "מוס", "קינוח", "פחזני", "טארט", "מקרונ", "בראוני", "סופלה", "אקלר", "פנקוט", "שייק", "קרם", "מוזלי"), "קינוח"),
+    (("לחמני", "חלה", "חלות", "מצות", "מציות", "לחם", "פוקאצ"), "המוציא"),
+]
+
+
+def _match(text: str, rules, head_first: bool = False) -> str | None:
+    """First rule with a token at the start of a word (an optional ו/ה prefix allowed), so "שרי"
+    does not match "בשרי"; a token with a space matches anywhere."""
+    text = (text or "").replace("׳", "'").replace("״", '"')
+    words = text.split()
+
+    def hit(token: str) -> bool:
+        if " " in token:
+            return token in text
+        return any(w.startswith(token) or (w[:1] in ("ו", "ה") and w[1:].startswith(token)) for w in words)
+
+    # Hebrew names lead with the head noun ("צ'ולנט בשרי", "סיגרי פילו", "אורז ... וחמוציות"),
+    # so the first word decides before the rest of the name is searched.
+    head = words[:1] if head_first else []
+    for tokens, dish_type in rules:
+        if any(" " not in t and any(w.startswith(t) or (w[:1] in ("ו", "ה") and w[1:].startswith(t)) for w in head)
+               for t in tokens):
+            return dish_type
+    for tokens, dish_type in rules:
+        if any(hit(token) for token in tokens):
+            return dish_type
+    return None
 
 
 def _error(message: str, status: int = 422):
@@ -188,6 +245,47 @@ class ServingTemplateService:
                 "is_default": serving_set.is_default, "dishware_type": serving_set.dishware_type,
                 "serving_mode": serving_set.serving_mode, "notes": serving_set.notes,
                 "template_id": serving_set.template_id, "template_name": template.name if template else None, "items": items}
+
+    # ── dish types + defaults autofill ────────────────────────────────
+    def suggest_dish_type(self, dish: Dish) -> tuple[str | None, str]:
+        """(type, source): majority of the dish's menu categories, else its name, else (None, "")."""
+        votes: dict[str, int] = {}
+        for mapping in dish.menu_mappings:
+            category = mapping.category
+            if mapping.is_deleted or not category or category.is_deleted:
+                continue
+            found = _match(category.name_hebrew or category.name or "", CATEGORY_TYPE_RULES)
+            if found:
+                votes[found] = votes.get(found, 0) + 1
+        if votes:
+            # Ties keep the first category's type (dict keeps insertion order; max returns the first).
+            return max(votes, key=votes.get), "menu"
+        found = _match(dish.name, NAME_TYPE_RULES, head_first=True)
+        return (found, "name") if found else (None, "")
+
+    def autofill(self) -> dict:
+        """Idempotent: fills only dishes WITHOUT a type and dish types WITHOUT a default."""
+        imported = self.import_workbook()
+        stats = {"templates_created": imported["templates_created"], "tools_created": imported["tools_created"],
+                 "by_menu": 0, "by_name": 0, "already_set": 0, "unknown": [], "defaults_set": []}
+        for dish in self.db.query(Dish).filter(Dish.is_deleted == False).order_by(Dish.name):  # noqa: E712
+            if dish.dish_type:
+                stats["already_set"] += 1
+                continue
+            dish_type, source = self.suggest_dish_type(dish)
+            if not dish_type:
+                stats["unknown"].append(dish.name)
+                continue
+            dish.dish_type = dish_type
+            stats["by_menu" if source == "menu" else "by_name"] += 1
+        by_name = {t.name: t for t in self._active()}
+        existing = {row.dish_type for row in self.db.query(DishTypeServingTemplate).filter(DishTypeServingTemplate.is_deleted == False)}  # noqa: E712
+        for dish_type, template_name in DEFAULT_TEMPLATE_BY_TYPE.items():
+            if dish_type not in existing and template_name in by_name:
+                self.db.add(DishTypeServingTemplate(dish_type=dish_type, template_id=by_name[template_name].id))
+                stats["defaults_set"].append(dish_type)
+        self.db.commit()
+        return stats
 
     # ── workbook import ───────────────────────────────────────────────
     def _tool(self, name: str, kind: str, stats: dict) -> Tool:

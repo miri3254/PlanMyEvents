@@ -6,6 +6,7 @@ import { takeUntil } from 'rxjs/operators';
 import { ButtonModule } from 'primeng/button';
 import { SelectModule } from 'primeng/select';
 import { InputTextModule } from 'primeng/inputtext';
+import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
 import { ApiServingTemplateService } from '../../services/api-serving-template.service';
 import { ApiToolService } from '../../services/api-tool.service';
@@ -38,7 +39,7 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
 @Component({
   selector: 'app-serving-templates',
   standalone: true,
-  imports: [CommonModule, FormsModule, ButtonModule, SelectModule, InputTextModule],
+  imports: [CommonModule, FormsModule, ButtonModule, SelectModule, InputTextModule, TooltipModule],
   template: `
   <div class="st" dir="rtl">
     <p class="st-intro">
@@ -52,6 +53,13 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
       <p-button label="צירוף חדש" icon="pi pi-plus" size="small" (onClick)="addTemplate()"></p-button>
       <p-button label="ייבוא הצירופים מהאקסל" icon="pi pi-file-import" size="small" [outlined]="true"
         [loading]="importing" (onClick)="importWorkbook()"></p-button>
+      <p-button label="השלמת סוגי מנות וברירות מחדל" icon="pi pi-sparkles" size="small" [outlined]="true"
+        [loading]="autofilling" (onClick)="autofill()"
+        pTooltip="נותן סוג לכל מנה שעדיין אין לה, לפי הקטגוריות בתפריטים או לפי שם המנה, וקובע ברירות מחדל לסוגים שאין להם. לא משנה מה שכבר נקבע."></p-button>
+    </div>
+    <div class="st-report" *ngIf="autofillReport">
+      {{ autofillReport }}
+      <div *ngIf="unknownDishes.length" class="st-unknown">לא זוהה סוג ל-{{ unknownDishes.length }} מנות (אפשר לבחור בטופס המנה): {{ unknownDishes.join(', ') }}</div>
     </div>
 
     <div class="st-card st-summary" *ngFor="let t of visibleTemplates()" [class.st-open]="expanded[key(t)]">
@@ -124,6 +132,8 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
     .st-type { min-width: 8rem; font-weight: 600; }
     .st-title { margin: 1.25rem 0 .25rem; }
     .st-empty { color: var(--muted-foreground); }
+    .st-report { background: var(--primary-tint); border-radius: var(--radius-sm); padding: .6rem .8rem; margin-bottom: .75rem; }
+    .st-unknown { color: var(--muted-foreground); font-size: .85rem; margin-top: .3rem; }
     .st-summary { padding: .4rem .75rem; margin-bottom: .4rem; }
     .st-summary.st-open { padding: .75rem; }
     .st-head { margin: 0; }
@@ -141,6 +151,9 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
   saving: ServingTemplate | null = null;
   confirmDelete: ServingTemplate | null = null;
   importing = false;
+  autofilling = false;
+  autofillReport = '';
+  unknownDishes: string[] = [];
   readonly kinds: Kind[] = ['disposable', 'real'];
   readonly basisOptions = QUANTITY_BASIS_OPTIONS;
   readonly modeOptions = [{ value: 'central', label: 'הגשה מרכזית' }, { value: 'personal', label: 'הגשה אישית' }];
@@ -274,6 +287,21 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
         this.api.list().pipe(takeUntil(this.destroy$)).subscribe(list => { this.templates = list; this.refresh(); });
       },
       error: () => this.messages.add({ severity: 'error', summary: 'ברירות המחדל לא נשמרו' }),
+    });
+  }
+
+  autofill(): void {
+    this.autofilling = true;
+    this.api.autofill().pipe(takeUntil(this.destroy$)).subscribe({
+      next: stats => {
+        this.autofilling = false;
+        this.unknownDishes = stats.unknown;
+        this.autofillReport = `סוג נקבע ל-${stats.by_menu + stats.by_name} מנות (${stats.by_menu} לפי התפריטים, ${stats.by_name} לפי השם); ` +
+          `${stats.already_set} כבר היו עם סוג. ברירות מחדל חדשות: ${stats.defaults_set.length ? stats.defaults_set.join(', ') : 'אין'}.` +
+          (stats.templates_created ? ` נוספו ${stats.templates_created} צירופים מהאקסל.` : '');
+        this.ngOnInit();
+      },
+      error: () => { this.autofilling = false; this.refresh(); this.messages.add({ severity: 'error', summary: 'ההשלמה נכשלה' }); },
     });
   }
 
