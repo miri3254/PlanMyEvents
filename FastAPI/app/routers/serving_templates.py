@@ -60,6 +60,12 @@ def import_workbook(svc: ServingTemplateService = Depends(_svc)):
     return svc.import_workbook()
 
 
+@router.post("/autofill")
+def autofill(svc: ServingTemplateService = Depends(_svc)):
+    """Import workbook templates, give every untyped dish a type, set the per-type defaults."""
+    return svc.autofill()
+
+
 @router.post("", status_code=201)
 def create_template(data: ServingTemplateIn, svc: ServingTemplateService = Depends(_svc)):
     return svc.create(data.model_dump())

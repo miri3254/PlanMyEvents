@@ -91,3 +91,39 @@ def test_workbook_import_is_repeatable_and_reuses_tools(setup):
     soup = next(t for t in svc.list() if t["name"].startswith("מרק"))
     assert soup["serving_mode"] == "personal"
     assert {i["quantity_basis"] for i in soup["items"]} == {"auto", "serving_group"}
+
+
+def test_autofill_types_from_menu_then_name_and_defaults_idempotent(setup):
+    from app.models.dish import Dish
+    from app.models.menu import MenuCategory, DishMenuMapping
+    from app.models.calculation import DishTypeServingTemplate
+    db, menu, dish, tool, event, ed = setup  # dish "בלינצס", no menu link → by name: מנה ראשונה
+    salads = MenuCategory(template_id=menu.id, name="c1", name_hebrew="סלטים", display_order=1)
+    sides = MenuCategory(template_id=menu.id, name="c2", name_hebrew="לחמים ותוספות", display_order=2)
+    hummus = Dish(name="מנה מיוחדת")              # name says nothing; menu says salad
+    rice = Dish(name="אורז אגוזים וחמוציות")      # linked to a side category
+    typed = Dish(name="עוגת גבינה", dish_type="סלט")  # a user choice is never overwritten
+    unknown = Dish(name="משהו אחר")
+    db.add_all([salads, sides, hummus, rice, typed, unknown]); db.flush()
+    db.add_all([DishMenuMapping(dish_id=hummus.id, category_id=salads.id), DishMenuMapping(dish_id=rice.id, category_id=sides.id)])
+    db.commit()
+    svc = ServingTemplateService(db)
+    stats = svc.autofill()
+    db.refresh(dish); db.refresh(hummus); db.refresh(rice); db.refresh(typed)
+    assert (hummus.dish_type, rice.dish_type, dish.dish_type, typed.dish_type) == ("סלט", "תוספת", "מנה ראשונה", "סלט")
+    assert stats["by_menu"] == 2 and stats["by_name"] == 1 and stats["unknown"] == ["משהו אחר"]
+    assert set(stats["defaults_set"]) == {"המוציא", "מנה ראשונה", "מנה עיקרית", "תוספת", "קינוח"}
+    # The default now drives the first course's tools (personal plate + fork per set place: 41).
+    assert _serving(db, event) == {"צלחת שקופה פשוטה — חד פעמי": 41, "מזלג פשוט — חד פעמי": 41}
+    again = svc.autofill()
+    assert again["by_menu"] == again["by_name"] == 0 and again["defaults_set"] == [] and again["templates_created"] == 0
+    assert db.query(DishTypeServingTemplate).count() == 5
+
+
+def test_name_rules_head_word_wins():
+    from app.services.serving_template_service import _match, NAME_TYPE_RULES, CATEGORY_TYPE_RULES
+    assert _match("צ'ולנט בשרי", NAME_TYPE_RULES, head_first=True) == "תוספת"
+    assert _match("סיגרי פילו וחלבה", NAME_TYPE_RULES, head_first=True) == "תוספת"
+    assert _match("אורז אגוזים וחמוציות", NAME_TYPE_RULES, head_first=True) == "תוספת"
+    assert _match("חזה עוף ממולא", NAME_TYPE_RULES, head_first=True) == "מנה עיקרית"
+    assert _match("לחמים ותוספות", CATEGORY_TYPE_RULES) == "תוספת"

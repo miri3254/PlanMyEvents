@@ -36,6 +36,12 @@ export class ApiServingTemplateService extends BaseApiService {
     return this.post('/serving-templates/import-workbook', {});
   }
 
+  /** Import the workbook combinations, give every untyped dish a type, set the per-type defaults. */
+  autofill(): Observable<{ templates_created: number; tools_created: number; by_menu: number; by_name: number;
+                           already_set: number; unknown: string[]; defaults_set: string[] }> {
+    return this.post('/serving-templates/autofill', {});
+  }
+
   applyToDish(dishId: number, templateId: number): Observable<DishServingSet[]> {
     return this.post<DishServingSet[]>(`/dishes/${dishId}/serving-sets/from-template`, { template_id: templateId });
   }
