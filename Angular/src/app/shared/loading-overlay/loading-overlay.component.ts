@@ -17,18 +17,18 @@ import { CommonModule } from '@angular/common';
       z-index: 10000;
       display: grid;
       place-items: center;
-      background: rgba(248, 250, 252, 0.78);
+      background: color-mix(in srgb, var(--background) 78%, transparent);
       backdrop-filter: blur(2px);
     }
 
     .loading-spinner {
       width: 88px;
       height: 88px;
-      border: 8px solid rgba(99, 102, 241, 0.18);
-      border-top-color: #6366f1;
-      border-right-color: #8b5cf6;
+      border: 8px solid var(--primary-tint-strong);
+      border-top-color: var(--primary);
+      border-right-color: var(--primary-dark);
       border-radius: 50%;
-      box-shadow: 0 10px 32px rgba(79, 70, 229, 0.2);
+      box-shadow: var(--shadow-glow);
       animation: loading-spin 0.8s linear infinite;
     }
 

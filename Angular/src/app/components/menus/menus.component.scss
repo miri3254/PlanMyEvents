@@ -381,11 +381,11 @@
 }
 
 .support-form-group {
-  background: #fff;
-  border: 1px solid var(--border, #e7e5e4);
-  border-radius: 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   padding: 1.25rem 1.35rem;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
@@ -398,14 +398,14 @@
   gap: 0.55rem;
   font-size: 1.05rem;
   font-weight: 700;
-  color: var(--text-color, #292524);
+  color: var(--text-color);
   padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--border, #e7e5e4);
+  border-bottom: 1px solid var(--border);
 
   i {
     width: 32px;
     height: 32px;
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -440,7 +440,7 @@
   ::ng-deep .p-select {
     min-height: 48px;
     font-size: 1.05rem;
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
   }
 
   > input,
@@ -481,7 +481,7 @@
     width: 3rem;
     min-height: 48px;
     background: var(--primary-light);
-    border-color: var(--border, #e7e5e4);
+    border-color: var(--border);
     color: var(--primary-dark);
 
     &:hover { background: hsl(24, 95%, 90%); }
@@ -491,16 +491,24 @@
 .support-label {
   font-size: 0.95rem;
   font-weight: 600;
-  color: var(--text-color, #44403c);
+  color: var(--text-color);
 
   &.required::after {
     content: ' *';
-    color: #ef4444;
+    color: var(--danger);
     font-weight: 700;
   }
 }
 
 .support-hint {
   font-size: 0.82rem;
-  color: var(--text-color-secondary, #78716c);
+  color: var(--text-color-secondary);
+}
+
+// Table-setting rows in the menu dialog (2026-12-07: moved from inline styles)
+.table-setting-item {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
 }

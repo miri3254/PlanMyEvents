@@ -43,24 +43,24 @@ import { TooltipModule } from 'primeng/tooltip';
   `,
   styles: [`
     :host { display: block; min-width: 0; max-width: 100%; }
-    .instruction-text { min-width: 0; overflow: hidden; border: 1px solid #e5e7eb; border-radius: 8px; background: #fffdf8; margin-bottom: 0.5rem; }
+    .instruction-text { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--card-bg); margin-bottom: 0.5rem; }
     .it-header { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 0.5rem; width: 100%;
       padding: 0.55rem 0.75rem; cursor: pointer; }
-    .it-header:focus-visible { outline: 2px solid #fdba74; border-radius: 8px; }
+    .it-header:focus-visible { outline: 2px solid var(--primary-border); border-radius: var(--radius-xs); }
     .it-title { font-weight: 600; white-space: nowrap; }
-    .it-badge { font-size: 0.72rem; background: #ffedd5; color: #9a3412; border-radius: 999px; padding: 0.05rem 0.5rem; white-space: nowrap; }
-    .it-preview { color: #6b7280; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+    .it-badge { font-size: 0.72rem; background: var(--primary-tint-strong); color: var(--primary-darker); border-radius: var(--radius-pill); padding: 0.05rem 0.5rem; white-space: nowrap; }
+    .it-preview { color: var(--muted-foreground); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
     .it-body { padding: 0 0.75rem 0.75rem; }
-    .it-toolbar { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.35rem 0; border-bottom: 1px solid #f3f4f6; margin-bottom: 0.4rem; }
-    .it-toolbar button { border: 1px solid #e5e7eb; background: #fff; border-radius: 6px; min-width: 2rem; height: 2rem;
+    .it-toolbar { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.35rem 0; border-bottom: 1px solid var(--surface-subtle); margin-bottom: 0.4rem; }
+    .it-toolbar button { border: 1px solid var(--border); background: var(--card-bg); border-radius: var(--radius-xs); min-width: 2rem; height: 2rem;
       cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.15rem; font-size: 0.85rem; }
-    .it-toolbar button:hover { background: #fff7ed; border-color: #fdba74; }
+    .it-toolbar button:hover { background: var(--primary-tint); border-color: var(--primary-border); }
     .it-mark { background: #fde047 !important; font-weight: 700; }
     .it-spacer { flex: 1; }
-    .it-reset { padding: 0 0.6rem; color: #6b7280; }
-    .it-editor { min-height: 4rem; padding: 0.4rem 0.6rem; border-radius: 6px; outline: none; line-height: 1.6; background: #fff;
-      border: 1px solid #f3f4f6; }
-    .it-editor:focus { border-color: #fdba74; box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.08); }
+    .it-reset { padding: 0 0.6rem; color: var(--muted-foreground); }
+    .it-editor { min-height: 4rem; padding: 0.4rem 0.6rem; border-radius: var(--radius-xs); outline: none; line-height: 1.6; background: var(--card-bg);
+      border: 1px solid var(--surface-subtle); }
+    .it-editor:focus { border-color: var(--primary-border); box-shadow: var(--focus-ring); }
     :host ::ng-deep .it-editor mark { background: #fde047; }
     :host ::ng-deep .it-editor p { margin: 0 0 0.35rem; }
     :host ::ng-deep .it-editor ol, :host ::ng-deep .it-editor ul { margin: 0 0 0.35rem; padding-inline-start: 1.4rem; }

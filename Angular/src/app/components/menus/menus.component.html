@@ -424,7 +424,7 @@
       <section *ngIf="menuForm.tableSettingItems && !menuForm.isTrayMenu">
         <h3>כלי עריכת שולחן — חישוב אוטומטי</h3>
         <p>הכמות היא לכל מקום ערוך. בשולחן מתוק עורכים לחצי ממספר המנות. קשרו את הפריטים פעם אחת לכל סוג כלים.</p>
-        <div *ngFor="let item of menuForm.tableSettingItems; let i = index" style="border-bottom:1px solid #ddd;padding:12px 0;display:grid;gap:8px">
+        <div *ngFor="let item of menuForm.tableSettingItems; let i = index" class="table-setting-item">
           <input pInputText [(ngModel)]="item.name" aria-label="תיאור כלי עריכה">
           <label>כמות למקום ערוך <input type="number" min="0" step="1" [(ngModel)]="item.quantity"></label>
           <label>לפי <select [(ngModel)]="item.quantity_basis"><option [ngValue]="undefined">לכל מקום ערוך</option><option value="place_setting">לכל מקום ערוך</option><option value="serving_group">לכל 8 מקומות ערוכים (בעיגול למעלה)</option></select></label>
