@@ -166,3 +166,29 @@ def test_price_preview_follows_menu_guests_and_dishware(db):
     e = _event_with_dishes(db)  # 3 dishes on "תפריט בשרי"
     out = svc.preview_pricing(EventPricePreviewRequest(event_id=e.id, menu_type="תפריט א", guest_count=90))
     assert out["dishes_to_remove"] == 3 and out["estimated_total"] == 9000 and not out["below_minimum"]
+
+
+def test_sweet_pies_default_zero_and_cigars_order_only(db):
+    # User 2026-12-07 + workbook "חישוב מנות שולחן מתוק" C13:D14: cigars = portions/2 to order,
+    # 0 portions in the calculation; pies are orderable but default to 0 and take no share.
+    e = event(db, 250, "שולחן מתוק")
+    for name in ("נודלס", "אורז", "סיגרים", "פשטידת קישואים"):
+        dish = Dish(name=name, serving_size=1)
+        db.add(dish)
+        db.flush()
+        db.add(EventDish(event_id=e.id, dish_id=dish.id, quantity=1))
+    db.commit()
+    db.refresh(e)
+    rows = {r.name: r for r in EventService(db).calculations.summarize(e).product_requirements if str(r.source_type).startswith("sweet_hot")}
+    assert rows["סיגרים"].quantity == 125
+    assert rows["פשטידת קישואים"].quantity == 0
+    assert rows["נודלס"].quantity == rows["אורז"].quantity  # pies took no share of the hot group
+
+
+def test_serving_instructions_include_workbook_guide(db):
+    svc = EventDocumentsService(db)
+    e = _event_with_dishes(db)
+    rows = [r for rows in svc.dishes(e, svc._context(e)).values() for r in rows]
+    cabbage = next(r for r in rows if r["name"] == "סלט כרוב")
+    assert "כרוב לבן + כרוב סגול" in cabbage["instructions"] and "קערה גלאס" in cabbage["vessels"]
+    assert "קערה שקופה כפולה" in next(r for r in rows if "לנט" in r["name"])["vessels"]

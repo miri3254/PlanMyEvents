@@ -1191,7 +1191,7 @@ export class EventsComponent implements OnInit, OnDestroy {
   }
 
   /** Table shapes already used by the calculations (מלבן / עגול / מרובע). */
-  readonly seatingArrangementOptions = ['מלבן', 'מרובע', 'עגול'];
+  readonly seatingArrangementOptions = ['מלבן', 'ארוכים', 'מרובע', 'מזרח', 'ח׳', 'עגול'];
   /** JSON of the seating rows the form filled in itself; while unchanged they follow the guest count. */
   private lastAutoSeating: string | null = null;
 
@@ -1781,7 +1781,6 @@ export class EventsComponent implements OnInit, OnDestroy {
     }
     if (!event.equipmentDropoffLocation) missing.push('מיקום הפריקה');
     if (!event.dishwareType) missing.push('סוג הכלים');
-    if (!event.boxes?.some(box => box.boxType && box.quantity > 0)) missing.push('סיכום ארגזים');
 
     const openPdf = () => {
       this.eventService.printDeliverySheetPdf(event.id);

@@ -32,6 +32,47 @@ SETTING_TABLES = ("סידור שולחנות לפי מה שכתוב בדף: מז
                   "מפות מרובעות; צר וארוך – מלבניות (מזרח בדרך כלל במלבן)")
 CENTRAL_RULE = "כלים מרכזיים: כלי אחד לכל 8 מקומות ערוכים"
 
+# Workbook "חישוב כלים" A12:C59 (user 2026-12-07: every salad/item's serving form goes on the
+# serving instructions). (name tokens, contents, central "vessel + utensil", personal "vessel + utensil").
+# First matching row wins, so specific tokens come before general ones. Text only; quantities stay in the calc.
+WORKBOOK_SERVING_GUIDE = [
+    (("כרוב",), "כרוב לבן + כרוב סגול + בצל ירוק + רוטב + געלה / חמנייה פיקנטית / פקאן", "קערה גלאס + כף יפה", None),
+    (("חסה",), "חסה + שרי + פטריות + נבטים + בצל סגול + רוטב + נשנושים / פקאן", "קערה שקופה עגולה גדולה + כף יפה", None),
+    (("חציל",), "חציל סירות + טחינה + פטרוזיליה + צנוברים", "צלחת גדולה מהסוג של העריכה + סכין ומזלג יפים", None),
+    (("חומוס",), "חומוס + חומוס גרגרים + שמן זית / בצל / סחוג / פטרוזיליה", "צלחת קטנה מהסוג של העריכה + כפית יפה", None),
+    (("גזר", "חמוצ", "שרי"), "גזר גוליאני + מנצס / קופסה מוכנה חמוצים / שרי", "מרקית מהסט של העריכה + כפית יפה", None),
+    (("בטטה",), "", "קסרול מהסט של העריכה + כפית יפה", None),
+    (("מרק",), "מרק כתום + קרוטונים", "קרוטונים: קסרול מרכזי + כפית יפה", "מרקית אישית + כף יפה אישית"),
+    (("טורטי",), "טורטיות + צ'ילי", "אובל נמוך + כף יפה", "צלחת שקופה פשוטה + מזלג פשוט"),
+    (("בלינצ",), "בלינצ'ס + רוטב", "אובל נמוך + כף יפה", "צלחת שקופה פשוטה + מזלג פשוט"),
+    (("פלפל",), "", "אובל עמוק + כף יפה", "צלחת שקופה פשוטה + מזלג פשוט"),
+    (("פילו",), "", "אובל נמוך + כף יפה", "צלחת שקופה פשוטה + מזלג פשוט"),
+    (("שניצל",), "", "אובל נמוך + כף יפה", "הגשה אישית"),
+    (("עוף",), "", "אובל עמוק + כף יפה", "הגשה אישית"),
+    (("סלמון", "סלומון"), "", "אובל עמוק + כף יפה", "הגשה אישית"),
+    (("קוגל",), "", "אובל עמוק + כף יפה", None),
+    (("אורז",), "אורז + תוספת", "קערה כלנית + כף יפה", None),
+    (("תפוא", "תפוחי אדמה"), "", "קערה כלנית + כף יפה", None),
+    (("שעועית",), "שעועית + שומשום ושקדים", "מרקית מהסט של העריכה + כף יפה", None),
+    (("פסטה",), "", "קערה כלנית + כף יפה", None),
+    (("סיגר",), "", "אובל נמוך + כף יפה", None),
+    (("פשטיד",), "", "אובל נמוך + כף יפה", None),
+    (("צולנט", "צונט", "חמין"), "", "קערה שקופה כפולה", None),
+    (("קינוח",), "מיקס קינוחים", "אובל גדול / מגש זהב + כפית", "הגשה אישית + כפית"),
+]
+WORKBOOK_HAMOTZI = "המוציא: לחמניות בקערה; מצות בקסרול שקוף."
+
+
+def workbook_serving_guide(dish_name: str):
+    name = (dish_name or "").replace('"', "").replace("״", "").replace("'", "").replace("׳", "")
+    words = name.split()
+    for tokens, contents, central, personal in WORKBOOK_SERVING_GUIDE:
+        # Word-start match: "שרי" must not match "בשרי".
+        if any((t in name) if " " in t else any(w.startswith(t) for w in words) for t in tokens):
+            return contents, central, personal
+    return None
+
+
 PER_EVENT_WAITER_TOOLS = ["פלטה", "כף שטוחה למלצר מטבח", "כף גדולה למלצר מטבח", "סכין",
                           "מחתה עמוקה לאורז וכדומה", "מצקת לרוטב"]
 PER_WAITER_TOOLS = ["מגש שחור למנה ראשונה ואיסוף", "מלקחיים"]
@@ -85,7 +126,7 @@ class EventDocumentsService:
             ("תאריך עברי", event.hebrew_date),
             ("תפריט", event.menu_type),
             ("אולם / מקום", event.venue_name),
-            ("כתובת", ", ".join(p for p in [event.address, event.city] if p)),
+            ("כתובת האולם (רחוב ומספר, עיר)", ", ".join(p for p in [event.address, event.city] if p)),
             ("קומה", f"{event.floor}{' (יש מעלית)' if event.has_elevator else ''}" if event.floor not in (None, "") else None),
             ("קוד כניסה", event.access_code),
             ("בעל האולם", event.hall_owner_name),
@@ -136,14 +177,16 @@ class EventDocumentsService:
             vessels = [f"{t['name']} ×{_fmt(t['quantity'])}" for t in tools if t.get("name") and not _is_waiter_cutlery(t["name"])]
             cutlery = [f"{t['name']} ×{_fmt(t['quantity'])}" for t in tools if t.get("name") and _is_waiter_cutlery(t["name"])]
             serving_size = dish.serving_size or 1
+            contents, workbook_serving = self._workbook_line(dish.name, mode)
             flags = [label for flag, label in ((ed.is_gift, "מתנה"), (ed.is_upgrade, "שדרוג")) if flag]
             rows.append({
                 "order": order, "category": f"{sub_meal} – {category}" if sub_meal else category,
                 "name": dish.name + (f" ({', '.join(flags)})" if flags else ""),
                 "quantity": f"{_fmt(ed.quantity)} יחידות" + (f"\n(יחידה = {_fmt(serving_size)} סועדים)" if serving_size != 1 else ""),
                 "mode": {"personal": "אישי", "central": "מרכזי"}.get(mode or "", ""),
-                "vessels": "\n".join(vessels), "cutlery": "\n".join(cutlery),
-                "instructions": "\n".join(p for p in [dish.serving_description, dish.waiter_notes] if p),
+                # No serving set linked: fall back to the workbook's vessel + utensil text.
+                "vessels": "\n".join(vessels) or workbook_serving, "cutlery": "\n".join(cutlery),
+                "instructions": "\n".join(p for p in [dish.serving_description, dish.waiter_notes, contents] if p),
                 "addons": "\n".join(addons.get(dish.id, [])),
                 "notes": ed.notes or "",
             })
@@ -151,6 +194,21 @@ class EventDocumentsService:
         for row in sorted(rows, key=lambda r: (r["order"], r["name"])):
             grouped.setdefault(row["category"], []).append(row)
         return grouped
+
+    @staticmethod
+    def _workbook_line(dish_name: str, mode: str | None) -> tuple[str, str]:
+        """(contents line, serving vessel + utensil) from the workbook guide; empty when unknown."""
+        guide = workbook_serving_guide(dish_name)
+        if not guide:
+            return "", ""
+        contents, central, personal = guide
+        if mode == "personal" and personal:
+            serving = f"אישי: {personal}"
+        elif mode == "central" or not personal:
+            serving = f"מרכזי: {central}"
+        else:
+            serving = f"אישי: {personal}\nמרכזי: {central}"
+        return (f"הרכב: {contents}" if contents else ""), serving
 
     def _reqs(self, ctx, kind: str, sources: tuple[str, ...] = ()) -> list:
         rows = ctx["summary"].tool_requirements if kind == "tool" else ctx["summary"].product_requirements
@@ -187,7 +245,11 @@ class EventDocumentsService:
         sides = [s for s in (event.seating_sides or []) if s.get("side") or s.get("places")]
         if not sides:
             return [B.paragraph("לא הוזנה חלוקת מקומות לפי צד.", "small")]
-        return [B.table(["צד", "מקומות", "צורת סידור"], [(s.get("side"), _fmt(s.get("places")), s.get("arrangement")) for s in sides], [5, 3, 8])]
+        rows = [(s.get("side"), _fmt(s.get("places")), s.get("arrangement")) for s in sides]
+        total = sum(float(s.get("places") or 0) for s in sides)
+        if len(sides) > 1 and total:
+            rows.append(('סה"כ', _fmt(total), ""))
+        return [B.table(["צד", "מקומות", "צורת סידור (מזרח / מרובע / ארוכים...)"], rows, [5, 3, 8])]
 
     def serving_instructions_pdf(self, event: Event) -> BytesIO:
         ctx = self._context(event)
@@ -196,7 +258,8 @@ class EventDocumentsService:
         f += [B.section("חלוקת מקומות בכל צד"), B.gap(4), *self._seating(event), B.gap()]
         setting = [B.section("הוראות עריכה"), B.gap(4),
                    B.paragraph(SETTING_SWEET if ctx["is_sweet"] else SETTING_REGULAR),
-                   B.paragraph(SETTING_EXTRA, "note"), B.paragraph(SETTING_TABLES, "small"), B.paragraph(CENTRAL_RULE, "small")]
+                   B.paragraph(SETTING_EXTRA, "note"), B.paragraph(SETTING_TABLES, "small"), B.paragraph(CENTRAL_RULE, "small"),
+                   B.paragraph(WORKBOOK_HAMOTZI, "small")]
         setting_tools = self._reqs(ctx, "tool", ("table_setting", "event_tool_set"))
         if setting_tools:
             setting.append(B.table(["כלי עריכה", "כמות", "יחידה"], [self._row(r) for r in setting_tools], [9, 3, 3]))
@@ -247,8 +310,6 @@ class EventDocumentsService:
         part("כלי מלצר – לכל מלצר", per_waiter)
         part("תוספות", [(n, "", "") for n in EXTRAS])
         part("פריטים שהוספו ידנית", [self._row(r) for r in self._reqs(ctx, "tool", ("manual",))])
-        boxes = [(b.box_type, _fmt(b.quantity), b.notes or "") for b in event.boxes]
-        part("קרטונים", boxes)
         return B.build(f, footer_text=f"{event.name} – רשימת אריזה")
 
     def _driver_text(self, event: Event, key: str) -> list:
@@ -261,11 +322,7 @@ class EventDocumentsService:
         f = B.title("דף הוראות למוביל – הלוך", self.display_name(event))
         f += [B.block(B.section(driver_title("driver_before")), B.gap(3), *self._driver_text(event, "driver_before")), B.gap()]
         f += [B.section("פרטי האירוע ואנשי קשר"), B.gap(4), B.info_grid(self._header_pairs(event, ctx, driver=True)), B.gap()]
-        boxes = [(b.box_type, _fmt(b.quantity), b.notes or "", "") for b in event.boxes]
-        total = sum(b.quantity or 0 for b in event.boxes)
-        f += [B.section(f"מספר וסוג קרטונים – סה\"כ במערכת: {total}"), B.gap(3)]
-        if boxes:
-            f.append(B.table(["סוג ארגז", "כמות במערכת", "הערה", "נספר בפועל"], boxes, [5, 3, 5, 3]))
+        # User 2026-12-07: the box calculation was removed; the driver only writes the counted total.
         f += [B.paragraph("סה\"כ ארגזים שנספרו בפועל: ____________"), B.gap()]
         f += [B.section("גישה ופריקה"), B.gap(4), B.info_grid([
             ("חניה קרובה", _yes(event.has_nearby_parking)), ("כניסה אחורית", _yes(event.has_back_entrance)),

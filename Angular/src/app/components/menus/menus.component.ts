@@ -401,13 +401,20 @@ export class MenusComponent implements OnInit, OnDestroy {
     this.selectedPickerDishes = [];  // Reset selection
     // Load all dishes if not loaded
     if (this.allDishes.length === 0) {
-      this.dishService.getDishes({ is_active: true, limit: 200 })
+      // The API caps a page at 200; load every page so the picker search covers the whole catalogue.
+      const loadPage = (skip: number, acc: any[]) => this.dishService.getDishes({ is_active: true, limit: 200, skip })
         .pipe(take(1))
         .subscribe(response => {
-          this.allDishes = response.items;
+          const items = [...acc, ...(response.items || [])];
+          if ((response.items || []).length === 200 && items.length < (response.total || 0)) {
+            loadPage(skip + 200, items);
+            return;
+          }
+          this.allDishes = items;
           this.filterPickerDishes();
           this.dishPickerVisible = true;
         });
+      loadPage(0, []);
     } else {
       this.filterPickerDishes();
       this.dishPickerVisible = true;

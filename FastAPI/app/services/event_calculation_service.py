@@ -572,7 +572,7 @@ class EventCalculationService:
                 # calculated_price already includes the fee after pricing is recalculated.
                 base_amount = (event.calculated_price or 0) / (1 + clearing_rate(settings) / 100 * (settings.credit_card_vat_multiplier or 1.18))
         fee = clearing_fee(base_amount, settings)
-        formula = f"סכום אשראי × {clearing_rate(settings):g}% × {settings.credit_card_vat_multiplier:g}; {settings.credit_card_installments} תשלומים"
+        formula = f"סכום העסקה {base_amount:,.2f} × {clearing_rate(settings):g}% × מע״מ {settings.credit_card_vat_multiplier:g}; {settings.credit_card_installments} תשלומים"
         trace.append({"type": "credit_card_fee", "base_amount": base_amount, "fee": fee, "formula": formula})
         return [CalculationCharge(source_type="credit_card_fee", name="עמלת סליקה", amount=fee, formula_label=formula)]
 
@@ -655,7 +655,6 @@ class EventCalculationService:
             ("אורז", "hot", 2 / 6, "מנות / 6 * 2"),
             ("קוגל איטר", "hot", 3 / 6, "מנות / 6 * 3"),
             ("קוגל תפו", "hot", 3 / 6, "מנות / 6 * 3"),
-            ("פשטיד", "hot", 2.5 / 6, "מנות / 6 * 2.5"),
             ("צולנט", "hot", 2 / 6, "מנות / 6 * 2"),
         ]
         selected: list[tuple[Dish, EventDish, str, float, str]] = []
@@ -673,6 +672,15 @@ class EventCalculationService:
                     source_type="sweet_hot_hot", item_type="product", name=dish.name,
                     quantity=math.ceil(raw), raw_quantity=raw, unit="יחידות",
                     formula_label="מנות / 2", details={"source_cell": "D13"},
+                ))
+                continue
+            if "פשטיד" in normalized_name:
+                # User 2026-12-07 + workbook sheet 5 C14/D14 = 0: pies are orderable but not the
+                # classic dish, so they take no share and default to 0 (the caterer adds by hand).
+                result.append(CalculationRequirement(
+                    source_type="sweet_hot_hot", item_type="product", name=dish.name,
+                    quantity=0, raw_quantity=0, unit="יחידות",
+                    formula_label="0 כברירת מחדל (לא נספר במנות)", details={"source_cell": "C14:D14"},
                 ))
                 continue
             for token, group, weight, formula in definitions:

@@ -31,6 +31,8 @@ class EventCalculationSettingsBase(BaseModel):
 class EventCalculationSettingsUpdate(EventCalculationSettingsBase):
     @model_validator(mode="after")
     def validate_roll_splits(self):
+        # User 2026-12-07: clearing allows at most 3 installments (older events may still hold 4–6).
+        self.credit_card_installments = min(self.credit_card_installments or 1, 3)
         if self.roll_splits:
             total = sum(float(row.get("percent") or 0) for row in self.roll_splits)
             if round(total, 4) != 100:
