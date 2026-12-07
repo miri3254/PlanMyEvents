@@ -4,6 +4,7 @@ Edit rule: REPLACE the relevant line when status changes (date it); don't append
 Note: local DB data is dummy data; the user allows overwriting it when needed (still back it up first).
 
 ## Implemented (with tests)
+- 2026-12-07 User answers: credit fee ADDED on top of price (discount vs price before fee; revenue/profit exclude fee: `revenue_before_fee`); tray menus cost per tray = MenuCategory.tray_cost, frozen to EventTraySelection.cost_per_tray on approval (migration u4d5e6f7a8b9; editable in category form of tray menus with tray price/quantity); salad_garnish bowls = table_count (ceil); dashboard labor 15% removed.
 - 2026-12-07 Calc audit fixes (test_calculation_audit.py): shopping list keeps unconvertible ingredient amounts on their own unit line (was added as product unit, e.g. 3 cloves → 3 kg); merged shopping price = price × merged need; dashboard food cost uses snapshot price + unit-converted ingredient fallback; dashboard periods include the whole last day; events UI no longer shows its own (×units×guests) cost fallback.
 - 2026-11-30 Event name = `event_category + family` (stored composed in `name`; form edits family only, `familyFromEventName` strips prefix). Demo events: `FastAPI/scripts/create_demo_events.py` (API, backup first, drafts). Alembic s2 desserts linearized onto r1; local DB migrated.
 - 2026-11-30 Kosher rule (user): dairy menu → dairy/parve dishes, meat menu → meat/parve, parve menu → parve only. `services/kosher_rules.py`; enforced in menu_service.add/update_dish_mapping and event_service add_dish_to_event/bulk_save (new dishes only). `/menus/categories/all` returns `allowed_dish_kosher`; dish form disables mismatched categories. test_kosher_rules.py. Dish form: ?/eye tooltips, legacy serving-dishes tab removed from UI (0 rows in DB; backend fallback kept). All tables compact + main width 1760px.
@@ -20,7 +21,7 @@ Note: local DB data is dummy data; the user allows overwriting it when needed (s
 | Credit fee | installments 1–6 per workbook rates × VAT, alternative rate in settings | 25 |
 | Workbook tools import | 40 tools, 48 options, 4 menu table settings; new stock 0; repeatable, no overwrite | 25 |
 | Menus | `שולחן מתוק` (id 7) and `תפריט שבת` (id 4) exist locally; split-Shabbat as event option was removed by user | — |
-Alembic head: p9e0f1a2b3c4. All migrations applied locally with backups.
+Alembic head: u4d5e6f7a8b9 (2026-12-07; u4 NOT yet applied locally). All migrations applied locally with backups.
 
 - 2026-11-30 Dashboard UI redesign (dashboard.ts/html/scss only, same API data): hero + period, KPI cards, revenue/cost/profit chart, upcoming-events timeline restored, profitability table, inventory bar + low-stock list, quick actions. tsc OK + visual check; no spec for dashboard.ts.
 
@@ -68,7 +69,7 @@ Proposal (not approved): `docs/catering-todo/inventory-simplification-review.md`
 - O11 Night return location, no-answer handling, digital tracking need.
 - O12 DECIDED 2026-11-30: parve menu = parve dishes only. Data gap: most templates carry default "פרווה" though they hold meat (ליל שבת ×2 mappings, MEAT_EVENTS) — user must set real kosher per menu; existing mappings/draft event dishes are not removed, only new ones blocked.
 - O13 (2026-11-30) REMINDER: user wants to rework dish tab "הכלים הנדרשים להגשת המנה" (serving sets + workbook calc rules) — simplify UX; not started.
-- O12 Dashboard labor cost = 15% of revenue (code invention, kept) — ask client: real rule or remove.
+- O12 DECIDED 2026-12-07: 15% labor cost removed from dashboard (was invented).
 - Q151 (2026-11-30) dishware "משולב": pricing/tools undecided (calculated as disposable); asked caterer.
 - O13 Upgrade dish added in wizard with quantity 1 unit (not ceil(guests/serving_size)) — confirm.
 - Other source conflicts: cigars 125 not in dish summary; snacks 0.05 vs "1 package".

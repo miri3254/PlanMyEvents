@@ -249,7 +249,7 @@ class EventService:
             trays.append({
                 "id": t.id, "event_id": t.event_id, "dish_id": t.dish_id,
                 "category_id": t.category_id, "tray_count": t.tray_count,
-                "price_per_tray": t.price_per_tray, "notes": t.notes,
+                "price_per_tray": t.price_per_tray, "cost_per_tray": t.cost_per_tray, "notes": t.notes,
                 "created_at": t.created_at,
                 "dish_name": dish.name if dish else None,
                 "category_name_hebrew": cat.name_hebrew if cat else None,
@@ -650,6 +650,8 @@ class EventService:
             ed.snapshot_client_price = None
             # Back to draft so the wizard's replace (draft_only) can drop de-selected dishes.
             ed.is_draft = True
+        for ts in event.tray_selections:
+            ts.cost_per_tray = None  # cost follows the menu again until re-approval
         self.calculations.release_reservations(event.id)
 
     def _ensure_editable(self, event: Event) -> None:
@@ -671,6 +673,9 @@ class EventService:
             if ed.snapshot_base_price is None and ed.dish:  # dish added after approval
                 ed.snapshot_base_price = ed.dish.base_price
                 ed.snapshot_client_price = ed.dish.client_price
+        for ts in event.tray_selections:
+            if ts.cost_per_tray is None and ts.category and ts.category.tray_cost is not None:
+                ts.cost_per_tray = ts.category.tray_cost  # tray added after approval
         self.calculations.snapshot_event(event)
 
     def _snapshot_prices(self, event: Event):
@@ -685,6 +690,8 @@ class EventService:
             cat = self.db.query(MenuCategory).filter(MenuCategory.id == ts.category_id).first()
             if cat and cat.tray_price:
                 ts.price_per_tray = cat.tray_price
+            if cat and cat.tray_cost is not None:
+                ts.cost_per_tray = cat.tray_cost
         self.db.flush()
 
     def _deduct_inventory(self, event: Event):
@@ -1059,12 +1066,16 @@ class EventService:
             if credit_base is None:
                 credit_base = sum(part["amount"] for part in parts)
             from app.services.workbook_rules import clearing_fee
-            parts.append({"label": "עמלת אשראי", "amount": clearing_fee(credit_base, calculation_settings)})
+            parts.append({"label": "עמלת אשראי", "kind": "credit_fee", "amount": clearing_fee(credit_base, calculation_settings)})
         return parts
 
     def _recalc_total(self, event: Event):
         """Recalculate all pricing fields for an event."""
-        total = sum(part["amount"] for part in self._price_parts(event))
+        parts = self._price_parts(event)
+        total = sum(part["amount"] for part in parts)
+        # User 2026-12-07: the credit-card fee is ADDED on top of the price, so the agreed
+        # final price is compared with the price before the fee.
+        before_fee = sum(part["amount"] for part in parts if part.get("kind") != "credit_fee")
 
         # Update calculated price
         event.calculated_price = total
@@ -1072,9 +1083,9 @@ class EventService:
 
         # Calculate discount if final_price is set
         final_price = getattr(event, 'final_price', None)
-        if final_price is not None and total > 0:
-            discount_amount = total - final_price
-            discount_percent = (discount_amount / total) * 100 if total > 0 else 0.0
+        if final_price is not None and before_fee > 0:
+            discount_amount = before_fee - final_price
+            discount_percent = (discount_amount / before_fee) * 100
             event.discount_amount = max(0.0, discount_amount)  # No negative discount
             event.discount_percent = max(0.0, discount_percent)
         else:

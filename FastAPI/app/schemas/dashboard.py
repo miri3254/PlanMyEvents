@@ -58,7 +58,6 @@ class EventProfitability(BaseModel):
     
     # Costs breakdown
     food_cost: float = 0.0           # Cost of ingredients/products
-    labor_cost: float = 0.0          # Estimated labor
     equipment_cost: float = 0.0      # Equipment rental/usage
     
     # Profitability

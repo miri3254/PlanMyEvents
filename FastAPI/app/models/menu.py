@@ -89,6 +89,7 @@ class MenuCategory(BaseModel):
     # Tray-specific fields (NULL for normal menus)
     tray_quantity = Column(Integer, nullable=True)     # units per tray  (e.g. 12)
     tray_price = Column(Float, nullable=True)          # price per tray
+    tray_cost = Column(Float, nullable=True)           # internal cost per tray (user 2026-12-07)
 
     # relationships
     template = relationship("MenuTemplate", back_populates="categories")

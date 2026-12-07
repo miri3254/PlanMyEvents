@@ -48,6 +48,7 @@ export interface MenuCategory {
   is_required: boolean;
   tray_quantity?: number;          // כמות ליחידת מגש
   tray_price?: number;             // מחיר למגש
+  tray_cost?: number;              // עלות פנימית למגש
   dish_mappings?: DishMenuMapping[];
 }
 
@@ -92,6 +93,7 @@ export interface MenuCategoryCreate {
   is_required?: boolean;
   tray_quantity?: number;
   tray_price?: number;
+  tray_cost?: number;
 }
 
 export interface MenuCategoryUpdate extends Partial<MenuCategoryCreate> {}

@@ -165,7 +165,7 @@ class EventCalculationService:
         waiter_count = self.waiter_count(event)
         table_count = self.table_count(event)
         production_cost = self._calculate_production_cost(event)
-        revenue = event.final_price if event.final_price is not None else (event.calculated_price or event.total_price or 0)
+        revenue = self.revenue_before_fee(event, settings)
         estimated_profit = round(revenue - production_cost, 2) if production_cost is not None and revenue else None
         is_sweet = self._menu_calculation_profile(event)[0] == "sweet"
         return {
@@ -196,14 +196,43 @@ class EventCalculationService:
             has_cost = True
 
         for tray in event.tray_selections:
-            dish = tray.dish
-            base_price = dish.base_price if dish else None
-            if base_price is None:
+            cost = self.tray_cost(tray)
+            if cost is None:
                 continue
-            total += float(base_price) * (tray.tray_count or 1)
+            total += cost * (tray.tray_count or 1)
             has_cost = True
 
         return round(total, 2) if has_cost else None
+
+    @staticmethod
+    def tray_cost(tray: EventTraySelection) -> float | None:
+        """User 2026-12-07: tray menus cost PER TRAY (not dish cost per guest × trays).
+        Approved snapshot first, then the menu category's tray cost; unknown → None."""
+        if tray.cost_per_tray is not None:
+            return float(tray.cost_per_tray)
+        category = tray.category
+        if category is not None and category.tray_cost is not None:
+            return float(category.tray_cost)
+        return None
+
+    def credit_fee_in_price(self, event: Event, settings: EventCalculationSettings | None = None) -> float:
+        """The clearing fee that calculated_price already contains (added on top of the price)."""
+        settings = settings or self.get_settings(event.id, create=False)
+        if not settings or not settings.credit_card_enabled:
+            return 0.0
+        base = settings.credit_card_amount
+        if base is None:
+            vat = settings.credit_card_vat_multiplier or 1.18
+            base = (event.calculated_price or 0) / (1 + clearing_rate(settings) / 100 * vat)
+        return clearing_fee(base, settings)
+
+    def revenue_before_fee(self, event: Event, settings: EventCalculationSettings | None = None) -> float:
+        """Caterer's income: the agreed final price, else the calculated price WITHOUT the
+        credit-card fee (the fee is passed on to the clearing company, not income)."""
+        if event.final_price is not None:
+            return float(event.final_price)
+        total = float(event.calculated_price or event.total_price or 0)
+        return round(max(0.0, total - self.credit_fee_in_price(event, settings)), 2)
 
     def snapshot_event(self, event: Event) -> None:
         self.db.query(EventCalculationSnapshot).filter(EventCalculationSnapshot.event_id == event.id).delete()
@@ -529,7 +558,7 @@ class EventCalculationService:
                 base_amount = event.final_price
             else:
                 # calculated_price already includes the fee after pricing is recalculated.
-                base_amount = (event.calculated_price or 0) / (1 + clearing_rate(settings) / 100 * settings.credit_card_vat_multiplier)
+                base_amount = (event.calculated_price or 0) / (1 + clearing_rate(settings) / 100 * (settings.credit_card_vat_multiplier or 1.18))
         fee = clearing_fee(base_amount, settings)
         formula = f"סכום אשראי × {clearing_rate(settings):g}% × {settings.credit_card_vat_multiplier:g}; {settings.credit_card_installments} תשלומים"
         trace.append({"type": "credit_card_fee", "base_amount": base_amount, "fee": fee, "formula": formula})
@@ -563,7 +592,8 @@ class EventCalculationService:
                     item.details = {'source_sheet': PRESETS[key]['sheet'], 'source_cell': PRESETS[key]['cell'], 'formula_key': key, 'dish_id': dish.id}
                     result.append(item)
                 elif rule.rule_type == "salad_garnish":
-                    table_count = (event.guest_count or 0) / 8 / (2 if self._menu_calculation_profile(event)[0] == 'sweet' else 1)
+                    # User 2026-12-07: whole bowls, rounded up = the event's table count.
+                    table_count = self.table_count(event)
                     qty = float(params.get("quantity_per_bowl") or params.get("quantity") or 0) * table_count
                     unit = params.get("unit") or "גרם"
                     formula = f"{params.get('label') or 'תוספת'}: {table_count} קערות * {params.get('quantity_per_bowl') or params.get('quantity')}"

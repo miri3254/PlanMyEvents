@@ -109,3 +109,80 @@ def test_dashboard_period_includes_events_on_last_day(db):
     make_event(db, dish)  # today 20:00
     events = DashboardService(db)._get_period_events(date.today() - timedelta(days=30), date.today())
     assert len(events) == 1
+
+
+# ── User answers 2026-12-07 ────────────────────────────────────────────────
+
+def _plain_event(db, guests=100, **kw):
+    event = Event(name="בדיקה", event_category="אירוע רגיל", menu_type="אירוע רגיל", guest_count=guests,
+                  date=datetime(2026, 7, 1, 18, 0), status=EventStatus.DRAFT, **kw)
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+    return event
+
+
+def test_credit_fee_is_added_on_top_and_not_income(db):
+    from app.services.event_calculation_service import EventCalculationService
+    event = _plain_event(db, guests=10, base_price_per_guest=100)
+    calc = EventCalculationService(db)
+    settings = calc.get_settings(event.id)
+    settings.credit_card_enabled = True  # 1 installment: 1.9% × 1.18 → 22.42 on 1000
+    svc = EventService(db)
+    svc._recalc_total(event)
+    assert event.calculated_price == pytest.approx(1022.42)
+    assert calc.revenue_before_fee(event) == pytest.approx(1000)
+    assert DashboardService(db)._event_revenue(event) == pytest.approx(1000)
+    # Agreed price 900 → discount is measured against 1000 (before the fee), not 1022.42.
+    event.final_price = 900
+    svc._recalc_total(event)
+    assert event.discount_amount == pytest.approx(100)
+    assert event.discount_percent == pytest.approx(10)
+    fee = calc.summarize(event).charge_requirements[0]
+    assert fee.amount == pytest.approx(20.18)  # fee on the final price, added on top
+
+
+def test_tray_cost_is_per_tray_not_dish_cost_per_guest(db):
+    from app.models.event import EventTraySelection
+    from app.models.menu import MenuCategory
+    from app.services.event_calculation_service import EventCalculationService
+    dish = Dish(name="מגש סלמון", serving_size=1, base_price=30)
+    category = MenuCategory(name="salmon", name_hebrew="סלמון", tray_price=400, tray_cost=150)
+    db.add_all([dish, category])
+    db.flush()
+    event = _plain_event(db, guests=50)
+    db.add(EventTraySelection(event_id=event.id, dish_id=dish.id, category_id=category.id, tray_count=3))
+    db.commit()
+    db.refresh(event)
+    calc = EventCalculationService(db)
+    assert calc._calculate_production_cost(event) == pytest.approx(450)
+    assert DashboardService(db)._calculate_event_food_cost(event) == pytest.approx(450)
+    # Approval freezes the tray cost; later menu changes don't move it.
+    EventService(db)._snapshot_prices(event)
+    category.tray_cost = 999
+    db.commit()
+    assert calc._calculate_production_cost(event) == pytest.approx(450)
+
+
+def test_salad_garnish_bowls_round_up(db):
+    from app.models.calculation import DishCalculationRule
+    from app.services.event_calculation_service import EventCalculationService
+    dish = Dish(name="סלט", serving_size=1)
+    db.add(dish)
+    db.flush()
+    db.add(DishCalculationRule(dish_id=dish.id, rule_type="salad_garnish", name="קרוטונים",
+                               params={"quantity_per_bowl": 10, "unit": "גרם"}, is_active=True))
+    event = _plain_event(db, guests=70)
+    db.add(EventDish(event_id=event.id, dish_id=dish.id, quantity=70))
+    db.commit()
+    db.refresh(event)
+    row = next(r for r in EventCalculationService(db).summarize(event).product_requirements if r.name == "קרוטונים")
+    assert row.quantity == 90  # ceil(70/8) = 9 bowls × 10 g (was 8.75 bowls = 87.5 g)
+
+
+def test_dashboard_has_no_invented_labor_cost(db):
+    event = _plain_event(db, guests=10)
+    event.final_price = 1000
+    result = DashboardService(db)._calculate_event_profitability(event)
+    assert "labor_cost" not in result
+    assert result["total_cost"] == 0

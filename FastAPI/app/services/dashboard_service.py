@@ -15,6 +15,7 @@ from app.models.dish import Dish, DishIngredient
 from app.models.product import Product
 from app.models.tool import Tool
 from app.core.enums import EventStatus
+from app.services.event_calculation_service import EventCalculationService
 from app.core.constants import INVENTORY_OUT_OF_STOCK, INVENTORY_LOW_STOCK
 
 # Hebrew month names
@@ -150,12 +151,9 @@ class DashboardService:
 
     # ─── Profitability Calculations ──────────────────────────────────────
 
-    @staticmethod
-    def _event_revenue(event: Event) -> float:
-        """Same rule as EventCalculationService: the agreed final price wins (after discount)."""
-        if event.final_price is not None:
-            return float(event.final_price)
-        return float(event.calculated_price or event.total_price or 0.0)
+    def _event_revenue(self, event: Event) -> float:
+        """Same rule as the event screen: final price wins; credit-card fee is not income."""
+        return EventCalculationService(self.db).revenue_before_fee(event)
 
     def _ingredient_cost(self, ingredient: DishIngredient) -> float | None:
         """Cost of one recipe line in the product's own unit (grams → kg etc.); None if unknown."""
@@ -201,8 +199,10 @@ class DashboardService:
 
             tray_count = tray.tray_count or 1
 
-            if dish.base_price:
-                total_cost += dish.base_price * tray_count
+            # Tray menus cost per tray (user 2026-12-07), never dish cost per guest × trays.
+            cost = EventCalculationService.tray_cost(tray)
+            if cost is not None:
+                total_cost += cost * tray_count
 
         return total_cost
 
@@ -211,13 +211,11 @@ class DashboardService:
         revenue = self._event_revenue(event)
         food_cost = self._calculate_event_food_cost(event)
         
-        # Labor = 15% of revenue is NOT from the client — open question O12 (keep until answered).
-        labor_cost = revenue * 0.15 if revenue > 0 else 0
         
         # Equipment cost (minimal estimate)
         equipment_cost = 0.0
         
-        total_cost = food_cost + labor_cost + equipment_cost
+        total_cost = food_cost + equipment_cost
         gross_profit = revenue - total_cost
         profit_margin = (gross_profit / revenue * 100) if revenue > 0 else 0
         profit_per_guest = gross_profit / event.guest_count if event.guest_count > 0 else 0
@@ -231,7 +229,6 @@ class DashboardService:
             "status": event.status.value if hasattr(event.status, "value") else str(event.status),
             "revenue": round(revenue, 2),
             "food_cost": round(food_cost, 2),
-            "labor_cost": round(labor_cost, 2),
             "equipment_cost": round(equipment_cost, 2),
             "total_cost": round(total_cost, 2),
             "gross_profit": round(gross_profit, 2),

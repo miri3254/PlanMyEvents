@@ -59,7 +59,8 @@ class MenuCategoryCreateSchema(BaseModel):
     quota_description: Optional[str] = None
     is_required: bool = True
     tray_quantity: Optional[int] = None
-    tray_price: Optional[float] = None
+    tray_price: Optional[float] = Field(None, ge=0)
+    tray_cost: Optional[float] = Field(None, ge=0)
 
 
 class MenuCategoryUpdateSchema(BaseModel):
@@ -73,7 +74,8 @@ class MenuCategoryUpdateSchema(BaseModel):
     quota_description: Optional[str] = None
     is_required: Optional[bool] = None
     tray_quantity: Optional[int] = None
-    tray_price: Optional[float] = None
+    tray_price: Optional[float] = Field(None, ge=0)
+    tray_cost: Optional[float] = Field(None, ge=0)
 
 
 class DishMappingCreateSchema(BaseModel):
