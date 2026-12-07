@@ -230,8 +230,8 @@
   }
 
   .driver-section {
-    border: 1px solid var(--surface-border, #e2e8f0);
-    border-radius: 8px;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-xs);
     padding: 0.5rem 0.75rem;
     margin-bottom: 0.5rem;
 

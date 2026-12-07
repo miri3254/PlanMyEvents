@@ -179,9 +179,9 @@
               </p-progressBar>
             </div>
             <!-- Warning box if quota exceeded -->
-            <div *ngIf="currentStep.quota && getStandardDishCount(currentStep) > currentStep.quota" class="quota-warning-box" style="margin-top: 12px; padding: 10px; border: 1px solid #ff0707; background-color: #f7ff03; display: flex; align-items: center;">
-              <i class="pi pi-exclamation-triangle" style="color: #ff0707; margin-left: 8px;"></i>
-              <span style="color: #e83434;  font-weight: bold;">נבחרו יותר מנות מהמגבלה</span>
+            <div *ngIf="currentStep.quota && getStandardDishCount(currentStep) > currentStep.quota" class="quota-warning-box">
+              <i class="pi pi-exclamation-triangle"></i>
+              <span>נבחרו יותר מנות מהמגבלה</span>
             </div>
           </div>
 

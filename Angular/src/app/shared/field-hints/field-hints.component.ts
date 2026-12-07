@@ -37,10 +37,10 @@ export interface FieldHint {
   styles: [`
     .field-hints { display: inline-flex; gap: 0.3rem; margin-inline-start: 0.35rem; vertical-align: middle; }
     .field-hint { font-size: 0.85rem; cursor: help; outline: none; }
-    .field-hint:focus-visible { box-shadow: 0 0 0 2px var(--p-primary-200, #c7d2fe); border-radius: 50%; }
-    .hint-warn { color: var(--p-orange-500, #f97316); }
-    .hint-info { color: var(--p-blue-500, #3b82f6); }
-    .hint-print { color: var(--p-surface-500, #64748b); }
+    .field-hint:focus-visible { box-shadow: var(--focus-ring); border-radius: 50%; }
+    .hint-warn { color: var(--primary); }
+    .hint-info { color: var(--info); }
+    .hint-print { color: var(--muted-foreground); }
   `]
 })
 export class FieldHintsComponent {

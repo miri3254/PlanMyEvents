@@ -795,7 +795,7 @@
         .form-block {
             background: var(--surface-card);
             border: 1px solid var(--surface-border);
-            border-radius: 12px;
+            border-radius: var(--radius-md);
             padding: 1rem 1.25rem 1.25rem;
             margin-bottom: 1rem;
 
@@ -807,7 +807,7 @@
                 padding-bottom: 0.5rem;
                 font-size: 1.05rem;
                 font-weight: 700;
-                color: var(--primary-color, #e8590c);
+                color: var(--primary-color);
                 border-bottom: 1px solid var(--surface-border);
             }
         }
@@ -847,7 +847,7 @@
             align-self: flex-start;
             font-size: 0.95rem;
             padding: 0.55rem 1rem;
-            border-radius: 8px;
+            border-radius: var(--radius-xs);
         }
 
         .form-group-card {

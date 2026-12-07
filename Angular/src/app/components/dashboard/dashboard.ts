@@ -26,6 +26,12 @@ import {
   EventProfitability
 } from '../../core/models/api.models';
 
+/** Reads a design token from styles.scss so charts follow the global palette (and dark mode). */
+function token(name: string, fallback: string): string {
+  if (typeof document === 'undefined') return fallback;
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
 @Component({
   selector: 'app-dashboard',
   standalone: true,
@@ -168,6 +174,8 @@ export class DashboardComponent implements OnInit {
   initializeCharts(): void {
     const font = { family: "'Heebo', 'Segoe UI', sans-serif", size: 12 };
     const money = (value: number) => '₪' + Number(value).toLocaleString('he-IL');
+    const muted = token('--muted-foreground', '#78716c');
+    const subtle = token('--subtle-foreground', '#a8a29e');
     this.revenueChartOptions = {
       responsive: true,
       maintainAspectRatio: false,
@@ -177,7 +185,7 @@ export class DashboardComponent implements OnInit {
           position: 'top',
           align: 'end',
           rtl: true,
-          labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 16, color: '#78716c', font }
+          labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 16, color: muted, font }
         },
         tooltip: {
           rtl: true,
@@ -193,14 +201,14 @@ export class DashboardComponent implements OnInit {
         x: {
           grid: { display: false },
           border: { display: false },
-          ticks: { color: '#a8a29e', font }
+          ticks: { color: subtle, font }
         },
         y: {
           beginAtZero: true,
           position: 'right',
           border: { display: false },
-          grid: { color: 'rgba(120, 113, 108, 0.12)' },
-          ticks: { color: '#a8a29e', font, maxTicksLimit: 6, callback: (v: number) => money(v) }
+          grid: { color: token('--border', '#ebe5dc') },
+          ticks: { color: subtle, font, maxTicksLimit: 6, callback: (v: number) => money(v) }
         }
       }
     };
@@ -208,7 +216,7 @@ export class DashboardComponent implements OnInit {
     this.expenseChartOptions = {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, font } } }
+      plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, color: muted, font } } }
     };
     this.profitTrendChartOptions = this.revenueChartOptions;
   }
@@ -217,6 +225,9 @@ export class DashboardComponent implements OnInit {
     if (!this.profitability) return;
 
     const trends = this.profitability.monthly_trends || [];
+    const primary = token('--primary', '#f97316');
+    const success = token('--success-dark', '#16a34a');
+    const neutral = token('--border-strong', '#d6d0c8');
     this.revenueChartData = {
       labels: trends.map(t => t.month_name),
       datasets: [
@@ -224,8 +235,8 @@ export class DashboardComponent implements OnInit {
           type: 'bar',
           label: 'הכנסות',
           data: trends.map(t => t.total_revenue),
-          backgroundColor: 'rgba(249, 115, 22, 0.85)',
-          hoverBackgroundColor: '#ea580c',
+          backgroundColor: primary,
+          hoverBackgroundColor: token('--primary-dark', '#ea580c'),
           borderRadius: 8,
           maxBarThickness: 28,
           order: 2
@@ -234,8 +245,8 @@ export class DashboardComponent implements OnInit {
           type: 'bar',
           label: 'עלויות',
           data: trends.map(t => t.total_cost),
-          backgroundColor: 'rgba(168, 162, 158, 0.45)',
-          hoverBackgroundColor: 'rgba(120, 113, 108, 0.7)',
+          backgroundColor: neutral,
+          hoverBackgroundColor: token('--muted-foreground', '#78716c'),
           borderRadius: 8,
           maxBarThickness: 28,
           order: 3
@@ -244,12 +255,12 @@ export class DashboardComponent implements OnInit {
           type: 'line',
           label: 'רווח',
           data: trends.map(t => t.gross_profit),
-          borderColor: '#16a34a',
-          backgroundColor: '#16a34a',
+          borderColor: success,
+          backgroundColor: success,
           borderWidth: 3,
           pointRadius: 4,
           pointHoverRadius: 6,
-          pointBackgroundColor: '#fff',
+          pointBackgroundColor: token('--card-bg', '#fff'),
           pointBorderWidth: 2,
           tension: 0.35,
           order: 1
@@ -260,7 +271,7 @@ export class DashboardComponent implements OnInit {
     const expenses = this.profitability.expense_by_category || [];
     this.expenseChartData = {
       labels: expenses.map(e => e.category),
-      datasets: [{ data: expenses.map(e => e.amount), backgroundColor: expenses.map(e => e.color || '#a8a29e') }]
+      datasets: [{ data: expenses.map(e => e.amount), backgroundColor: expenses.map(e => e.color || neutral) }]
     };
     this.profitTrendChartData = this.revenueChartData;
   }

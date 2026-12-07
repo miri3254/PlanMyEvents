@@ -1052,7 +1052,7 @@
   align-items: center;
   justify-content: center;
   padding: 0 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--primary-light);
   color: var(--primary-darker);
   font-weight: 700;
@@ -1372,13 +1372,13 @@
 ::ng-deep .field-help {
   margin-inline-start: 0.35rem;
   font-size: 0.85rem;
-  color: #94a3b8;
+  color: var(--subtle-foreground);
   cursor: help;
   vertical-align: middle;
 
   &:hover,
   &:focus {
-    color: #ff732d;
+    color: var(--primary);
     outline: none;
   }
 }
@@ -1396,8 +1396,22 @@
 
 .kosher-blocked-note {
   font-size: 0.8rem;
-  color: #b91c1c;
+  color: var(--danger-dark);
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+}
+
+// Calculated ingredient cost callout (2026-12-07: replaces inline neon highlight)
+.calc-cost-highlight {
+  display: inline-flex;
+  gap: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--primary-border);
+  border-radius: var(--radius-pill);
+  background: var(--primary-tint);
+  color: var(--foreground);
+  font-weight: 600;
+
+  strong { color: var(--primary-dark); }
 }
