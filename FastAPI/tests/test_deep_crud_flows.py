@@ -367,7 +367,7 @@ def test_dish_nested_crud_for_ingredients_equipment_sets_and_rules(client):
 
 def test_menu_template_submeal_category_mapping_full_crud(client):
     dish = create_dish(client, "deep-menu-dish")
-    template = create_menu_template(client, "deep-menu-a")
+    template = create_menu_template(client, "deep-menu-a", kosher_type=KosherType.MEAT.value)
 
     assert_ok(client.get(f"/api/menus/{template['id']}"), 200)
     by_type = assert_ok(client.get(f"/api/menus/by-type/{template['menu_type']}"), 200)
@@ -608,3 +608,33 @@ def test_lookup_and_unit_conversion_crud_edges(client):
     assert conversion["factor"] == 10
     assert_ok(client.delete(f"/api/unit-conversions/{conversion['id']}"), 200)
     assert_ok(client.get(f"/api/unit-conversions/{conversion['id']}"), 404)
+
+
+def test_driver_texts_api_round_trip(client):
+    """Settings default + per-event copy of the driver instructions (user 2026-11-30)."""
+    defaults = assert_ok(client.get('/api/document-texts/driver'), 200)
+    assert [d['key'] for d in defaults][:2] == ['driver_before', 'driver_stage_1'] and not defaults[0]['is_custom']
+    saved = assert_ok(client.put('/api/document-texts/driver/driver_before', json={'html': '<p>טקסט <mark>חדש</mark></p>'}), 200)
+    assert saved[0]['html'] == '<p>טקסט <mark>חדש</mark></p>' and saved[0]['is_custom']
+    e = create_event(client, name='driver-texts-api', driver_texts={'driver_return': '<p>רק לאירוע</p>'})
+    assert e['driver_texts'] == {'driver_return': '<p>רק לאירוע</p>'}
+    updated = assert_ok(client.put(f"/api/events/{e['id']}", json={'driver_texts': {'driver_return': None}}), 200)
+    assert updated['driver_texts'] == {}
+    pdf = client.get(f"/api/events/{e['id']}/delivery-sheet/pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    reset = assert_ok(client.delete('/api/document-texts/driver/driver_before'), 200)
+    assert not reset[0]['is_custom']
+
+
+def test_tablecloth_split_on_approved_event_reaches_summary_and_documents(client):
+    """Bug 2026-11-30: approved events showed the frozen snapshot, so the split never stuck."""
+    e = create_event(client, name='split-approved', guest_count=80)
+    eid = e['id']
+    assert_ok(client.patch(f'/api/events/{eid}/status', json={'status': 'מאושר'}), 200)
+    split = {'rectangle': 8, 'square': 4, 'extra': [{'name': 'מזרח', 'quantity': 2}]}
+    saved = assert_ok(client.put(f'/api/events/{eid}/calculations/settings', json={'tablecloth_split': split}), 200)
+    assert any('האירוע מאושר' in w for w in saved['warnings'])
+    summary = assert_ok(client.get(f'/api/events/{eid}/calculations/summary'), 200)
+    assert summary['has_approved_snapshot']
+    cloths = {r['name']: r['quantity'] for r in summary['tool_requirements'] if r['source_type'] == 'tablecloths'}
+    assert cloths.get('מזרח') == 2 and any(n.endswith('מלבן') and q == 8 for n, q in cloths.items())

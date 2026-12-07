@@ -27,6 +27,7 @@ import { ToastModule } from 'primeng/toast';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { SelectModule } from 'primeng/select';
 import { TableModule } from 'primeng/table';
+import { TooltipModule } from 'primeng/tooltip';
 import { Tabs, TabPanel, TabList, TabPanels, Tab } from 'primeng/tabs';
 import { CheckboxModule } from 'primeng/checkbox';
 import { DividerModule } from 'primeng/divider';
@@ -42,6 +43,7 @@ import { DishMenuMappingCreate } from '../../models/menu.model';
     CommonModule,
     FormsModule,
     ButtonModule,
+    TooltipModule,
     DialogModule,
     InputTextModule,
     InputNumberModule,
@@ -112,7 +114,6 @@ export class DishesComponent implements OnInit, OnDestroy {
   currentEvent$!: Observable<Event | null>;
   filteredDishes$!: Observable<Dish[]>;
 
-  viewMode: 'table' | 'grid' = 'table';
   searchQuery: string = '';
   filterKosher: string = 'הכל';
   editingDish: Dish | null = null;
@@ -618,10 +619,6 @@ export class DishesComponent implements OnInit, OnDestroy {
   // CRUD Operations
   // ========================================
 
-  setViewMode(mode: 'grid' | 'table'): void {
-    this.viewMode = mode;
-  }
-
   handleCreateDish(): void {
     const defaultKosherType = this.kosherTypes[0] || 'פרווה';
     const defaultUnit = this.units[0] || 'יחידות';
@@ -776,7 +773,7 @@ export class DishesComponent implements OnInit, OnDestroy {
         takeUntil(this.destroy$),
         catchError(error => {
           console.error('Error saving dish:', error);
-          this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: 'שמירת המנה נכשלה' });
+          this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: typeof error?.error?.detail === 'string' ? error.error.detail : 'שמירת המנה נכשלה' });
           return EMPTY;
         })
       )
@@ -1214,6 +1211,17 @@ export class DishesComponent implements OnInit, OnDestroy {
   }
 
   /** Get distinct menu type names for a dish */
+  /** Menu kosher rule comes from the backend (allowed_dish_kosher); UI only displays it. */
+  isKosherAllowedInGroup(group: { allowed_dish_kosher?: string[] }): boolean {
+    if (!group.allowed_dish_kosher?.length) return true;
+    return group.allowed_dish_kosher.includes(this.editingDish?.kosherType || 'פרווה');
+  }
+
+  /** Hebrew list of all menus for the compact table tooltip */
+  getDishMenusTooltip(dish: Dish): string {
+    return this.getDishMenuTypes(dish).map(t => this.getMenuTypeHebrew(t)).join(' · ');
+  }
+
   getDishMenuTypes(dish: Dish): string[] {
     if (!dish.menuMappings?.length) return [];
     return [...new Set(dish.menuMappings.map(m => m.menuType))];

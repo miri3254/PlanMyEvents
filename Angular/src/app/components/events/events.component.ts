@@ -21,7 +21,9 @@ import { DatePickerModule } from 'primeng/datepicker';
 import { LoadingOverlayComponent } from '../../shared/loading-overlay/loading-overlay.component';
 import { MessageService, ConfirmationService } from 'primeng/api';
 import { Subject, Observable, EMPTY, of } from 'rxjs';
-import { take, takeUntil, catchError, map, switchMap, tap } from 'rxjs/operators';
+import { take, takeUntil, catchError, map, switchMap, tap, debounceTime } from 'rxjs/operators';
+import { FieldHint, FieldHintsComponent } from '../../shared/field-hints/field-hints.component';
+import { InstructionTextComponent } from '../../shared/instruction-text/instruction-text.component';
 import { ApiEventService } from '../../services/api-event.service';
 import { ApiProductService } from '../../services/api-product.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
@@ -33,10 +35,12 @@ import {
   ApiProduct,
   ApiTool,
   EventCreate, 
+  EventPricePreview,
   EventUpdate, 
   EventStatusUpdate, 
   EventsQueryParams,
   DeliveryNoteTemplate,
+  DriverTextSection,
   LookupValue,
   EventCalculationSummary,
   RollSplit,
@@ -146,6 +150,7 @@ function mapApiEventToEvent(apiEvent: ApiEvent): Event {
     checkRolls: apiEvent.check_rolls,
     deliverySpecialNotes: apiEvent.delivery_special_notes,
     selectedDeliveryNoteTemplateIds: apiEvent.selected_delivery_note_template_ids || [],
+    driverTexts: apiEvent.driver_texts || {},
     deliveryNotes: apiEvent.delivery_notes?.map(note => ({
       id: note.id,
       templateId: note.template_id,
@@ -246,6 +251,8 @@ interface EventFormModel {
   checkRolls: boolean;
   deliverySpecialNotes?: string;
   selectedDeliveryNoteTemplateIds: number[];
+  /** This event's own copy of driver sheet text blocks; null/missing = Settings default. */
+  driverTexts: Record<string, string | null>;
   boxes: { boxType: string; quantity: number; notes?: string }[];
 }
 
@@ -287,7 +294,9 @@ interface CalendarRange {
     InputTextModule,
     InputNumberModule,
     DatePickerModule,
-    LoadingOverlayComponent
+    LoadingOverlayComponent,
+    FieldHintsComponent,
+    InstructionTextComponent
   ],
   templateUrl: './events.component.html',
   styleUrls: ['./events.component.scss'],
@@ -392,6 +401,59 @@ export class EventsComponent implements OnInit, OnDestroy {
   eventFormVisible = false;
   eventFormMode: 'create' | 'edit' = 'create';
   eventFormSubmitting = false;
+  eventFormTab: 'basic' | 'contacts' | 'delivery' = 'basic';
+  readonly driverStageKeys = ['driver_stage_1', 'driver_stage_2', 'driver_stage_3', 'driver_stage_4', 'driver_stage_5'];
+  /** Red outline on missing required fields after a save attempt. */
+  eventFormShowErrors = false;
+  private eventFormSnapshot = '';
+  pricePreview: EventPricePreview | null = null;
+  pricePreviewLoading = false;
+  private readonly pricePreview$ = new Subject<void>();
+  /** Time picker suggestions (07:00–23:30); free text is still allowed. */
+  readonly timeSuggestions = Array.from({ length: 34 }, (_, i) => {
+    const minutes = 7 * 60 + i * 30;
+    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  });
+
+  /** Field icons: ⚠ warn, ⓘ info, 👁 where it is printed (user 2026-11-30). */
+  readonly formHints: Record<string, FieldHint[]> = {
+    name: [
+      { type: 'info', text: 'שם האירוע נשמר כ"קטגוריה + שם משפחה" (למשל "בר מצווה כהן").' },
+      { type: 'print', text: 'מודפס בכותרת של כל המסמכים: הוראות הגשה למלצרים, רשימת אריזה, דף מוביל הלוך וחזור.' },
+    ],
+    category: [{ type: 'info', text: 'חלק משם האירוע, ומשמש לסינון ברשימת האירועים.' }],
+    status: [{ type: 'info', text: 'אירוע חדש נשמר תמיד כטיוטה, ומאשרים אותו אחרי בחירת המנות. בעריכה מוצגים רק המעברים המותרים, ושמירה עם שינוי סטטוס מבקשת אישור.' }],
+    date: [
+      { type: 'info', text: 'קובע את מיקום האירוע ביומן ואת מספר/צבע האירוע באותו יום. אירוע מאושר שתאריכו עבר עובר אוטומטית ל"הסתיים", והמלאי יורד.' },
+      { type: 'print', text: 'התאריך הלועזי והעברי מודפסים בכל המסמכים.' },
+    ],
+    notes: [{ type: 'print', text: 'מודפס בהוראות ההגשה למלצרים, בפרק "הערות מיוחדות לאירוע".' }],
+    owners: [
+      { type: 'info', text: 'אפשר לשמור בעל אירוע גם בלי שם (למשל רק טלפון). כרטיס ריק לגמרי לא נשמר.' },
+      { type: 'print', text: 'שם וטלפון מודפסים בהוראות ההגשה, ברשימת האריזה ובדף מוביל הלוך.' },
+    ],
+    onsiteContact: [
+      { type: 'info', text: 'אפשר לבחור מבעלי האירוע ברשימה.' },
+      { type: 'print', text: 'מודפס בהוראות ההגשה, ברשימת האריזה ובדף מוביל הלוך.' },
+    ],
+    hallOwner: [{ type: 'print', text: 'מודפס בכל המסמכים, כולל דף מוביל חזור.' }],
+    hallOwnerPhone: [{ type: 'print', text: 'מודפס בהוראות ההגשה, ברשימת האריזה ובדף מוביל הלוך.' }],
+    venue: [{ type: 'print', text: 'מודפס בכל המסמכים, כולל דף מוביל חזור.' }],
+    access: [{ type: 'print', text: 'מודפס בדף מוביל הלוך, בפרק "גישה ופריקה".' }],
+    boxes: [
+      { type: 'info', text: 'שורה בלי סוג ארגז לא נשמרת.' },
+      { type: 'print', text: 'מודפס ברשימת האריזה ובדף מוביל הלוך (עם עמודה "נספר בפועל" וסה"כ).' },
+    ],
+    deliveryNotes: [{ type: 'print', text: 'מודפס בדף מוביל הלוך, בפרק "הערות למשלוח".' }],
+    tableclothSplit: [
+      { type: 'info', text: 'הסה"כ מחושב אוטומטית (מנות ÷ 8 + ספייר). כאן מסמנים כמה מתוכו מלבן וכמה מרובע, לפי צורת השולחנות באולם. "מפות נוספות" = מפות שונות מעבר לסה"כ, למשל לשולחן המזרח. נשמר אוטומטית.' },
+      { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות) ומופיע בחישובי הכמויות. באירוע מאושר הכמויות והשריונים מתעדכנים, המחירים לא.' },
+    ],
+    checks: [
+      { type: 'info', text: 'בדיקות שנוספות רק לאירוע הזה, מעבר להוראות הקבועות (שלבים 1–5 והוראות חזור, בתיבות הטקסט בלשונית הזו).' },
+      { type: 'print', text: 'מודפס בדף מוביל הלוך, בפרק "בדיקות מיוחדות לאירוע הזה".' },
+    ],
+  };
   dateInputMode: DateInputMode = 'gregorian';
   hebrewMonthOptions = buildHebrewMonthOptions(this.currentHebrewMonth.year);
   hebrewYearOptions = this.buildHebrewYearOptions(this.currentHebrewMonth.year);
@@ -426,9 +488,32 @@ export class EventsComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.tableclothSave$.pipe(debounceTime(600), takeUntil(this.destroy$)).subscribe(() => this.saveCalculationSettings());
+    // Event form summary bar: server-calculated estimate (hard rule: UI never computes prices).
+    this.pricePreview$.pipe(
+      debounceTime(300),
+      switchMap(() => {
+        const form = this.eventForm;
+        if (!form?.menuType) {
+          return of(null);
+        }
+        this.pricePreviewLoading = true;
+        return this.eventService.previewEventPrice({
+          event_id: this.eventFormMode === 'edit' ? form.id : undefined,
+          menu_type: form.menuType,
+          guest_count: form.guestCount || 0,
+          is_real_dishes: !!form.isRealDishes,
+        }).pipe(catchError(() => of(null)));
+      }),
+      takeUntil(this.destroy$)
+    ).subscribe(preview => {
+      this.pricePreview = preview;
+      this.pricePreviewLoading = false;
+    });
     this.loadMenuTemplates();
     this.loadEventCategories();
     this.loadDeliveryNoteTemplates();
+    this.loadDriverTexts();
     this.loadToolsForManualRows();
     this.loadRollProducts();
     this.refreshHebrewSelectors(this.currentHebrewMonth.year);
@@ -595,9 +680,8 @@ export class EventsComponent implements OnInit, OnDestroy {
 
   get eventFormStatusOptions(): { label: string; value: EventStatus }[] {
     if (this.eventFormMode === 'create') {
-      const draft = this.statusOptions[0]?.value;
-      const allowed = new Set<EventStatus>([draft, ...(draft ? EVENT_STATUS_TRANSITIONS[draft] : [])].filter(Boolean) as EventStatus[]);
-      return this.statusOptions.filter(option => allowed.has(option.value));
+      // New events are always drafts; approve after choosing dishes (user 2026-11-30).
+      return this.statusOptions.filter(option => option.value === 'טיוטה');
     }
 
     const current = this.events.find(event => event.id === this.eventForm?.id)?.status || this.eventForm?.status;
@@ -682,11 +766,22 @@ export class EventsComponent implements OnInit, OnDestroy {
     return this.calculationSummary?.tool_requirements.find(row => row.source_type === 'tablecloths' && !(row.details as Record<string, unknown> | undefined)?.['extra']);
   }
 
-  /** Caterer: event name = family name; unique name = family + menu (display only). */
-  eventDisplayName(name: string | undefined, menuType: string | undefined): string {
-    const family = (name || '').trim();
-    const menu = (menuType || '').trim();
-    return menu && family && !family.includes(menu) ? `${family} – ${menu}` : family;
+  /** Event name = event type + family name (e.g. "בר מצווה כהן"); stored composed so PDFs/dashboard match. */
+  eventDisplayName(name: string | undefined, category: string | undefined): string {
+    const family = this.familyFromEventName(name, category);
+    const type = (category || '').trim();
+    return [type, family].filter(Boolean).join(' ');
+  }
+
+  /** Strips the event-type prefix from a stored name, leaving the family name for the form. */
+  familyFromEventName(name: string | undefined, category: string | undefined): string {
+    const full = (name || '').trim();
+    const type = (category || '').trim();
+    return type && full.startsWith(type + ' ') ? full.slice(type.length + 1).trim() : full;
+  }
+
+  private composedEventName(): string {
+    return this.eventDisplayName(this.eventForm.name, this.eventForm.eventCategory);
   }
 
   /** Caterer: the event contact can be chosen from the event owners. */
@@ -715,8 +810,11 @@ export class EventsComponent implements OnInit, OnDestroy {
     this.saveTableclothExtras();
   }
 
+  /** Tablecloth split/extras: save once after the clicks/typing stop (not on every +/- click). */
+  private readonly tableclothSave$ = new Subject<void>();
+
   saveTableclothExtras(): void {
-    this.saveCalculationSettings();
+    this.tableclothSave$.next();
   }
 
   /** סה"כ מפות לפי החישוב (מנות ÷ 8 + ספייר) – מהשרת; החלוקה למלבן/מרובע מסומנת ידנית. */
@@ -737,7 +835,7 @@ export class EventsComponent implements OnInit, OnDestroy {
     const split = this.getTableclothSplit();
     split[shape] = Math.max(0, Number(value || 0));
     settings.tablecloth_split = { ...(settings.tablecloth_split || {}), rectangle: split.rectangle, square: split.square };
-    this.saveCalculationSettings();
+    this.tableclothSave$.next();
   }
 
   addSeatingSide(): void {
@@ -782,7 +880,10 @@ export class EventsComponent implements OnInit, OnDestroy {
         next: summary => {
           this.prepareCalculationSummary(summary);
           this.calculationLoading = false;
-          this.messageService.add({ severity: 'success', summary: 'נשמר', detail: 'הגדרות החישוב עודכנו' });
+          const approvedNote = (summary.warnings || []).find(w => w.startsWith('האירוע מאושר'));
+          this.messageService.add(approvedNote
+            ? { severity: 'warn', summary: 'נשמר', detail: approvedNote, life: 6000 }
+            : { severity: 'success', summary: 'נשמר', detail: 'הגדרות החישוב עודכנו' });
         },
         error: () => {
           this.calculationLoading = false;
@@ -1050,11 +1151,176 @@ export class EventsComponent implements OnInit, OnDestroy {
     this.statusUpdating = false;
   }
 
+  get timeHints(): FieldHint[] {
+    const time = (this.eventForm?.eventTime || '').trim();
+    const match = /^(\d{1,2})(?::(\d{2}))?$/.exec(time);
+    const parsable = !time || (!!match && Number(match[1]) <= 23 && Number(match[2] || 0) <= 59);
+    return [
+      { type: 'info', text: 'אפשר לבחור שעה מהרשימה או לכתוב טקסט חופשי. שעה בפורמט 18:00 קובעת את סדר האירועים באותו יום.' },
+      ...(parsable ? [] : [{ type: 'warn' as const, text: 'זו לא שעה בפורמט 18:00, ולכן היא לא נלקחת בחשבון בסדר האירועים ביום.' }]),
+      { type: 'print', text: 'מודפס בכל המסמכים.' },
+    ];
+  }
+
+  get menuHints(): FieldHint[] {
+    const remove = this.pricePreview?.dishes_to_remove || 0;
+    return [
+      { type: 'info', text: 'קובע את המחיר לסועד, את תוספת הכלים האמיתיים, את כשרות המנות, את מינימום האורחים ואת המנות באשף.' },
+      ...(remove ? [{ type: 'warn' as const, text: `החלפת התפריט תמחק את ${remove} המנות שנבחרו מהתפריט הקודם.` }] : []),
+      { type: 'print', text: 'מודפס בכל המסמכים.' },
+    ];
+  }
+
+  get guestHints(): FieldHint[] {
+    const preview = this.pricePreview;
+    return [
+      { type: 'info', text: `המחיר וכל הכמויות (מנות, שתייה, לחמניות, מפות, כלים) מחושבים לפי מספר האורחים.${preview?.min_guests ? ` מינימום לתפריט הזה: ${preview.min_guests}.` : ''}` },
+      ...(preview?.below_minimum ? [{ type: 'warn' as const, text: `מתחת למינימום של התפריט (${preview.min_guests} אורחים). אפשר לשמור.` }] : []),
+      { type: 'print', text: 'מודפס בהוראות ההגשה וברשימת האריזה (סועדים).' },
+    ];
+  }
+
+  get dishwareHints(): FieldHint[] {
+    return [
+      { type: 'info', text: 'כלים אמיתיים: תוספת מחיר לסועד לפי התפריט, וסטים של כלים אמיתיים שמשוריינים כשהאירוע מאושר. חד פעמי: בלי תוספת.' },
+      ...(this.eventForm?.dishwareType === 'משולב'
+        ? [{ type: 'warn' as const, text: '"משולב" מחושב כרגע כמו חד פעמי (בלי תוספת, כלים חד פעמיים). ממתין להחלטה של בעל הקייטרינג (שאלה Q151).' }]
+        : []),
+      { type: 'print', text: 'מודפס בהוראות ההגשה, ברשימת האריזה ובדף מוביל הלוך.' },
+    ];
+  }
+
+  /** Table shapes already used by the calculations (מלבן / עגול / מרובע). */
+  readonly seatingArrangementOptions = ['מלבן', 'מרובע', 'עגול'];
+  /** JSON of the seating rows the form filled in itself; while unchanged they follow the guest count. */
+  private lastAutoSeating: string | null = null;
+
+  arrangementOptionsFor(value: string | null | undefined): string[] {
+    return value && !this.seatingArrangementOptions.includes(value)
+      ? [...this.seatingArrangementOptions, value] // keep an older free-text value selectable
+      : this.seatingArrangementOptions;
+  }
+
+  private isTrayMenu(menuType: string | undefined): boolean {
+    return !!this.menuTemplates.find(t => t.name === menuType)?.is_tray_menu;
+  }
+
+  /**
+   * User 2026-11-30: non-tray menus start with נשים = half the guests, גברים = half, מזרח empty (מלבן).
+   * Only rows the form filled itself are updated/cleared; rows the user edited are never touched.
+   */
+  private applySeatingDefaults(): void {
+    const form = this.eventForm;
+    if (!form) return;
+    const isAuto = this.lastAutoSeating !== null && JSON.stringify(form.seatingSides) === this.lastAutoSeating;
+    if (this.isTrayMenu(form.menuType)) {
+      if (isAuto) {
+        form.seatingSides = [];
+        this.lastAutoSeating = null;
+      }
+      return;
+    }
+    if (form.seatingSides.length && !isAuto) return;
+    const guests = Math.max(0, Number(form.guestCount) || 0);
+    const women = Math.ceil(guests / 2);
+    form.seatingSides = [
+      { side: 'נשים', places: women || null, arrangement: '' },
+      { side: 'גברים', places: guests - women || null, arrangement: '' },
+      { side: 'מזרח', places: null, arrangement: 'מלבן' },
+    ];
+    this.lastAutoSeating = JSON.stringify(form.seatingSides);
+  }
+
+  onGuestCountChange(): void {
+    this.applySeatingDefaults();
+    this.requestPricePreview();
+  }
+
+  onMenuChange(): void {
+    this.applySeatingDefaults();
+    this.requestPricePreview();
+  }
+
+  get seatingPlacesTotal(): number {
+    return (this.eventForm?.seatingSides || []).reduce((sum, side) => sum + (Number(side.places) || 0), 0);
+  }
+
+  get seatingHints(): FieldHint[] {
+    const total = this.seatingPlacesTotal;
+    const guests = this.eventForm?.guestCount || 0;
+    return [
+      { type: 'info', text: 'בתפריט שאינו מגשי אירוח החלוקה ממולאת מראש: נשים וגברים חצי מהאורחים כל אחד, מזרח ריק. כל עוד לא שינית אותה היא מתעדכנת לפי מספר האורחים.' },
+      ...(total && total !== guests ? [{ type: 'warn' as const, text: `סה"כ המקומות (${total}) שונה ממספר האורחים (${guests}).` }] : []),
+      { type: 'print', text: 'מודפס בהוראות ההגשה למלצרים.' },
+    ];
+  }
+
+  get summaryHints(): FieldHint[] {
+    return [
+      { type: 'info', text: 'הערכה מהשרת לפי התפריט, מספר האורחים וסוג הכלים (כולל שדרוגים, מגשים ועמלת אשראי שכבר נשמרו באירוע). לא נשמר עד שלוחצים שמירה.' },
+      ...(this.pricePreview?.warnings || []).map(text => ({ type: 'warn' as const, text })),
+    ];
+  }
+
+  requestPricePreview(): void {
+    this.pricePreview$.next();
+  }
+
+  missingRequiredFields(): string[] {
+    const form = this.eventForm;
+    if (!form) return [];
+    const missing: string[] = [];
+    if (!form.name?.trim()) missing.push('שם משפחה');
+    if (!form.eventCategory?.trim()) missing.push('קטגוריית אירוע');
+    if (!form.eventDate || !form.hebrewParts?.day) missing.push('תאריך');
+    if (!form.menuType) missing.push('תפריט');
+    if (!(form.guestCount > 0)) missing.push('מספר אורחים');
+    return missing;
+  }
+
+  fieldInvalid(field: 'name' | 'category' | 'date' | 'menu' | 'guests'): boolean {
+    if (!this.eventFormShowErrors) return false;
+    const labels = { name: 'שם משפחה', category: 'קטגוריית אירוע', date: 'תאריך', menu: 'תפריט', guests: 'מספר אורחים' };
+    return this.missingRequiredFields().includes(labels[field]);
+  }
+
+  private resetEventFormUiState(): void {
+    this.lastAutoSeating = null;
+    this.applySeatingDefaults();
+    this.eventFormTab = 'basic';
+    this.eventFormShowErrors = false;
+    this.pricePreview = null;
+    this.eventFormSnapshot = JSON.stringify(this.eventForm);
+    this.requestPricePreview();
+  }
+
+  private isEventFormDirty(): boolean {
+    return !!this.eventForm && JSON.stringify(this.eventForm) !== this.eventFormSnapshot;
+  }
+
+  /** X / ביטול: asks before throwing away unsaved changes. */
+  requestCloseEventForm(): void {
+    if (this.eventFormSubmitting) return;
+    if (!this.isEventFormDirty()) {
+      this.cancelEventForm();
+      return;
+    }
+    this.confirmationService.confirm({
+      header: 'שינויים שלא נשמרו',
+      message: 'יש בטופס שינויים שלא נשמרו. לסגור בלי לשמור?',
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'סגירה בלי שמירה',
+      rejectLabel: 'חזרה לטופס',
+      accept: () => this.cancelEventForm(),
+    });
+  }
+
   openCreateForm(defaultDate?: Date): void {
     this.eventFormMode = 'create';
     this.dateInputMode = 'gregorian';
     this.eventForm = this.buildDefaultFormModel(defaultDate);
     this.refreshHebrewSelectors(this.eventForm.hebrewParts.year);
+    this.resetEventFormUiState();
     this.eventFormVisible = true;
   }
 
@@ -1084,7 +1350,7 @@ export class EventsComponent implements OnInit, OnDestroy {
     
     this.eventForm = {
       id: event.id,
-      name: event.name,
+      name: this.familyFromEventName(event.name, event.eventCategory),
       eventCategory: event.eventCategory || '',
       guestCount: event.guestCount,
       menuType: event.menuType,
@@ -1133,11 +1399,13 @@ export class EventsComponent implements OnInit, OnDestroy {
       checkRolls: !!event.checkRolls,
       deliverySpecialNotes: event.deliverySpecialNotes || '',
       selectedDeliveryNoteTemplateIds: event.selectedDeliveryNoteTemplateIds || [],
+      driverTexts: { ...(event.driverTexts || {}) },
       boxes: event.boxes?.length
         ? event.boxes.map(box => ({ boxType: box.boxType, quantity: box.quantity, notes: box.notes || '' }))
         : [{ boxType: '', quantity: 1, notes: '' }]
     };
     this.refreshHebrewSelectors(hebrewParts.year);
+    this.resetEventFormUiState();
     if (showDialog) {
       this.eventFormVisible = true;
     }
@@ -1177,16 +1445,10 @@ export class EventsComponent implements OnInit, OnDestroy {
     this.refreshHebrewSelectors(hebrewParts.year);
   }
 
-  onRealDishesToggle(value: boolean): void {
-    this.eventForm.isRealDishes = value;
-    this.eventForm.dishwareType = value
-      ? this.dishwareTypeOptions[0].value
-      : this.dishwareTypeOptions[1].value;
-  }
-
   onDishwareTypeChange(value: string): void {
     this.eventForm.dishwareType = value;
     this.eventForm.isRealDishes = value === this.dishwareTypeOptions[0].value;
+    this.requestPricePreview();
   }
 
   onHebrewPartChange(): void {
@@ -1262,6 +1524,9 @@ export class EventsComponent implements OnInit, OnDestroy {
     if (original.status === 'מאושר' && coreChanged) {
       messages.push('האירוע מאושר. הכמויות והשריונים יחושבו מחדש, והמחירים יישארו כפי שאושרו.');
     }
+    if (this.eventForm.status && this.eventForm.status !== original.status) {
+      messages.push(this.statusChangeMessage(original.status, this.eventForm.status));
+    }
     if (!messages.length) return true;
     this.confirmationService.confirm({
       header: 'אישור שינוי',
@@ -1273,291 +1538,122 @@ export class EventsComponent implements OnInit, OnDestroy {
     return false;
   }
 
-  submitEventForm(): void {
-    if (!this.confirmSensitiveChanges(() => this.submitEventForm())) return;
-    if (!this.isFormValid()) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'חסר מידע',
-        detail: 'אנא מלאי את כל השדות החיוניים לפני שמירה'
-      });
-      return;
-    }
-
-    this.eventFormSubmitting = true;
-    
-    // סינון בעלים ריקים (שאין להם שם)
-    const validOwners = this.eventForm.owners
-      .filter(o => o.name && o.name.trim())
-      .map((o, i) => ({
-        name: o.name.trim(),
-        phone: o.phone?.trim() || undefined,
-        email: o.email?.trim() || undefined,
-        order: i
-      }));
-    
-    if (this.eventFormMode === 'create') {
-      const createPayload: EventCreate = {
-        name: this.eventForm.name,
-        event_category: this.eventForm.eventCategory,
-        menu_type: this.eventForm.menuType,
-        date: this.formatDateForAPI(this.eventForm.eventDate),
-        event_time: this.eventForm.eventTime || undefined,
-        guest_count: this.eventForm.guestCount,
-        notes: this.eventForm.notes,
-        
-        // מיקום
-        address: this.eventForm.address || undefined,
-        city: this.eventForm.city || undefined,
-        
-        // בעלי אירוע דינמיים
-        owners: validOwners.length > 0 ? validOwners : undefined,
-        ...this.buildDeliveryPayload()
-      };
-
-      this.eventService.createEvent(createPayload)
-        .pipe(
-          take(1),
-          tap(apiEvent => this.showBusinessWarnings(apiEvent.warnings)),
-          map(mapApiEventToEvent),
-          switchMap((created: Event) => this.eventForm.status && this.eventForm.status !== created.status
-            ? this.eventService.updateEventStatus(created.id, { status: this.eventForm.status as any }).pipe(map(mapApiEventToEvent))
-            : of(created)
-          )
-        )
-        .subscribe({
-          next: (created: Event) => {
-            this.events = this.normalizeEventSequences([created, ...this.events]);
-            this.applyFilter();
-            this.syncCalendarWithSnapshot();
-            this.loadEvents();
-            
-            this.messageService.add({
-              severity: 'success',
-              summary: 'אירוע נוצר',
-              detail: `${this.eventForm.name} נוסף ללוח`
-            });
-            this.eventFormSubmitting = false;
-            this.closeEventForm();
-          },
-          error: (error: any) => {
-            this.messageService.add({
-              severity: 'error',
-              summary: 'שגיאה',
-              detail: error?.message || 'יצירת אירוע נכשלה'
-            });
-            this.eventFormSubmitting = false;
-          }
-        });
-    } else if (this.eventForm.id) {
-      const updatePayload: EventUpdate = {
-        name: this.eventForm.name,
-        event_category: this.eventForm.eventCategory,
-        menu_type: this.eventForm.menuType,
-        date: this.formatDateForAPI(this.eventForm.eventDate),
-        event_time: this.eventForm.eventTime || undefined,
-        guest_count: this.eventForm.guestCount,
-        is_real_dishes: this.eventForm.isRealDishes,
-        notes: this.eventForm.notes,
-        
-        // מיקום
-        address: this.eventForm.address || undefined,
-        city: this.eventForm.city || undefined,
-        
-        // בעלי אירוע דינמיים
-        owners: validOwners,
-        ...this.buildDeliveryPayload()
-      };
-
-      this.eventService
-        .updateEvent(this.eventForm.id, updatePayload)
-        .pipe(
-          take(1),
-          tap(apiEvent => this.showBusinessWarnings(apiEvent.warnings)),
-          map(mapApiEventToEvent),
-          switchMap((updated: Event) => this.eventForm.status && this.eventForm.status !== updated.status
-            ? this.eventService.updateEventStatus(updated.id, { status: this.eventForm.status as any }).pipe(map(mapApiEventToEvent))
-            : of(updated)
-          )
-        )
-        .subscribe({
-          next: (updated: Event) => {
-            const index = this.events.findIndex(e => e.id === updated.id);
-            if (index !== -1) {
-              this.events[index] = updated;
-              this.events = this.normalizeEventSequences(this.events);
-              this.applyFilter();
-              this.syncCalendarWithSnapshot();
-              this.loadEvents();
-            }
-            
-            this.messageService.add({
-              severity: 'success',
-              summary: 'אירוע עודכן',
-              detail: `${updated.name} נשמר בהצלחה`
-            });
-            this.eventFormSubmitting = false;
-            this.closeEventForm();
-            // פתיחת popup צפייה בפרטי האירוע
-            this.openEventDetails(updated);
-          },
-          error: (error: any) => {
-            this.messageService.add({
-              severity: 'error',
-              summary: 'שגיאה',
-              detail: error?.message || 'עדכון אירוע נכשל'
-            });
-            this.eventFormSubmitting = false;
-          }
-        });
+  private statusChangeMessage(from: string, to: string): string {
+    switch (to) {
+      case 'מאושר': return `שינוי סטטוס ל"מאושר": המחירים והחישובים יוקפאו, והכלים ישוריינו.`;
+      case 'הסתיים': return `שינוי סטטוס ל"הסתיים": המלאי יירד לפי האירוע, והשריונים ישתחררו. אחרי זה אי אפשר לערוך את האירוע.`;
+      case 'בוטל': return `ביטול האירוע: שריוני הכלים ישתחררו.`;
+      case 'טיוטה': return from === 'מאושר'
+        ? `החזרה לטיוטה: ההקפאה של המחירים והחישובים תימחק, והשריונים ישתחררו.`
+        : `שינוי סטטוס ל"טיוטה".`;
+      default: return `שינוי סטטוס ל"${to}".`;
     }
   }
 
-  submitAndNavigateToDishes(): void {
-    if (!this.confirmSensitiveChanges(() => this.submitAndNavigateToDishes())) return;
-    if (!this.isFormValid()) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'חסר מידע',
-        detail: 'אנא מלאי את כל השדות החיוניים לפני שמירה'
-      });
-      return;
-    }
+  submitEventForm(): void {
+    this.saveEventForm(false);
+  }
 
-    this.eventFormSubmitting = true;
-    
-    // סינון בעלים ריקים (שאין להם שם)
-    const validOwners = this.eventForm.owners
-      .filter(o => o.name && o.name.trim())
+  submitAndNavigateToDishes(): void {
+    this.saveEventForm(true);
+  }
+
+  /** Owners with any detail are kept; a nameless owner (phone/email only) is allowed (user 2026-11-30). */
+  private buildOwnersPayload() {
+    return this.eventForm.owners
+      .filter(o => o.name?.trim() || o.phone?.trim() || o.email?.trim())
       .map((o, i) => ({
-        name: o.name.trim(),
+        name: o.name?.trim() || '',
         phone: o.phone?.trim() || undefined,
         email: o.email?.trim() || undefined,
         order: i
       }));
-    
-    if (this.eventFormMode === 'create') {
-      const createPayload: EventCreate = {
-        name: this.eventForm.name,
-        event_category: this.eventForm.eventCategory,
-        menu_type: this.eventForm.menuType,
-        date: this.formatDateForAPI(this.eventForm.eventDate),
-        event_time: this.eventForm.eventTime || undefined,
-        guest_count: this.eventForm.guestCount,
-        is_real_dishes: this.eventForm.isRealDishes,
-        notes: this.eventForm.notes,
-        
-        // מיקום
-        address: this.eventForm.address || undefined,
-        city: this.eventForm.city || undefined,
-        
-        // בעלי אירוע דינמיים
-        owners: validOwners.length > 0 ? validOwners : undefined,
-        ...this.buildDeliveryPayload()
-      };
+  }
 
-      this.eventService.createEvent(createPayload)
-        .pipe(
-          take(1),
-          tap(apiEvent => this.showBusinessWarnings(apiEvent.warnings)),
-          map(mapApiEventToEvent),
-          switchMap((created: Event) => this.eventForm.status && this.eventForm.status !== created.status
-            ? this.eventService.updateEventStatus(created.id, { status: this.eventForm.status as any }).pipe(map(mapApiEventToEvent))
-            : of(created)
-          )
-        )
-        .subscribe({
-          next: (created: Event) => {
-            this.events = this.normalizeEventSequences([created, ...this.events]);
-            this.applyFilter();
-            this.syncCalendarWithSnapshot();
-            
-            this.messageService.add({
-              severity: 'success',
-              summary: 'אירוע נוצר',
-              detail: `${this.eventForm.name} נוסף ללוח - עובר להוספת מנות או כלים`
-            });
-            this.eventFormSubmitting = false;
-            this.closeEventForm();
-            
-            // מעבר לעמוד הוספת מנות
-            this.navigateToAddDishes(created);
-          },
-          error: (error: any) => {
-            const errorMsg = this.extractErrorMessage(error);
-            this.messageService.add({
-              severity: 'error',
-              summary: 'שגיאה ביצירת אירוע',
-              detail: errorMsg,
-              life: 5000
-            });
-            this.eventFormSubmitting = false;
-          }
-        });
-    } else if (this.eventForm.id) {
-      const updatePayload: EventUpdate = {
-        name: this.eventForm.name,
-        event_category: this.eventForm.eventCategory,
-        menu_type: this.eventForm.menuType,
-        date: this.formatDateForAPI(this.eventForm.eventDate),
-        event_time: this.eventForm.eventTime || undefined,
-        guest_count: this.eventForm.guestCount,
-        is_real_dishes: this.eventForm.isRealDishes,
-        notes: this.eventForm.notes,
-        
-        // מיקום
-        address: this.eventForm.address || undefined,
-        city: this.eventForm.city || undefined,
-        
-        // בעלי אירוע דינמיים
-        owners: validOwners,
-        ...this.buildDeliveryPayload()
-      };
+  private upsertEventLocally(saved: Event): void {
+    const exists = this.events.some(e => e.id === saved.id);
+    this.events = this.normalizeEventSequences(
+      exists ? this.events.map(e => (e.id === saved.id ? saved : e)) : [saved, ...this.events]
+    );
+    this.applyFilter();
+    this.syncCalendarWithSnapshot();
+    this.loadEvents();
+  }
 
-      this.eventService
-        .updateEvent(this.eventForm.id, updatePayload)
-        .pipe(
-          take(1),
-          tap(apiEvent => this.showBusinessWarnings(apiEvent.warnings)),
-          map(mapApiEventToEvent),
-          switchMap((updated: Event) => this.eventForm.status && this.eventForm.status !== updated.status
-            ? this.eventService.updateEventStatus(updated.id, { status: this.eventForm.status as any }).pipe(map(mapApiEventToEvent))
-            : of(updated)
-          )
-        )
-        .subscribe({
-          next: (updated: Event) => {
-            const index = this.events.findIndex(e => e.id === updated.id);
-            if (index !== -1) {
-              this.events[index] = updated;
-              this.events = this.normalizeEventSequences(this.events);
-              this.applyFilter();
-              this.syncCalendarWithSnapshot();
-            }
-            
-            this.messageService.add({
-              severity: 'success',
-              summary: 'אירוע עודכן',
-              detail: `${updated.name} נשמר בהצלחה - עובר להוספת מנות או כלים`
-            });
-            this.eventFormSubmitting = false;
-            this.closeEventForm();
-            
-            // מעבר לעמוד הוספת מנות
-            this.navigateToAddDishes(updated);
-          },
-          error: (error: any) => {
-            const errorMsg = this.extractErrorMessage(error);
-            this.messageService.add({
-              severity: 'error',
-              summary: 'שגיאה בעדכון אירוע',
-              detail: errorMsg,
-              life: 5000
-            });
-            this.eventFormSubmitting = false;
-          }
-        });
+  private saveEventForm(goToDishes: boolean): void {
+    if (this.eventFormSubmitting) return;
+    const missing = this.missingRequiredFields();
+    if (missing.length) {
+      this.eventFormShowErrors = true;
+      this.eventFormTab = 'basic';
+      this.messageService.add({ severity: 'warn', summary: 'חסר מידע', detail: `יש למלא: ${missing.join(', ')}` });
+      return;
     }
+    if (!this.confirmSensitiveChanges(() => this.saveEventForm(goToDishes))) return;
+
+    this.eventFormSubmitting = true;
+    const isCreate = this.eventFormMode === 'create';
+    const owners = this.buildOwnersPayload();
+    const payload: EventCreate = {
+      name: this.composedEventName(),
+      event_category: this.eventForm.eventCategory,
+      menu_type: this.eventForm.menuType,
+      date: this.formatDateForAPI(this.eventForm.eventDate),
+      event_time: this.eventForm.eventTime?.trim() || undefined,
+      guest_count: this.eventForm.guestCount,
+      notes: this.eventForm.notes,
+      address: this.eventForm.address || undefined,
+      city: this.eventForm.city || undefined,
+      owners: isCreate ? (owners.length ? owners : undefined) : owners,
+      ...this.buildDeliveryPayload() // includes is_real_dishes + dishware_type
+    };
+    const save$ = isCreate
+      ? this.eventService.createEvent(payload)
+      : this.eventService.updateEvent(this.eventForm.id!, payload as EventUpdate);
+    const wantedStatus = this.eventForm.status;
+
+    save$.pipe(
+      take(1),
+      tap(apiEvent => this.showBusinessWarnings(apiEvent.warnings)),
+      map(mapApiEventToEvent),
+      // Status is a separate call; if it fails the details are still saved — say so explicitly.
+      switchMap((saved: Event) => !isCreate && wantedStatus && wantedStatus !== saved.status
+        ? this.eventService.updateEventStatus(saved.id, { status: wantedStatus as any }).pipe(
+            map(mapApiEventToEvent),
+            catchError(error => {
+              this.messageService.add({
+                severity: 'error', summary: 'הפרטים נשמרו, הסטטוס לא שונה',
+                detail: this.extractErrorMessage(error), life: 8000
+              });
+              return of(saved);
+            }))
+        : of(saved))
+    ).subscribe({
+      next: (saved: Event) => {
+        this.upsertEventLocally(saved);
+        this.messageService.add({
+          severity: 'success',
+          summary: isCreate ? 'אירוע נוצר' : 'אירוע עודכן',
+          detail: `${saved.name} ${isCreate ? 'נוסף ללוח' : 'נשמר בהצלחה'}${goToDishes ? ' - עובר להוספת מנות או כלים' : ''}`
+        });
+        this.eventFormSubmitting = false;
+        this.closeEventForm();
+        if (goToDishes) {
+          this.navigateToAddDishes(saved);
+        } else if (!isCreate) {
+          this.openEventDetails(saved);
+        }
+      },
+      error: (error: any) => {
+        this.messageService.add({
+          severity: 'error',
+          summary: isCreate ? 'שגיאה ביצירת אירוע' : 'שגיאה בעדכון אירוע',
+          detail: this.extractErrorMessage(error),
+          life: 5000
+        });
+        this.eventFormSubmitting = false;
+      }
+    });
   }
 
   confirmStatusChange(): void {
@@ -2144,9 +2240,9 @@ export class EventsComponent implements OnInit, OnDestroy {
     const hebrewParts = toHebrewParts(baseDate);
     return {
       name: '',
-      eventCategory: this.eventCategories[0] || '',
+      eventCategory: '',
       guestCount: 50,
-      menuType: this.menuTemplates[0]?.name || '',
+      menuType: '',
       status: 'טיוטה',
       notes: '',
       eventDate: baseDate,
@@ -2192,6 +2288,7 @@ export class EventsComponent implements OnInit, OnDestroy {
       checkRolls: false,
       deliverySpecialNotes: '',
       selectedDeliveryNoteTemplateIds: [],
+      driverTexts: {},
       boxes: [{ boxType: '', quantity: 1, notes: '' }]
     };
   }
@@ -2271,20 +2368,12 @@ export class EventsComponent implements OnInit, OnDestroy {
   }
 
   isFormValid(): boolean {
-    const form = this.eventForm;
-    return Boolean(
-      form.name?.trim() &&
-      form.eventCategory?.trim() &&
-      form.guestCount > 0 &&
-      form.menuType &&
-      form.eventDate &&
-      form.hebrewParts?.day
-    );
+    return this.missingRequiredFields().length === 0;
   }
 
   isStatusFieldDisabled(): boolean {
     if (this.eventFormMode === 'create') {
-      return false;
+      return true;
     }
     const matchingEvent = this.events.find(event => event.id === this.eventForm.id);
     if (!matchingEvent) {
@@ -2310,10 +2399,6 @@ export class EventsComponent implements OnInit, OnDestroy {
         next: (templates: MenuTemplate[]) => {
           this.menuTemplates = templates;
           this.loadingMenuTemplates = false;
-          // עדכן ברירת מחדל אם הניתן חלק
-          if (this.eventFormVisible && !this.eventForm.menuType && templates.length > 0) {
-            this.eventForm.menuType = templates[0].name;
-          }
         },
         error: () => {
           this.loadingMenuTemplates = false;
@@ -2328,9 +2413,6 @@ export class EventsComponent implements OnInit, OnDestroy {
       .subscribe({
         next: data => {
           this.eventCategories = data.event_categories || [];
-          if (this.eventFormVisible && !this.eventForm.eventCategory) {
-            this.eventForm.eventCategory = this.eventCategories[0] || '';
-          }
           this.loadingEventCategories = false;
         },
         error: () => {
@@ -2338,6 +2420,45 @@ export class EventsComponent implements OnInit, OnDestroy {
           this.loadingEventCategories = false;
         }
       });
+  }
+
+  /** Driver sheet text defaults (Settings); the form shows the event's own copy when there is one. */
+  driverTextSections: DriverTextSection[] = [];
+
+  loadDriverTexts(): void {
+    this.eventService.getDriverTexts().pipe(take(1)).subscribe({
+      next: sections => { this.driverTextSections = sections; },
+      error: () => { this.driverTextSections = []; }
+    });
+  }
+
+  driverSection(key: string): DriverTextSection | undefined {
+    return this.driverTextSections.find(section => section.key === key);
+  }
+
+  driverTextHtml(key: string): string {
+    return this.eventForm?.driverTexts?.[key] ?? this.driverSection(key)?.html ?? '';
+  }
+
+  isDriverTextCustom(key: string): boolean {
+    return !!this.eventForm?.driverTexts?.[key];
+  }
+
+  onDriverTextChange(key: string, html: string): void {
+    if (!this.eventForm.driverTexts) this.eventForm.driverTexts = {};
+    // Same as the default -> keep following the default.
+    this.eventForm.driverTexts[key] = html === this.driverSection(key)?.html ? null : html;
+  }
+
+  resetEventDriverText(key: string): void {
+    this.eventForm.driverTexts = { ...(this.eventForm.driverTexts || {}), [key]: null };
+  }
+
+  ownersSummary(): string {
+    return (this.eventForm?.owners || [])
+      .filter(o => o.name?.trim() || o.phone?.trim())
+      .map(o => [o.name?.trim() || 'ללא שם', o.phone?.trim()].filter(Boolean).join(' '))
+      .join(' | ');
   }
 
   loadDeliveryNoteTemplates(): void {
@@ -2468,6 +2589,7 @@ export class EventsComponent implements OnInit, OnDestroy {
       check_rolls: this.eventForm.checkRolls,
       delivery_special_notes: this.eventForm.deliverySpecialNotes?.trim() || undefined,
       selected_delivery_note_template_ids: this.eventForm.selectedDeliveryNoteTemplateIds || [],
+      driver_texts: this.eventForm.driverTexts || {},
       boxes
     };
   }

@@ -1185,3 +1185,105 @@ a {
     padding: 0.9rem 1rem !important;
   }
 }
+
+/* ============================================================
+   Additions kept from fix/approved-price-deps (2026-11-30)
+   ============================================================ */
+
+/* Compact rows for every table in the app */
+.p-datatable {
+  .p-datatable-thead > tr > th {
+    padding: 0.6rem 0.75rem;
+    white-space: nowrap;
+  }
+
+  .p-datatable-tbody > tr > td {
+    padding: 0.4rem 0.75rem;
+    vertical-align: middle;
+    line-height: 1.35;
+
+    h3 {
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+  }
+
+  .p-datatable-tbody > tr.clickable-row {
+    cursor: pointer;
+  }
+
+  /* Header/action wrappers use .flex without PrimeFlex — keep them on one line */
+  .flex {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+  }
+
+  .p-button.p-button-sm,
+  .p-button-sm .p-button {
+    padding: 0.3rem 0.45rem;
+  }
+
+  .p-tag {
+    padding: 0.15rem 0.5rem;
+    font-size: 0.78rem;
+  }
+}
+
+/* Menu support dialogs (category form) */
+.menu-support-dialog .p-dialog-title {
+  font-size: 1.35rem !important;
+}
+
+.menu-support-dialog .p-dialog-header-actions .p-button {
+  color: #fff !important;
+}
+
+.menu-support-dialog .p-dialog-footer {
+  background: #fff !important;
+  border-top: 1px solid var(--border) !important;
+  padding: 1rem 1.5rem !important;
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.75rem;
+}
+
+.menu-support-dialog .p-dialog-footer .p-button {
+  min-height: 44px;
+  padding: 0.65rem 1.4rem;
+  font-size: 1rem;
+  font-weight: 600;
+  border-radius: 10px;
+}
+
+.menu-support-dialog .p-dialog-footer .p-button:not(.p-button-text) {
+  background: linear-gradient(135deg, var(--primary), var(--primary-dark)) !important;
+  border: 0 !important;
+  color: #fff !important;
+}
+
+/* Stock count mode (products/tools tables) */
+.stock-count-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  background: var(--p-blue-50, #eff6ff);
+  color: var(--p-blue-800, #1e40af);
+  font-size: 0.9rem;
+}
+.stock-count-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 6px;
+  padding: 2px;
+  .stock-count-input { width: 6.5rem; text-align: center; font-weight: 600; }
+  .stock-count-unit { font-size: 0.8rem; color: var(--p-text-muted-color, #64748b); }
+  &.changed .stock-count-input {
+    background: var(--p-yellow-50, #fefce8);
+    border-color: var(--p-yellow-500, #eab308);
+  }
+}

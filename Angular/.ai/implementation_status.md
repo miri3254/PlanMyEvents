@@ -4,6 +4,9 @@ Edit rule: REPLACE the relevant line when status changes (date it); don't append
 Note: local DB data is dummy data; the user allows overwriting it when needed (still back it up first).
 
 ## Implemented (with tests)
+- 2026-11-30 Event name = `event_category + family` (stored composed in `name`; form edits family only, `familyFromEventName` strips prefix). Demo events: `FastAPI/scripts/create_demo_events.py` (API, backup first, drafts). Alembic s2 desserts linearized onto r1; local DB migrated.
+- 2026-11-30 Kosher rule (user): dairy menu → dairy/parve dishes, meat menu → meat/parve, parve menu → parve only. `services/kosher_rules.py`; enforced in menu_service.add/update_dish_mapping and event_service add_dish_to_event/bulk_save (new dishes only). `/menus/categories/all` returns `allowed_dish_kosher`; dish form disables mismatched categories. test_kosher_rules.py. Dish form: ?/eye tooltips, legacy serving-dishes tab removed from UI (0 rows in DB; backend fallback kept). All tables compact + main width 1760px.
+
 | Area | State | Task |
 |---|---|---|
 | Drinks | drink_rules.py (workbook C6:G9); 5 pooled products by `drink_type` in category `שתיה`; morning split via is_morning_split; legacy orange_flavored_mode ignored | 20 |
@@ -21,7 +24,7 @@ Alembic head: p9e0f1a2b3c4. All migrations applied locally with backups.
 - 2026-11-30 Dashboard UI redesign (dashboard.ts/html/scss only, same API data): hero + period, KPI cards, revenue/cost/profit chart, upcoming-events timeline restored, profitability table, inventory bar + low-stock list, quick actions. tsc OK + visual check; no spec for dashboard.ts.
 
 ## Printed documents (2026-11-24, branch docs/printed-documents; source docs/catering-todo/sources/caterer-document-instructions-2026-11.md)
-- All docs on Ginsberger letterhead (assets/blank*.png downscaled). waiter-pdf = serving instructions (hall, phone, floor, seating sides, setting text from workbook, per-dish quantity/serving mode/vessel/cutlery/add-ons, accompanying products). catering-pdf = packing list (replaces unclear "event summary"): food, drinks/rolls, tablecloths, setting, central tools, spare, waiter tools per event/per waiter, extras, boxes. delivery-sheet = driver out (before-leaving + on-arrival checks, 5 stages). NEW return-sheet/pdf = driver return.
+- All docs on Ginsberger letterhead (assets/blank*.png downscaled). waiter-pdf = serving instructions (hall, phone, floor, seating sides, setting text from workbook, per-dish quantity/serving mode/vessel/cutlery/add-ons, accompanying products). catering-pdf = packing list (replaces unclear "event summary"): food, drinks/rolls, tablecloths, setting, central tools, spare, waiter tools per event/per waiter, extras, boxes. delivery-sheet = driver out (before-leaving + on-arrival checks, 5 stages). NEW return-sheet/pdf = driver return. 2026-11-30: driver instructions = rich text (bold/underline/strike/highlight/lists) from caterer email; default in Settings, per-event copy in event form tab "משלוח ומוביל" (table document_texts, created by startup create_all; alembic t3c4d5e6f7a8 idempotent); form tabs = האירוע והמחיר / בעלי האירוע / משלוח ומוביל (in driver-sheet order); details summary tab redesigned (cards, tablecloth split inputs, grouped documents); FIXED: calc settings (tablecloth split etc.) on an APPROVED event now re-freeze snapshot+reservations (Q045, prices kept) — before, screen/docs kept the old snapshot; event form v2: 4 tabs, field hint icons, server price-preview bar, draft-only create, status-change confirm, dirty-close guard, nameless owners allowed. Seating sides moved under guest count; non-tray menus prefill נשים=ceil(g/2), גברים=rest, מזרח empty+מלבן (auto rows follow guests until edited); arrangement = select מלבן/מרובע/עגול.
 - New fields: events.seating_sides JSON, event_calculation_settings.tablecloth_split JSON (migration q0f1a2b3c4d5, NOT yet applied locally). Tests: test_event_documents.py.
 - Open: extras (gloves, garbage bags, salt…) have no quantities; chulent/soup waiter tools detected by dish name; spare "1 חבילה מזלג+סכין+כף" read as one package each.
 
@@ -62,6 +65,9 @@ Proposal (not approved): `docs/catering-todo/inventory-simplification-review.md`
 - O09 Valid recipe version on conflicts, missing yields, alternatives, "above 60/70" thresholds, menu selection limits.
 - O10 Parties' identity, seat/table counts per side.
 - O11 Night return location, no-answer handling, digital tracking need.
+- O12 DECIDED 2026-11-30: parve menu = parve dishes only. Data gap: most templates carry default "פרווה" though they hold meat (ליל שבת ×2 mappings, MEAT_EVENTS) — user must set real kosher per menu; existing mappings/draft event dishes are not removed, only new ones blocked.
+- O13 (2026-11-30) REMINDER: user wants to rework dish tab "הכלים הנדרשים להגשת המנה" (serving sets + workbook calc rules) — simplify UX; not started.
 - O12 Dashboard labor cost = 15% of revenue (code invention, kept) — ask client: real rule or remove.
+- Q151 (2026-11-30) dishware "משולב": pricing/tools undecided (calculated as disposable); asked caterer.
 - O13 Upgrade dish added in wizard with quantity 1 unit (not ceil(guests/serving_size)) — confirm.
 - Other source conflicts: cigars 125 not in dish summary; snacks 0.05 vs "1 package".

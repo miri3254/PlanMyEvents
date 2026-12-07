@@ -586,10 +586,10 @@
   flex-shrink: 0;
   width: 1.35rem;
   height: 1.35rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 0.78rem;
   border: 1px solid currentColor;
-  background: rgba(255, 255, 255, 0.78);
+  background: var(--card-bg);
 }
 
 .calendar-status-icon {
@@ -715,7 +715,7 @@
   padding: 0.2rem 0.55rem;
   margin-inline-end: 0.45rem;
   border: 1px solid;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 0.76rem;
   font-weight: 800;
   line-height: 1.2;
@@ -2179,4 +2179,331 @@
 .gift-dish-summary {
   display: inline-block;
   margin-inline-end: 0.75rem;
+}
+
+// ── Event form v2 (2026-11-30): unified tabs, hints, summary bar ──
+.event-dialog .dialog-header-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.event-form {
+  .section-sub {
+    font-weight: 400;
+    color: var(--muted-foreground);
+    font-size: 0.8rem;
+    margin-inline-start: 0.5rem;
+  }
+
+  .tab-error-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-inline-start: 0.35rem;
+    border-radius: 50%;
+    background: var(--danger);
+    color: var(--on-primary);
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  .field.invalid {
+    label { color: var(--danger); }
+    ::ng-deep .p-inputtext,
+    ::ng-deep .p-select,
+    ::ng-deep .p-inputnumber-input,
+    ::ng-deep .p-datepicker-input,
+    input {
+      border-color: var(--danger) !important;
+    }
+  }
+
+  .hebrew-date-hint {
+    color: var(--muted-foreground);
+    font-size: 0.82rem;
+  }
+
+  .time-input {
+    position: relative;
+    display: block;
+
+    .pi-clock {
+      position: absolute;
+      inset-inline-start: 0.75rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--subtle-foreground);
+      pointer-events: none;
+    }
+
+    input { padding-inline-start: 2.2rem !important; }
+  }
+
+  ::ng-deep .below-minimum .p-inputnumber-input {
+    border-color: var(--primary) !important;
+  }
+
+  ::ng-deep .dishware-select {
+    display: flex;
+    flex-wrap: wrap;
+    .p-togglebutton { flex: 1 1 auto; min-width: 0; white-space: nowrap; padding: 0.55rem 0.6rem; font-size: 0.85rem; }
+  }
+
+  .form-summary-bar {
+    position: sticky;
+    bottom: 3.5rem;
+    z-index: 2;
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.6rem 1rem;
+    border: 1px solid var(--primary-border);
+    border-radius: var(--radius-sm);
+    background: var(--primary-tint);
+    font-size: 0.9rem;
+
+    .summary-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .summary-total strong { font-size: 1.05rem; color: var(--primary-dark); }
+    .summary-parts { color: var(--muted-foreground); }
+    .summary-warn { color: var(--primary-dark); font-weight: 600; }
+  }
+
+  .form-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--card-bg);
+  }
+}
+
+// Seating sides (under guest count, 2026-11-30)
+.event-form .seating-block {
+  margin-top: 1rem;
+
+  h5 {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0 0 0.5rem;
+    font-size: 0.95rem;
+    i { color: var(--primary); }
+  }
+
+  .seating-sides { display: grid; gap: 0.5rem; justify-items: start; }
+
+  .seating-side-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
+    gap: 0.5rem;
+    align-items: center;
+    width: 100%;
+
+    ::ng-deep .p-select { width: 100%; }
+  }
+}
+
+// Merged delivery tab (2026-11-30)
+.event-form {
+  .driver-tab-intro {
+    display: flex;
+    gap: 0.4rem;
+    align-items: flex-start;
+    margin: 0 0 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-xs);
+    background: var(--info-soft);
+    color: var(--info-dark);
+    font-size: 0.85rem;
+  }
+
+  // Sub-group inside a section (2026-11-30 regroup): divider + small heading
+  .form-section h5.sub-head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 1.25rem 0 0.75rem;
+    padding-top: 1rem;
+    border-top: 1px dashed var(--border);
+    font-size: 0.95rem;
+    i { color: var(--primary); }
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    @media (max-width: 640px) { grid-template-columns: 1fr; }
+  }
+
+  .form-section app-instruction-text + app-instruction-text { display: block; margin-top: 0.5rem; }
+
+  .readonly-value {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 0.85rem;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-xs);
+    background: var(--surface-subtle);
+  }
+}
+
+// ── Event details: summary tab (2026-11-30) ──
+.event-overview {
+  direction: rtl;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 1rem 0.25rem;
+  align-items: start;
+
+  @media (max-width: 1100px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (max-width: 720px) { grid-template-columns: 1fr; }
+
+  .ov-column { display: grid; gap: 1rem; min-width: 0; }
+
+  .ov-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.1rem;
+    box-shadow: var(--shadow-xs);
+
+    h3 {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin: 0 0 0.75rem;
+      font-size: 1rem;
+      color: var(--primary-dark);
+      i { font-size: 0.95rem; }
+    }
+  }
+
+  .ov-sub { color: var(--muted-foreground); font-size: 0.8rem; font-weight: 400; }
+  .ov-subhead { margin: 1rem 0 0.5rem; font-size: 0.85rem; color: var(--foreground); }
+  .ov-label { display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.35rem; color: var(--foreground); }
+
+  .ov-list {
+    margin: 0;
+    > div {
+      display: grid;
+      grid-template-columns: 8.5rem minmax(0, 1fr);
+      gap: 0.5rem;
+      padding: 0.45rem 0;
+      border-bottom: 1px solid var(--border);
+      &:last-child { border-bottom: none; }
+      &.ov-divider { border-top: 1px dashed var(--border); margin-top: 0.25rem; }
+    }
+    dt { color: var(--muted-foreground); font-size: 0.85rem; }
+    dd { margin: 0; font-weight: 600; color: var(--foreground); display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; align-items: baseline; }
+    a { color: var(--primary-dark); font-weight: 600; text-decoration: none; direction: ltr; }
+  }
+
+  .ov-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .ov-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0.6rem 0.25rem;
+    border-radius: var(--radius-sm);
+    background: var(--primary-tint);
+    cursor: help;
+    .ov-stat-value { font-size: 1.35rem; font-weight: 700; color: var(--primary-dark); line-height: 1.2; }
+    .ov-stat-label { font-size: 0.75rem; color: var(--muted-foreground); text-align: center; }
+  }
+
+  .ov-split {
+    margin-top: 0.85rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+    display: grid;
+    gap: 0.45rem;
+  }
+  .ov-split-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 0.88rem; }
+  .ov-warn { color: var(--primary-dark); font-size: 0.8rem; font-weight: 600; }
+  .ov-split-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 9rem auto;
+    gap: 0.5rem;
+    align-items: center;
+    .ov-split-name { font-size: 0.9rem; }
+    .ov-split-input-name { min-width: 0; }
+    ::ng-deep .p-inputnumber { width: 100%; }
+    ::ng-deep .ov-num { width: 100%; text-align: center; padding: 0.4rem; }
+  }
+
+  .ov-owner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.6rem;
+    padding: 0.45rem 0.6rem;
+    margin-bottom: 0.35rem;
+    border-radius: var(--radius-xs);
+    background: var(--surface-subtle);
+    i { color: var(--subtle-foreground); }
+    .ov-owner-name { font-weight: 600; }
+    a { color: var(--primary-dark); font-weight: 600; text-decoration: none; direction: ltr; }
+  }
+
+  .ov-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .ov-chip { padding: 0.25rem 0.65rem; border-radius: var(--radius-pill); background: var(--surface-subtle); font-size: 0.85rem; }
+
+  ::ng-deep .ov-primary { margin-top: 1rem; }
+
+  .ov-docs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .ov-doc {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 0.7rem;
+    border: 1px solid var(--primary-border);
+    border-radius: var(--radius-sm);
+    background: var(--primary-tint);
+    color: var(--primary-darker);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: start;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    i { color: var(--primary-dark); }
+    &:hover:not(:disabled) { background: var(--primary-tint-strong); border-color: var(--primary); }
+    &:disabled { opacity: 0.45; cursor: not-allowed; }
+  }
+
+  .ov-danger {
+    margin-top: 1rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+  }
+}
+
+// Grid column must not grow to the one-line preview width of collapsed instruction blocks.
+.event-form {
+  grid-template-columns: minmax(0, 1fr);
+  > *, ::ng-deep .p-tabpanels, ::ng-deep .p-tabpanel { min-width: 0; }
 }

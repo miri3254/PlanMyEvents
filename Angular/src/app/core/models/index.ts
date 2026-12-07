@@ -209,6 +209,7 @@ export interface Event {
   checkRolls?: boolean;
   deliverySpecialNotes?: string;
   selectedDeliveryNoteTemplateIds?: number[];
+  driverTexts?: Record<string, string>;
   deliveryNotes?: EventDeliveryNoteSelection[];
   boxes?: EventBoxSelection[];
   totalBoxes?: number;

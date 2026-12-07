@@ -93,27 +93,6 @@
             (onClick)="clearAllFilters()">
           </p-button>
 
-          <!-- מעבר תצוגה -->
-          <div class="filter-actions">
-            <div class="view-toggle-group">
-              <p-button
-                label="טבלה"
-                icon="pi pi-list"
-                [outlined]="viewMode !== 'table'"
-                [text]="viewMode !== 'table'"
-                size="small"
-                (onClick)="setViewMode('table')">
-              </p-button>
-              <p-button
-                label="כרטיסיות"
-                icon="pi pi-th-large"
-                [outlined]="viewMode !== 'grid'"
-                [text]="viewMode !== 'grid'"
-                size="small"
-                (onClick)="setViewMode('grid')">
-              </p-button>
-            </div>
-          </div>
         </div>
       </div>
     </div>
@@ -123,7 +102,7 @@
   <!-- ============================================ -->
   <!-- Table View -->
   <!-- ============================================ -->
-  <p-card *ngIf="viewMode === 'table'">
+  <p-card>
     <p-table
       [value]="(filteredDishes$ | async) || []"
       [tableStyle]="{'min-width': '60rem'}"
@@ -173,7 +152,7 @@
           <!-- Name + warning -->
           <td>
             <div class="dish-name-cell">
-              <h3 class="dish-name">{{ dish.name }}</h3>
+              <h3>{{ dish.name }}</h3>
               <i *ngIf="dish.hasNoProducts" class="pi pi-exclamation-triangle text-orange-500 mr-1" pTooltip="מנה ללא מוצרים מקושרים"></i>
             </div>
           </td>
@@ -200,12 +179,19 @@
           <!-- Menu Types -->
           <td>
             <div class="menu-tags">
-              <p-tag *ngFor="let menuType of getDishMenuTypes(dish)"
+              <p-tag *ngFor="let menuType of getDishMenuTypes(dish) | slice:0:2"
                 [value]="getMenuTypeHebrew(menuType)"
                 [severity]="getMenuTypeSeverity(menuType)"
                 styleClass="menu-tag-small">
               </p-tag>
-              <span *ngIf="getDishMenuTypes(dish).length === 0" class="no-menus-label">
+              <p-tag *ngIf="getDishMenuTypes(dish).length > 2"
+                [value]="'+' + (getDishMenuTypes(dish).length - 2)"
+                severity="secondary"
+                styleClass="menu-tag-small"
+                [pTooltip]="getDishMenusTooltip(dish)"
+                tooltipPosition="top">
+              </p-tag>
+              <span *ngIf="getDishMenuTypes(dish).length === 0" class="no-menus-label" pTooltip="המנה לא משויכת לאף תפריט">
                 <i class="pi pi-exclamation-circle text-orange-400"></i>
               </span>
             </div>
@@ -232,57 +218,6 @@
     </p-table>
   </p-card>
 
-  <!-- ============================================ -->
-  <!-- Grid / Card View -->
-  <!-- ============================================ -->
-  <ng-container *ngIf="viewMode === 'grid'">
-    <div class="dishes-grid" *ngIf="(filteredDishes$ | async) as dishes">
-      <div *ngIf="dishes.length === 0" class="empty-state">
-        <i class="pi pi-inbox"></i>
-        <h3>לא נמצאו מנות</h3>
-      </div>
-
-      <div class="grid-cards">
-        <p-card *ngFor="let dish of dishes"
-                [class.selected-card]="isEventMode && isDishSelected(dish.id)"
-                [class.no-products-card]="dish.hasNoProducts"
-                styleClass="dish-card">
-          <ng-template pTemplate="header">
-            <div class="card-header">
-              <span class="kosher-badge small" [ngClass]="getKosherClass(dish.kosherType)">{{ dish.kosherType }}</span>
-              <i *ngIf="dish.hasNoProducts" class="pi pi-exclamation-triangle text-orange-500" pTooltip="ללא מוצרים"></i>
-              <p-checkbox *ngIf="isEventMode" [binary]="true" [ngModel]="isDishSelected(dish.id)" (ngModelChange)="toggleDishSelection(dish)"></p-checkbox>
-            </div>
-          </ng-template>
-
-          <div class="card-body" (click)="handleEditDish(dish)">
-            <h4>{{ dish.name }}</h4>
-            <div class="card-prices">
-              <span class="price-label">עלות: <strong>{{ dish.basePrice | number:'1.0-2' }} ₪</strong></span>
-              <span class="price-label">ללקוח: <strong>{{ dish.clientPrice | number:'1.0-2' }} ₪</strong></span>
-            </div>
-            <div class="card-meta" *ngIf="dish.ingredients?.length">
-              <small>{{ dish.ingredients.length }} מרכיבים</small>
-            </div>
-            <div class="card-menu-tags" *ngIf="getDishMenuTypes(dish).length > 0">
-              <p-tag *ngFor="let menuType of getDishMenuTypes(dish)"
-                [value]="menuType"
-                [severity]="getMenuTypeSeverity(menuType)"
-                styleClass="menu-tag-small">
-              </p-tag>
-            </div>
-          </div>
-
-          <ng-template pTemplate="footer" *ngIf="!isEventMode">
-            <div class="card-actions">
-              <p-button icon="pi pi-pencil" [rounded]="true" [text]="true" severity="info" (onClick)="handleEditDish(dish)" pTooltip="עריכה"></p-button>
-              <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger" (onClick)="confirmDelete(dish.id)" pTooltip="מחיקה"></p-button>
-            </div>
-          </ng-template>
-        </p-card>
-      </div>
-    </div>
-  </ng-container>
 </div>
 
 <!-- ============================================ -->
@@ -310,7 +245,6 @@
       <p-tablist>
         <p-tab value="0"><i class="pi pi-file-edit ml-2"></i> פרטי מנה</p-tab>
         <p-tab value="1"><i class="pi pi-box ml-2"></i> מרכיבים ({{ editingDish.ingredients.length }})</p-tab>
-        <p-tab value="2"><i class="pi pi-objects-column ml-2"></i> קישורי כלים קודמים ({{ editingDish.servingDishes?.length || 0 }})</p-tab>
         <p-tab value="3"><i class="pi pi-book ml-2"></i> שיוך לתפריטים ({{ getMenuMappingsCount() }})</p-tab>
         <p-tab value="4"><i class="pi pi-calculator ml-2"></i> הכלים הנדרשים להגשת המנה</p-tab>
       </p-tablist>
@@ -338,7 +272,7 @@
                 <h3 class="group-title"><i class="pi pi-star"></i> כשרות ומידות</h3>
 
                 <div class="form-field">
-                  <label for="kosherType" class="field-label">כשרות</label>
+                  <label for="kosherType" class="field-label">כשרות <i class="pi pi-question-circle field-help" [pTooltip]="'מנה חלבית אפשר לשבץ רק בתפריט חלבי, ומנה בשרית רק בתפריט בשרי. מנה פרווה מתאימה לשניהם. כשמוסיפים מרכיבים, הכשרות מתעדכנת אוטומטית לפי המוצרים.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <p-select id="kosherType"
                     [options]="kosherTypes"
                     [(ngModel)]="editingDish.kosherType"
@@ -348,12 +282,12 @@
                 </div>
 
                 <div class="form-field">
-                  <label for="servingSize" class="field-label">מספיק ל- (מספר סועדים)</label>
+                  <label for="servingSize" class="field-label">מספיק ל- (מספר סועדים) <i class="pi pi-question-circle field-help" [pTooltip]="'לכמה סועדים מספיקה מנה אחת (מתכון אחד). לפי המספר הזה המערכת מחשבת כמה מנות להכין לאירוע (מספר האורחים חלקי המספר הזה, מעוגל למעלה) ומה העלות לסועד. אם השדה ריק, כל מנה נחשבת כמנה לסועד אחד.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <p-inputNumber id="servingSize" [(ngModel)]="editingDish.servingSize" [min]="0" [maxFractionDigits]="2" placeholder="לא הוגדר" styleClass="field-input w-full"></p-inputNumber>
                 </div>
 
                 <div class="form-field">
-                  <label for="yieldQuantity" class="field-label">תפוקה</label>
+                  <label for="yieldQuantity" class="field-label">תפוקה <i class="pi pi-question-circle field-help" [pTooltip]="'למידע בלבד: כך המטבח סופר את המתכון (למשל 2 גסטרונומים). השדה לא משפיע על שום חישוב. הכמויות לאירוע מחושבות רק לפי שדה מספיק ל- (מספר סועדים).'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <div class="flex gap-2">
                     <p-inputNumber id="yieldQuantity" [(ngModel)]="editingDish.yieldQuantity" [min]="0" [maxFractionDigits]="2" placeholder="כמות" styleClass="field-input" [style]="{'width': '40%'}"></p-inputNumber>
                     <p-select [options]="yieldUnits" [(ngModel)]="editingDish.yieldUnit" [editable]="true" [showClear]="true"
@@ -362,7 +296,10 @@
                 </div>
 
                 <div class="form-field">
-                  <p-checkbox [(ngModel)]="editingDish.isActive" [binary]="true" label="מנה פעילה"></p-checkbox>
+                  <div class="checkbox-field">
+                    <p-checkbox inputId="dishIsActive" [(ngModel)]="editingDish.isActive" [binary]="true"></p-checkbox>
+                    <label for="dishIsActive" class="field-label checkbox-label">מנה פעילה <i class="pi pi-question-circle field-help" [pTooltip]="'מנה פעילה מוצעת לבחירה באירועים ובשיוך לתפריטים. מנה לא פעילה נשמרת במערכת, אבל לא מוצעת לבחירה, וחוקי החישוב שלה לא מופעלים.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
+                  </div>
                 </div>
               </div>
 
@@ -371,16 +308,15 @@
                 <h3 class="group-title"><i class="pi pi-dollar"></i> מחירים</h3>
 
                 <div class="form-field estimated-price-display">
-                  <label class="field-label">מחיר עלות (₪)</label>
+                  <label class="field-label">מחיר עלות לסועד (₪) <i class="pi pi-question-circle field-help" [pTooltip]="'מחושב אוטומטית: סכום מחירי המרכיבים חלקי מספר הסועדים שהמנה מספיקה להם. משמש לחישוב עלות הייצור והרווחיות של האירוע, וננעל כשהאירוע מאושר.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <div class="cost-display-box">
                     <i class="pi pi-calculator"></i>
                     <span class="cost-value">{{ getCalculatedBasePriceLabel() }}</span>
                   </div>
-                  <small class="price-hint">מחושב אוטומטית מסכום המרכיבים</small>
                 </div>
 
                 <div class="form-field">
-                  <label for="clientPrice" class="field-label">מחיר ללקוח (₪)</label>
+                  <label for="clientPrice" class="field-label">מחיר ללקוח (₪) <i class="pi pi-question-circle field-help" [pTooltip]="'המחיר הזה לא משפיע על מחיר מנה שנבחרה מתוך התפריט, כי מחיר כזה נקבע לפי המחיר לסועד בתפריט ולפי תוספות השדרוג. הוא משמש רק כשמוסיפים את המנה לאירוע כתוספת מחוץ לתפריט, ואז הוא נחשב כתוספת לכל סועד.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <p-inputNumber id="clientPrice" [(ngModel)]="editingDish.clientPrice"
                     mode="decimal" [minFractionDigits]="0" [maxFractionDigits]="2"
                     styleClass="field-input w-full"></p-inputNumber>
@@ -393,25 +329,25 @@
 
                 <div class="form-grid-inner">
                   <div class="form-field">
-                    <label for="servingDesc" class="field-label">תיאור הגשה</label>
+                    <label for="servingDesc" class="field-label">תיאור הגשה <i class="pi pi-eye field-help" [pTooltip]="'מופיע בדף המלצרים, בעמודת ההוראות ליד המנה.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
                     <textarea pTextarea id="servingDesc" [(ngModel)]="editingDish.servingDescription"
                       rows="2" class="field-textarea w-full" placeholder="תיאור אופן ההגשה..."></textarea>
                   </div>
 
                   <div class="form-field">
-                    <label for="waiterNotes" class="field-label">הערות למלצר</label>
+                    <label for="waiterNotes" class="field-label">הערות למלצר <i class="pi pi-eye field-help" [pTooltip]="'מופיע בדף המלצרים, בעמודת ההוראות ליד המנה.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
                     <textarea pTextarea id="waiterNotes" [(ngModel)]="editingDish.waiterNotes"
                       rows="2" class="field-textarea w-full" placeholder="הערות מיוחדות למלצר..."></textarea>
                   </div>
 
                   <div class="form-field full-width">
-                    <label for="dishNotes" class="field-label">הערות למנה (פנימי)</label>
+                    <label for="dishNotes" class="field-label">הערות למנה (פנימי) <i class="pi pi-eye field-help" [pTooltip]="'לשימוש פנימי בלבד: מוצג רק במסך הזה ולא מופיע באף מסמך או אצל הלקוח.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
                     <textarea pTextarea id="dishNotes" [(ngModel)]="editingDish.notes"
                       rows="3" class="field-textarea w-full" placeholder="למשל: חסר מידע על כמויות..."></textarea>
                   </div>
 
                   <div class="form-field full-width">
-                    <label for="description" class="field-label">תיאור כללי</label>
+                    <label for="description" class="field-label">תיאור כללי <i class="pi pi-eye field-help" [pTooltip]="'מוצג מתחת לשם המנה באשף בחירת המנות לאירוע. אם אין תיאור הגשה, הוא מוצג גם בדף המלצרים.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
                     <textarea pTextarea id="description" [(ngModel)]="editingDish.description"
                       rows="2" class="field-textarea w-full" placeholder="תיאור המנה..."></textarea>
                   </div>
@@ -516,59 +452,7 @@
 
             <p-divider></p-divider>
             <div class="ingredients-summary">
-              <span style="font-weight: bold; background-color: #e5ff21; padding: 5px;">עלות מרכיבים מחושבת: <strong>{{ getCalculatedBasePriceLabel() }}</strong></span>
-            </div>
-          </div>
-        </p-tabpanel>
-
-        <!-- ============================================ -->
-        <!-- Tab 2: Serving Dishes -->
-        <!-- ============================================ -->
-        <p-tabpanel value="2">
-          <div class="tab-header-actions">
-            <p-button label="הוסף כלי הגשה" icon="pi pi-plus" severity="success" [outlined]="true" (onClick)="handleAddServingDish()"></p-button>
-          </div>
-
-          <div *ngIf="!editingDish.servingDishes?.length" class="empty-tab-message">
-            <i class="pi pi-info-circle"></i>
-            <span>אין כלי הגשה מוגדרים למנה זו</span>
-          </div>
-
-          <div class="serving-list" *ngIf="editingDish.servingDishes?.length">
-            <div class="serving-row" *ngFor="let sd of editingDish.servingDishes; let i = index; trackBy: trackByIndex">
-              <!-- Tool Select -->
-              <div class="sd-field tool-select">
-                <label>כלי הגשה</label>
-                <p-select
-                  [options]="tools"
-                  [ngModel]="sd.toolId"
-                  (ngModelChange)="handleServingDishToolChange(i, $event)"
-                  optionLabel="name"
-                  optionValue="id"
-                  [filter]="true"
-                  filterBy="name"
-                  placeholder="בחר כלי הגשה..."
-                  [showClear]="true"
-                  [style]="{'width': '100%'}">
-                </p-select>
-              </div>
-
-              <!-- Quantity -->
-              <div class="sd-field quantity-field">
-                <label>כמות</label>
-                <p-inputNumber
-                  [ngModel]="sd.quantity"
-                  (ngModelChange)="handleUpdateServingDish(i, 'quantity', $event)"
-                  [min]="1"
-                  [showButtons]="true"
-                  [style]="{'width': '100%'}">
-                </p-inputNumber>
-              </div>
-
-              <!-- Remove -->
-              <div class="sd-field remove-field">
-                <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger" (onClick)="handleRemoveServingDish(i)" pTooltip="הסר"></p-button>
-              </div>
+              <span class="calc-cost-highlight">עלות מרכיבים מחושבת: <strong>{{ getCalculatedBasePriceLabel() }}</strong></span>
             </div>
           </div>
         </p-tabpanel>
@@ -594,6 +478,10 @@
                   <div class="menu-group-header">
                     <p-tag [value]="group.menu_type" [severity]="getMenuTypeSeverity(group.menu_type)"></p-tag>
                     <span class="menu-template-name">{{ group.template_name }}</span>
+                    <span class="kosher-badge small" *ngIf="group.kosher_type" [ngClass]="getKosherClass(group.kosher_type)">{{ group.kosher_type }}</span>
+                    <span class="kosher-blocked-note" *ngIf="!isKosherAllowedInGroup(group)">
+                      <i class="pi pi-ban"></i> לא מתאים לכשרות המנה
+                    </span>
                     <span class="mapping-count-badge" *ngIf="getCategoryCountForTemplate(group) > 0">
                       {{ getCategoryCountForTemplate(group) }} משויכות
                     </span>
@@ -605,10 +493,11 @@
                       <div class="category-main-row">
                         <p-checkbox
                           [binary]="true"
+                          [disabled]="!isKosherAllowedInGroup(group) && !isCategorySelected(cat.id)"
                           [ngModel]="isCategorySelected(cat.id)"
                           (ngModelChange)="toggleCategoryMapping(cat.id)">
                         </p-checkbox>
-                        <span class="category-label" (click)="toggleCategoryMapping(cat.id)">
+                        <span class="category-label" (click)="(isKosherAllowedInGroup(group) || isCategorySelected(cat.id)) && toggleCategoryMapping(cat.id)">
                           <span class="category-name">{{ cat.name_hebrew }}</span>
                           <small class="sub-meal-label" *ngIf="cat.sub_meal_name"> ({{ cat.sub_meal_name }})</small>
                         </span>

@@ -42,6 +42,8 @@ describe('EventsComponent', () => {
       'deleteEvent',
       'updateEventStatus',
       'getDeliveryNoteTemplates',
+      'getDriverTexts',
+      'previewEventPrice',
       'toggleMorningSplit',
       'getCalculationSummary'
     ]);
@@ -52,6 +54,10 @@ describe('EventsComponent', () => {
 
     mockEventService.getEvents.and.returnValue(of({ items: [], total: 0 } as any));
     mockEventService.getDeliveryNoteTemplates.and.returnValue(of([]));
+    mockEventService.getDriverTexts.and.returnValue(of([
+      { key: 'driver_stage_1', title: 'שלב 1', html: '<ol><li>ברירת מחדל</li></ol>', is_custom: false }
+    ]));
+    mockEventService.previewEventPrice.and.returnValue(of(null as any));
     mockLookupService.getLookupCategory.and.returnValue(of([]));
     mockLookupService.getAllLookupData.and.returnValue(of({ event_categories: [] } as any));
     mockMenuService.getMenuTemplates.and.returnValue(of([]));
@@ -101,8 +107,10 @@ describe('EventsComponent', () => {
     expect(mockEventService.getCalculationSummary).toHaveBeenCalledWith(1);
     expect(component.activeDetailTab).toBe('overview');
     expect(fixture.nativeElement.textContent).toContain('מפות כולל ספייר');
-    expect(fixture.nativeElement.textContent).toContain('11 מפות');
-    expect(fixture.nativeElement.textContent).toContain('105 לחמניות');
+    const stats = Array.from(fixture.nativeElement.querySelectorAll('.ov-stat') as NodeListOf<HTMLElement>)
+      .map(el => Array.from(el.querySelectorAll('span')).map(span => span.textContent!.trim()).join(' '));
+    expect(stats).toContain('11 מפות כולל ספייר');
+    expect(stats).toContain('105 לחמניות');
   });
 
   it('should load events on init', () => {
@@ -165,5 +173,66 @@ describe('EventsComponent', () => {
 
   it('should load menu templates on init', () => {
     expect(mockMenuService.getMenuTemplates).toHaveBeenCalled();
+  });
+  describe('event form (2026-11-30)', () => {
+    beforeEach(() => component.openCreateForm(new Date(2026, 11, 20)));
+
+    it('new events can only be drafts and start without a silent menu/category', () => {
+      expect(component.eventFormStatusOptions.map(o => o.value)).toEqual(['טיוטה' as any]);
+      expect(component.isStatusFieldDisabled()).toBeTrue();
+      expect(component.eventForm.menuType).toBe('');
+      expect(component.missingRequiredFields()).toEqual(['שם משפחה', 'קטגוריית אירוע', 'תפריט']);
+    });
+
+    it('save with missing fields explains, marks the fields and returns to the first tab', () => {
+      component.eventFormTab = 'delivery';
+      component.submitEventForm();
+      expect(component.eventFormTab).toBe('basic');
+      expect(component.fieldInvalid('menu')).toBeTrue();
+      expect(mockEventService.createEvent).not.toHaveBeenCalled();
+    });
+
+    it('keeps an owner that has only a phone', () => {
+      component.eventForm.owners = [{ name: '', phone: '050-1234567', email: '' }, { name: '', phone: '', email: '' }];
+      expect((component as any).buildOwnersPayload()).toEqual([{ name: '', phone: '050-1234567', email: undefined, order: 0 }]);
+    });
+
+    it('prefills seating halves for non-tray menus, follows guests until edited, clears for tray menus', () => {
+      (component as any).menuTemplates = [{ name: 'רגיל', is_tray_menu: false }, { name: 'מגשים', is_tray_menu: true }];
+      component.eventForm.menuType = 'רגיל';
+      component.eventForm.guestCount = 101;
+      component.onGuestCountChange();
+      expect(component.eventForm.seatingSides.map(s => [s.side, s.places, s.arrangement]))
+        .toEqual([['נשים', 51, ''], ['גברים', 50, ''], ['מזרח', null, 'מלבן']] as any);
+      component.eventForm.seatingSides[0].places = 40; // user edit -> no more auto updates
+      component.eventForm.guestCount = 200;
+      component.onGuestCountChange();
+      expect(component.eventForm.seatingSides[0].places).toBe(40);
+      component.eventForm.seatingSides = [];
+      component.onMenuChange();
+      component.eventForm.menuType = 'מגשים';
+      component.onMenuChange();
+      expect(component.eventForm.seatingSides).toEqual([]);
+    });
+
+    it('driver text: editing keeps an event copy, same-as-default or reset follows the default', () => {
+      expect(component.driverTextHtml('driver_stage_1')).toBe('<ol><li>ברירת מחדל</li></ol>');
+      component.onDriverTextChange('driver_stage_1', '<ol><li><mark>רק לאירוע</mark></li></ol>');
+      expect(component.isDriverTextCustom('driver_stage_1')).toBeTrue();
+      expect((component as any).buildDeliveryPayload().driver_texts).toEqual({ driver_stage_1: '<ol><li><mark>רק לאירוע</mark></li></ol>' });
+      component.resetEventDriverText('driver_stage_1');
+      expect(component.isDriverTextCustom('driver_stage_1')).toBeFalse();
+      component.onDriverTextChange('driver_stage_1', '<ol><li>ברירת מחדל</li></ol>');
+      expect((component as any).buildDeliveryPayload().driver_texts).toEqual({ driver_stage_1: null });
+    });
+
+    it('warns when seating places differ from guests and flags the combined dishware', () => {
+      component.eventForm.guestCount = 100;
+      component.eventForm.seatingSides = [{ side: 'גברים', places: 60, arrangement: '' }];
+      expect(component.seatingHints.some(h => h.type === 'warn')).toBeTrue();
+      component.onDishwareTypeChange('משולב');
+      expect(component.eventForm.isRealDishes).toBeFalse();
+      expect(component.dishwareHints.some(h => h.type === 'warn')).toBeTrue();
+    });
   });
 });
