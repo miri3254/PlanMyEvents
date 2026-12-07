@@ -33,7 +33,9 @@ CATEGORY_COLORS = [
 
 class DashboardService:
     def __init__(self, db: Session):
+        from app.services.unit_conversion_service import UnitConversionService
         self.db = db
+        self._conversions = UnitConversionService(db)
 
     def _sync_event_statuses(self) -> None:
         from app.services.event_service import EventService
@@ -155,39 +157,53 @@ class DashboardService:
             return float(event.final_price)
         return float(event.calculated_price or event.total_price or 0.0)
 
+    def _ingredient_cost(self, ingredient: DishIngredient) -> float | None:
+        """Cost of one recipe line in the product's own unit (grams → kg etc.); None if unknown."""
+        product = ingredient.product
+        if not product or not product.price_per_unit or ingredient.quantity is None or ingredient.unit is None:
+            return None
+        try:
+            quantity = self._conversions.calculate_inventory_deduction(
+                ingredient.quantity, ingredient.unit, product.unit, product.package_quantity or 1)
+        except Exception:
+            return None  # no conversion defined: unknown cost, never a wrong one
+        return quantity * product.price_per_unit
+
     def _calculate_event_food_cost(self, event: Event) -> float:
-        """Calculate total food cost for an event based on dishes and ingredients."""
+        """Total food cost of an event. Same rule as EventCalculationService._calculate_production_cost:
+        the approved snapshot price wins over the current dish price."""
         total_cost = 0.0
-        
+
         # Process regular dishes
         for event_dish in event.dishes:
             dish = event_dish.dish
             if not dish:
                 continue
-            
+
             quantity = event_dish.quantity or 1  # dish units (recipe yield units)
 
             # Dish base_price is cost PER PERSON (user decision Q008).
-            if dish.base_price:
-                total_cost += dish.base_price * (event.guest_count or 0)
+            base_price = event_dish.snapshot_base_price if event_dish.snapshot_base_price is not None else dish.base_price
+            if base_price:
+                total_cost += base_price * (event.guest_count or 0)
             else:
-                # Calculate from ingredients
+                # Calculate from ingredients (recipe = one dish unit), unit-converted.
                 for ingredient in dish.ingredients:
-                    if ingredient.product and ingredient.product.price_per_unit:
-                        ing_cost = (ingredient.quantity or 0) * ingredient.product.price_per_unit
-                        total_cost += ing_cost * quantity
-        
+                    cost = self._ingredient_cost(ingredient)
+                    if cost is not None:
+                        total_cost += cost * quantity
+
         # Process tray selections
         for tray in event.tray_selections:
             dish = tray.dish
             if not dish:
                 continue
-            
+
             tray_count = tray.tray_count or 1
-            
+
             if dish.base_price:
                 total_cost += dish.base_price * tray_count
-        
+
         return total_cost
 
     def _calculate_event_profitability(self, event: Event) -> dict:
@@ -228,8 +244,10 @@ class DashboardService:
         return (
             self._active(Event)
             .filter(
-                Event.date >= start_date,
-                Event.date <= end_date,
+                # Event.date is a datetime: compare to the day AFTER end_date so the
+                # whole last day counts (before, events on end_date were dropped).
+                Event.date >= datetime.combine(start_date, datetime.min.time()),
+                Event.date < datetime.combine(end_date + timedelta(days=1), datetime.min.time()),
                 Event.status.in_([EventStatus.APPROVED, EventStatus.COMPLETED])
             )
             .options(
@@ -352,9 +370,10 @@ class DashboardService:
                 quantity = event_dish.quantity or 1
                 
                 for ingredient in dish.ingredients:
-                    if ingredient.product:
+                    cost = self._ingredient_cost(ingredient)
+                    if cost is not None:
                         cat_name = ingredient.product.category.value if hasattr(ingredient.product.category, "value") else str(ingredient.product.category)
-                        cost = (ingredient.quantity or 0) * (ingredient.product.price_per_unit or 0) * quantity
+                        cost *= quantity
                         category_expenses[cat_name]["amount"] += cost
                         category_expenses[cat_name]["item_count"] += 1
         

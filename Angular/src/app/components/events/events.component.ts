@@ -2479,36 +2479,6 @@ export class EventsComponent implements OnInit, OnDestroy {
     return !!(event.owners && event.owners.length > 0);
   }
 
-  /**
-   * חישוב עלות הייצור הכוללת של האירוע (עלות לקייטרינג)
-   * מחזיר null אם אין מחירי snapshot (אירוע לא אושר עדיין)
-   */
-  getEventProductionCost(event: Event | null): number | null {
-    if (!event?.dishes || event.dishes.length === 0) return null;
-    const relevantDishes = event.dishes.filter(d => {
-      const price = d.snapshotBasePrice ?? d.currentBasePrice;
-      return price != null;
-    });
-    if (relevantDishes.length === 0) return null;
-    const guestCount = event.guestCount || 1;
-    return relevantDishes.reduce((sum, d) => {
-      const basePrice = d.snapshotBasePrice ?? d.currentBasePrice ?? 0;
-      const qty = d.quantity ?? 1;
-      return sum + basePrice * qty * guestCount;
-    }, 0);
-  }
-
-  /**
-   * חישוב רווח מוערך (מחיר סופי / מחושב פחות עלות ייצור)
-   */
-  getEventEstimatedProfit(event: Event | null): number | null {
-    const cost = this.getEventProductionCost(event);
-    if (cost === null || !event) return null;
-    const revenue = event.finalPrice ?? event.calculatedPrice ?? 0;
-    if (!revenue) return null;
-    return revenue - cost;
-  }
-
   trackByIndex(index: number): number {
     return index;
   }

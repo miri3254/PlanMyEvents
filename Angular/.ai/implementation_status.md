@@ -4,6 +4,7 @@ Edit rule: REPLACE the relevant line when status changes (date it); don't append
 Note: local DB data is dummy data; the user allows overwriting it when needed (still back it up first).
 
 ## Implemented (with tests)
+- 2026-12-07 Calc audit fixes (test_calculation_audit.py): shopping list keeps unconvertible ingredient amounts on their own unit line (was added as product unit, e.g. 3 cloves → 3 kg); merged shopping price = price × merged need; dashboard food cost uses snapshot price + unit-converted ingredient fallback; dashboard periods include the whole last day; events UI no longer shows its own (×units×guests) cost fallback.
 - 2026-11-30 Event name = `event_category + family` (stored composed in `name`; form edits family only, `familyFromEventName` strips prefix). Demo events: `FastAPI/scripts/create_demo_events.py` (API, backup first, drafts). Alembic s2 desserts linearized onto r1; local DB migrated.
 - 2026-11-30 Kosher rule (user): dairy menu → dairy/parve dishes, meat menu → meat/parve, parve menu → parve only. `services/kosher_rules.py`; enforced in menu_service.add/update_dish_mapping and event_service add_dish_to_event/bulk_save (new dishes only). `/menus/categories/all` returns `allowed_dish_kosher`; dish form disables mismatched categories. test_kosher_rules.py. Dish form: ?/eye tooltips, legacy serving-dishes tab removed from UI (0 rows in DB; backend fallback kept). All tables compact + main width 1760px.
 
