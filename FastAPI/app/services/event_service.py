@@ -694,70 +694,58 @@ class EventService:
                 ts.cost_per_tray = cat.tray_cost
         self.db.flush()
 
-    def _deduct_inventory(self, event: Event):
-        """
-        Deduct ingredients from product inventory when event is completed.
-        Uses unit conversion service to handle different units.
-        """
+    def _stock_movements(self, event: Event, verb: str = "עודכן") -> dict[int, float]:
+        """product_id → amount (in the product's unit) that completing this event uses.
+        One computation for deduct AND restore, so a restore returns exactly what was taken."""
         from app.services.unit_conversion_service import UnitConversionService
         conversion_svc = UnitConversionService(self.db)
-        
-        # Aggregate all ingredients needed
-        deductions: dict[int, float] = {}  # product_id → amount to deduct (in product's unit)
-        replaced_product_ids = self.calculations.replaced_product_ids(event)
-        
+        movements: dict[int, float] = {}
+        # A dish's own calculation rule already covers that product for that dish
+        # (replacement or same product): don't take the recipe line as well.
+        covered = self.calculations.rule_covered_ingredients(event)
+
         for ed in event.dishes:
             dish = self.db.query(Dish).filter(Dish.id == ed.dish_id).first()
             if not dish:
                 continue
-            
             multiplier = self._dish_units(ed)
-            
             for ing in dish.ingredients:
-                if not ing.product_id:
+                if not ing.product_id or ing.quantity is None or ing.unit is None:
+                    continue  # amount missing in the recipe — nothing to move
+                if (dish.id, ing.product_id) in covered:
                     continue
-                if ing.quantity is None or ing.unit is None:
-                    continue  # amount missing in the recipe — nothing to deduct/reserve
-                # A calculation rule replaced this ingredient (e.g. with a prepared product);
-                # its quantity already comes from calc product_requirements below.
-                if ing.product_id in replaced_product_ids:
-                    continue
-
                 product = self.db.query(Product).filter(Product.id == ing.product_id).first()
                 if not product:
                     continue
-                
-                # Calculate required quantity
-                required_quantity = ing.quantity * multiplier
-                
-                # Convert to product's unit if needed
                 try:
-                    deduction = conversion_svc.calculate_inventory_deduction(
-                        ingredient_quantity=required_quantity,
+                    amount = conversion_svc.calculate_inventory_deduction(
+                        ingredient_quantity=ing.quantity * multiplier,
                         ingredient_unit=ing.unit,
                         product_unit=product.unit,
                         package_quantity=product.package_quantity or 1,
                     )
-                    
-                    if ing.product_id not in deductions:
-                        deductions[ing.product_id] = 0.0
-                    deductions[ing.product_id] += deduction
-                    
                 except Exception as e:
-                    logger.warning(f"Failed to calculate inventory deduction for product {ing.product_id}: {e}")
+                    logger.warning(f"Stock movement: no conversion for product {ing.product_id}: {e}")
                     self._op_warnings.setdefault(event.id, []).append(
-                        f"המלאי של '{product.name}' לא עודכן (מנה '{dish.name}'): "
-                        f"אין המרה מ-{ing.unit} ל-{product.unit.value if hasattr(product.unit, 'value') else product.unit}."
+                        f"המלאי של '{product.name}' לא {verb} (מנה '{dish.name}'): "
+                        f"אין המרה מ-{ing.unit.value if hasattr(ing.unit, 'value') else ing.unit} ל-"
+                        f"{product.unit.value if hasattr(product.unit, 'value') else product.unit}."
                     )
                     continue
+                movements[ing.product_id] = movements.get(ing.product_id, 0.0) + amount
 
-        calc_summary = self.calculations.summarize(event)
-        for req in calc_summary.product_requirements:
+        for req in self.calculations.summarize(event).product_requirements:
             if req.product_id:
-                deductions[req.product_id] = deductions.get(req.product_id, 0.0) + req.quantity
-        
-        # Apply deductions
-        for product_id, amount in deductions.items():
+                movements[req.product_id] = movements.get(req.product_id, 0.0) + req.quantity
+        return movements
+
+    def _deduct_inventory(self, event: Event):
+        """Deduct the event's stock use when it is completed. Idempotent: an event whose
+        stock was already deducted (stock_deducted_at) is never deducted twice."""
+        if event.stock_deducted_at is not None:
+            logger.warning(f"Event {event.id}: stock already deducted at {event.stock_deducted_at}; skipped")
+            return
+        for product_id, amount in self._stock_movements(event, "עודכן").items():
             product = self.db.query(Product).filter(Product.id == product_id).first()
             if product:
                 old_stock = product.quantity_in_stock
@@ -770,7 +758,7 @@ class EventService:
                     f"Product {product_id} ({product.name}): {old_stock} → {product.quantity_in_stock} "
                     f"(deducted {amount} {product.unit.value if hasattr(product.unit, 'value') else product.unit})"
                 )
-        
+        event.stock_deducted_at = datetime.now()
         self.db.flush()
 
     def delete_event(self, event_id: int) -> dict:
@@ -947,62 +935,20 @@ class EventService:
     # ── morning split ────────────────────────────────────────────────
 
     def restore_stock(self, event_id: int) -> dict:
-        """Restore inventory previously deducted for a completed event."""
-        from app.services.unit_conversion_service import UnitConversionService
-
+        """Return stock taken by a completed event — once, and only what was taken."""
         event = self._get_or_404(event_id)
-        conversion_svc = UnitConversionService(self.db)
-        restorations: dict[int, float] = {}
-        replaced_product_ids = self.calculations.replaced_product_ids(event)
-
-        for ed in event.dishes:
-            dish = self.db.query(Dish).filter(Dish.id == ed.dish_id).first()
-            if not dish:
-                continue
-
-            multiplier = self._dish_units(ed)
-            for ing in dish.ingredients:
-                if not ing.product_id:
-                    continue
-                if ing.quantity is None or ing.unit is None:
-                    continue  # amount missing in the recipe — nothing to deduct/reserve
-                if ing.product_id in replaced_product_ids:
-                    continue
-
-                product = self.db.query(Product).filter(Product.id == ing.product_id).first()
-                if not product:
-                    continue
-
-                try:
-                    amount = conversion_svc.calculate_inventory_deduction(
-                        ingredient_quantity=ing.quantity * multiplier,
-                        ingredient_unit=ing.unit,
-                        product_unit=product.unit,
-                        package_quantity=product.package_quantity or 1,
-                    )
-                except Exception as e:
-                    logger.warning(f"Failed to calculate inventory restoration for product {ing.product_id}: {e}")
-                    self._op_warnings.setdefault(event.id, []).append(
-                        f"המלאי של '{product.name}' לא הוחזר (מנה '{dish.name}'): "
-                        f"אין המרה מ-{ing.unit} ל-{product.unit.value if hasattr(product.unit, 'value') else product.unit}."
-                    )
-                    continue
-
-                restorations[ing.product_id] = restorations.get(ing.product_id, 0.0) + amount
-
-        calc_summary = self.calculations.summarize(event)
-        for req in calc_summary.product_requirements:
-            if req.product_id:
-                restorations[req.product_id] = restorations.get(req.product_id, 0.0) + req.quantity
-
+        if event.stock_deducted_at is None:
+            raise AppException(400, "לא ירד מלאי לאירוע הזה, או שהמלאי כבר הוחזר.")
+        restorations = self._stock_movements(event, "הוחזר")
         for product_id, amount in restorations.items():
             product = self.db.query(Product).filter(Product.id == product_id).first()
             if product:
                 product.quantity_in_stock = (product.quantity_in_stock or 0.0) + amount
+        event.stock_deducted_at = None
 
         self.audit.log("event", event_id, AuditAction.UPDATED.value, {"restored_stock": restorations})
         self.db.commit()
-        return {"success": True, "message": "Stock restored successfully"}
+        return {"success": True, "message": "המלאי הוחזר"}
 
     def toggle_morning_split(self, event_id: int, split: bool) -> dict:
         event = self._get_or_404(event_id)
@@ -1116,7 +1062,7 @@ class EventService:
         # key = product_id or name
         # value = { product, raw_quantities: [(ing_qty * multiplier, ing_unit)], ... }
         raw_items: dict[str, dict] = {}
-        replaced_product_ids = self.calculations.replaced_product_ids(event)
+        covered = self.calculations.rule_covered_ingredients(event)
 
         for ed in event.dishes:
             dish = self.db.query(Dish).filter(Dish.id == ed.dish_id).first()
@@ -1124,7 +1070,7 @@ class EventService:
                 continue
             multiplier = self._dish_units(ed)
             for ing in dish.ingredients:
-                if ing.product_id and ing.product_id in replaced_product_ids:
+                if ing.product_id and (dish.id, ing.product_id) in covered:
                     continue
                 if ing.quantity is None or ing.unit is None:
                     continue  # amount missing in the recipe (flagged in Dish.notes)

@@ -555,7 +555,8 @@ def test_event_full_crud_with_dishes_trays_calculations_lists_and_pdfs(client):
     assert all(row["is_draft"] is True and row["snapshot_base_price"] is None for row in event["dishes"])
     assert_ok(client.delete(f"/api/events/{event_id}/trays/{tray['id']}"), 200)
     assert_ok(client.delete(f"/api/events/{event_id}/dishes/{event_dish['dish_id']}"), 200)
-    assert_ok(client.post(f"/api/events/{event_id}/restore-stock"), 200)
+    # Restoring stock of an event whose stock was never deducted is refused (would add stock).
+    assert client.post(f"/api/events/{event_id}/restore-stock").status_code == 400
     assert_ok(client.delete(f"/api/events/{event_id}"), 200)
     assert_ok(client.get(f"/api/events/{event_id}"), 404)
 

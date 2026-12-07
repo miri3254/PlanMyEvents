@@ -111,14 +111,18 @@ class EventCalculationService:
         snapshots = self._snapshots(event.id)
         operational_summary = self._operational_summary(event, settings)
         if use_snapshot and self._is_approved_or_later(event) and snapshots:
+            status = event.status.value if hasattr(event.status, "value") else str(event.status)
+            live = status == EventStatus.APPROVED.value
             return EventCalculationSummary(
                 event_id=event.id,
                 event_name=event.name,
                 settings=settings,
                 has_approved_snapshot=True,
                 **operational_summary,
-                product_requirements=snapshots.get("product_requirements", []),
-                tool_requirements=snapshots.get("tool_requirements", []),
+                # Quantities stay frozen. While the event is still upcoming (approved), stock and
+                # shortage figures are live; after completion they stay as frozen (stock already taken).
+                product_requirements=self._refresh_product_stock(snapshots.get("product_requirements", []), live),
+                tool_requirements=self._refresh_tool_stock(event, snapshots.get("tool_requirements", []), live),
                 charge_requirements=snapshots.get("charge_requirements", []),
                 warnings=snapshots.get("warnings", []),
                 formula_trace=snapshots.get("formula_trace", []),
@@ -260,18 +264,26 @@ class EventCalculationService:
         self.db.query(ToolReservation).filter(ToolReservation.event_id == event_id).delete()
         self.db.flush()
 
-    def replaced_product_ids(self, event: Event) -> set[int]:
+    def rule_covered_ingredients(self, event: Event) -> set[tuple[int, int]]:
+        """(dish_id, product_id) recipe lines that the dish's own active calculation rule
+        already supplies — either the product it replaces or the product it computes.
+        Per dish: a rule on one dish never hides another dish's recipe line."""
         dish_ids = [ed.dish_id for ed in event.dishes]
         if not dish_ids:
             return set()
         rows = (
-            self.db.query(DishCalculationRule.replaces_ingredient_product_id)
+            self.db.query(DishCalculationRule.dish_id, DishCalculationRule.product_id,
+                          DishCalculationRule.replaces_ingredient_product_id)
             .filter(DishCalculationRule.dish_id.in_(dish_ids))
             .filter(DishCalculationRule.is_active == True)  # noqa: E712
-            .filter(DishCalculationRule.replaces_ingredient_product_id.isnot(None))
             .all()
         )
-        return {int(row[0]) for row in rows if row[0]}
+        covered: set[tuple[int, int]] = set()
+        for dish_id, product_id, replaced_id in rows:
+            for pid in (product_id, replaced_id):
+                if pid:
+                    covered.add((int(dish_id), int(pid)))
+        return covered
 
     def _snapshots(self, event_id: int) -> dict[str, Any]:
         rows = (
@@ -927,6 +939,43 @@ class EventCalculationService:
                 if product:
                     existing.estimated_price = round((product.price_per_unit or 0) * existing.need_to_buy_quantity, 2)
         return list(grouped.values())
+
+    def _refresh_product_stock(self, rows: list[dict[str, Any]], live: bool = True) -> list[CalculationRequirement]:
+        result = [CalculationRequirement(**row) for row in rows]
+        if not live:
+            return result
+        ids = {row.product_id for row in result if row.product_id}
+        products = {p.id: p for p in self.db.query(Product).filter(Product.id.in_(ids)).all()} if ids else {}
+        for row in result:
+            product = products.get(row.product_id)
+            if not product:
+                continue
+            row.available_in_stock = product.quantity_in_stock or 0
+            row.need_to_buy_quantity = max(0, row.quantity - row.available_in_stock)
+            row.packages_to_buy = (math.ceil(row.need_to_buy_quantity / product.package_quantity)
+                                   if product.package_quantity and row.need_to_buy_quantity > 0
+                                   else math.ceil(row.need_to_buy_quantity))
+            row.estimated_price = round((product.price_per_unit or 0) * row.need_to_buy_quantity, 2)
+        return result
+
+    def _refresh_tool_stock(self, event: Event, rows: list[dict[str, Any]], live: bool = True) -> list[CalculationRequirement]:
+        result = [CalculationRequirement(**row) for row in rows]
+        if not live:
+            return result
+        ids = {row.tool_id for row in result if row.tool_id}
+        tools = {t.id: t for t in self.db.query(Tool).filter(Tool.id.in_(ids)).all()} if ids else {}
+        reserved = self._reserved_by_tool(event)
+        for row in result:
+            tool = tools.get(row.tool_id)
+            if not tool:
+                continue
+            row.available_in_stock = tool.quantity_in_stock or 0
+            row.reserved_quantity = reserved.get(tool.id, 0)
+            row.available_after_reservations = (max(0, row.available_in_stock - row.reserved_quantity)
+                                                if row.is_reusable else row.available_in_stock)
+            row.shortage = max(0, row.quantity - row.available_after_reservations)
+            row.need_to_buy_quantity = row.shortage
+        return result
 
     def _enrich_tool_requirements(self, event: Event, rows: list[CalculationRequirement]) -> list[CalculationRequirement]:
         grouped: dict[tuple[Any, str], CalculationRequirement] = {}
