@@ -21,6 +21,7 @@ class MenuCategoryResponse(BaseModel):
     is_required: bool = True
     tray_quantity: Optional[int] = None
     tray_price: Optional[float] = None
+    tray_cost: Optional[float] = None
 
     model_config = {"from_attributes": True}
 

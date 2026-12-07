@@ -152,6 +152,7 @@ class EventTrayResponse(BaseModel):
     category_id: Optional[int] = None
     tray_count: int = 1
     price_per_tray: Optional[float] = None
+    cost_per_tray: Optional[float] = None
     notes: Optional[str] = None
     created_at: Optional[datetime] = None
 

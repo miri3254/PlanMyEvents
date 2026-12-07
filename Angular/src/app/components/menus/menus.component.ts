@@ -126,7 +126,10 @@ export class MenusComponent implements OnInit, OnDestroy {
     nameHebrew: '',
     subMealId: null as number | null,
     quota: null as number | null,
-    displayOrder: 0
+    displayOrder: 0,
+    trayQuantity: null as number | null,
+    trayPrice: null as number | null,
+    trayCost: null as number | null
   };
   subMealsForSelect: { label: string; value: number }[] = [];
 
@@ -774,7 +777,10 @@ export class MenusComponent implements OnInit, OnDestroy {
       nameHebrew: '',
       subMealId: subMealId || null,
       quota: null,
-      displayOrder: 0
+      displayOrder: 0,
+      trayQuantity: null,
+      trayPrice: null,
+      trayCost: null
     };
     this.categoryFormVisible = true;
   }
@@ -787,7 +793,10 @@ export class MenusComponent implements OnInit, OnDestroy {
       nameHebrew: category.name_hebrew || '',
       subMealId: subMealId ?? category.sub_meal_id ?? null,
       quota: category.quota ?? null,
-      displayOrder: category.display_order ?? 0
+      displayOrder: category.display_order ?? 0,
+      trayQuantity: category.tray_quantity ?? null,
+      trayPrice: category.tray_price ?? null,
+      trayCost: category.tray_cost ?? null
     };
     this.categoryFormVisible = true;
   }
@@ -810,6 +819,12 @@ export class MenusComponent implements OnInit, OnDestroy {
       display_order: this.categoryForm.displayOrder ?? 0,
       quota: this.categoryForm.quota ?? null
     };
+    if (this.selectedMenu.is_tray_menu) {
+      // Tray menus are priced and costed per tray (user 2026-12-07).
+      common.tray_quantity = this.categoryForm.trayQuantity ?? null;
+      common.tray_price = this.categoryForm.trayPrice ?? null;
+      common.tray_cost = this.categoryForm.trayCost ?? null;
+    }
 
     const isEdit = this.editingCategoryId !== null;
     const request$ = isEdit

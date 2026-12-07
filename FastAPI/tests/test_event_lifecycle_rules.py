@@ -148,9 +148,9 @@ def test_dashboard_revenue_uses_final_price(db):
     from app.services.dashboard_service import DashboardService
     e = event(db, 10)
     e.calculated_price, e.total_price, e.final_price = 1000, 1000, 900
-    assert DashboardService._event_revenue(e) == 900
+    assert DashboardService(db)._event_revenue(e) == 900
     e.final_price = None
-    assert DashboardService._event_revenue(e) == 1000
+    assert DashboardService(db)._event_revenue(e) == 1000
 
 
 def test_menu_change_reresolves_base_price_and_drops_old_dishes(db):

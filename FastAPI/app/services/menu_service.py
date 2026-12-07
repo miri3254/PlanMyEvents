@@ -74,6 +74,7 @@ class MenuService:
                     "is_required": cat.is_required,
                     "tray_quantity": cat.tray_quantity,
                     "tray_price": cat.tray_price,
+                    "tray_cost": cat.tray_cost,
                     "guest_count_rules": cat.guest_count_rules,
                     "dish_mappings": dishes_data,
                 })
@@ -117,6 +118,7 @@ class MenuService:
                     "is_required": cat.is_required,
                     "tray_quantity": cat.tray_quantity,
                     "tray_price": cat.tray_price,
+                    "tray_cost": cat.tray_cost,
                     "guest_count_rules": cat.guest_count_rules,
                     "dish_mappings": dishes_data,
                 })
@@ -397,6 +399,9 @@ class MenuService:
             "display_order": cat.display_order,
             "quota": cat.quota,
             "is_required": cat.is_required,
+            "tray_quantity": cat.tray_quantity,
+            "tray_price": cat.tray_price,
+            "tray_cost": cat.tray_cost,
         }
 
     def update_category(self, category_id: int, data: dict) -> dict:
@@ -416,6 +421,9 @@ class MenuService:
             "display_order": cat.display_order,
             "quota": cat.quota,
             "is_required": cat.is_required,
+            "tray_quantity": cat.tray_quantity,
+            "tray_price": cat.tray_price,
+            "tray_cost": cat.tray_cost,
         }
 
     def delete_category(self, category_id: int) -> dict:

@@ -547,6 +547,28 @@
           </div>
         </div>
       </section>
+
+      <section class="support-form-group" *ngIf="selectedMenu?.is_tray_menu">
+        <h4 class="support-group-title"><i class="pi pi-th-large"></i> מגשים</h4>
+        <div class="support-grid">
+          <div class="support-field">
+            <label class="support-label">מחיר למגש (ללקוח)</label>
+            <p-inputnumber [(ngModel)]="categoryForm.trayPrice" [min]="0" mode="currency" currency="ILS"
+                           locale="he-IL" placeholder="לא הוגדר" styleClass="w-full"></p-inputnumber>
+          </div>
+          <div class="support-field">
+            <label class="support-label">עלות למגש (פנימי)</label>
+            <p-inputnumber [(ngModel)]="categoryForm.trayCost" [min]="0" mode="currency" currency="ILS"
+                           locale="he-IL" placeholder="לא הוגדר" styleClass="w-full"></p-inputnumber>
+            <small class="support-hint">משמשת לעלות הייצור והרווח של האירוע</small>
+          </div>
+          <div class="support-field">
+            <label class="support-label">יחידות במגש</label>
+            <p-inputnumber [(ngModel)]="categoryForm.trayQuantity" [min]="0" placeholder="לא הוגדר"
+                           styleClass="w-full"></p-inputnumber>
+          </div>
+        </div>
+      </section>
     </div>
 
     <ng-template pTemplate="footer">

@@ -287,6 +287,7 @@ export interface ApiEventTraySelection extends BaseEntity {
   category_id?: number;
   tray_count: number;
   price_per_tray?: number;
+  cost_per_tray?: number | null;
   notes?: string;
 }
 
@@ -528,7 +529,6 @@ export interface EventProfitability {
   
   // Costs breakdown
   food_cost: number;
-  labor_cost: number;
   equipment_cost: number;
   
   // Profitability

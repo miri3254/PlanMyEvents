@@ -175,6 +175,7 @@ class EventTraySelection(BaseModel):
 
     tray_count = Column(Integer, default=1, nullable=False)
     price_per_tray = Column(Float, nullable=True)     # snapshot
+    cost_per_tray = Column(Float, nullable=True)      # cost snapshot, frozen on approval
     notes = Column(Text, nullable=True)
 
     # relationships
