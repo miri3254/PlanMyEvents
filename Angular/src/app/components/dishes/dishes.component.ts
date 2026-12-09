@@ -1,5 +1,5 @@
 import { WorkbookPreset } from '../../core/models/api.models';
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -15,7 +15,8 @@ import { ApiLookupService } from '../../services/api-lookup.service';
 import { ApiEventService } from '../../services/api-event.service';
 import { ApiMenuService } from '../../services/api-menu.service';
 import { UnitConversionService } from '../../core/services/unit-conversion.service';
-import { ApiDish, ApiProduct, ApiTool, ApiEvent, DishCreate, DishUpdate, EventDishCreate, DishServingSet, DishCalculationRule, ServingTemplate } from '../../core/models/api.models';
+import { ApiDish, ApiProduct, ApiTool, ApiEvent, DishCreate, DishUpdate, EventDishCreate, DishServingSet, DishCalculationRule, ServingTemplate, DishTypeDefault, ServingMode } from '../../core/models/api.models';
+import { UndoBarComponent } from '../../shared/undo-bar/undo-bar.component';
 import { Dish, DishIngredient, ServingDish, Product, Tool, Event, DishMenuMappingInfo, UnitConversion } from '../../core/models';
 import { KOSHER_TYPES, UNIT_TYPES, KosherType } from '../../core/models/enums';
 import { ButtonModule } from 'primeng/button';
@@ -56,6 +57,7 @@ import { DishMenuMappingCreate } from '../../models/menu.model';
     ToastModule,
     SelectModule,
     RouterLink,
+    UndoBarComponent,
     TableModule,
     Tabs,
     TabPanel,
@@ -135,6 +137,15 @@ export class DishesComponent implements OnInit, OnDestroy {
   dishServingSets: DishServingSet[] = [];
   /** Settings tool combinations + dish types (user 2026-12-07). */
   servingTemplates: ServingTemplate[] = [];
+  dishTypeDefaults: DishTypeDefault[] = [];
+  /** Open tab of the dish dialog; "4" = tools. ?dish=ID&tab=serving opens a dish there (event warnings link). */
+  dishDialogTab: string | number = '0';
+  private pendingOpenDish: { id: number; tab: string } | null = null;
+  readonly servingModes: ServingMode[] = ['personal', 'central'];
+  servingBusy = false;
+  private advancedModes: Partial<Record<ServingMode, boolean>> = {};
+  private autosaveTimers = new Map<DishServingSet, ReturnType<typeof setTimeout>>();
+  @ViewChild('servingUndo') servingUndo?: UndoBarComponent;
   dishTypes: string[] = [];
   templateToApply: number | null = null;
   readonly quantityBasisOptions = QUANTITY_BASIS_OPTIONS;
@@ -188,6 +199,13 @@ export class DishesComponent implements OnInit, OnDestroy {
       }
     });
 
+    this.route.queryParamMap.pipe(takeUntil(this.destroy$)).subscribe(params => {
+      const id = Number(params.get('dish'));
+      if (id) {
+        this.pendingOpenDish = { id, tab: params.get('tab') === 'serving' ? '4' : '0' };
+        this.openPendingDish();
+      }
+    });
     this.loadDishes();
     this.loadProducts();
     this.loadTools();
@@ -277,6 +295,7 @@ export class DishesComponent implements OnInit, OnDestroy {
       )
       .subscribe(dishes => {
         (this.dishes$ as BehaviorSubject<Dish[]>).next(dishes);
+        this.openPendingDish();
       });
   }
 
@@ -656,6 +675,7 @@ export class DishesComponent implements OnInit, OnDestroy {
       menuMappings: []
     };
 
+    this.dishDialogTab = '0';
     this.originalIngredients = [];
     this.originalServingDishes = [];
     this.originalMappings = [];
@@ -666,7 +686,17 @@ export class DishesComponent implements OnInit, OnDestroy {
     this.isDialogOpen = true;
   }
 
+  private openPendingDish(): void {
+    const pending = this.pendingOpenDish;
+    const dish = pending ? (this.dishes$ as BehaviorSubject<Dish[]>).value.find(d => d.id === pending.id) : null;
+    if (!pending || !dish) return;
+    this.pendingOpenDish = null;
+    this.handleEditDish(dish);
+    this.dishDialogTab = pending.tab;
+  }
+
   handleEditDish(dish: Dish): void {
+    this.dishDialogTab = '0';
     this.editingDish = {
       ...dish,
       ingredients: dish.ingredients?.map(ing => ({ ...ing })) || [],
@@ -720,10 +750,166 @@ export class DishesComponent implements OnInit, OnDestroy {
   }
 
   loadServingTemplates(): void {
-    this.servingTemplateService.list().pipe(takeUntil(this.destroy$)).subscribe({
-      next: templates => this.servingTemplates = templates,
-      error: () => this.messageService.add({ severity: 'error', summary: 'לא ניתן לטעון את צירופי הכלים' })
+    forkJoin({ templates: this.servingTemplateService.list(), defaults: this.servingTemplateService.dishTypeDefaults() })
+      .pipe(takeUntil(this.destroy$)).subscribe({
+        next: ({ templates, defaults }) => { this.servingTemplates = templates; this.dishTypeDefaults = defaults; },
+        error: () => this.messageService.add({ severity: 'error', summary: 'לא ניתן לטעון את ערכות ההגשה' })
+      });
+  }
+
+  // ── Serving per mode (user 2026-12-09): one kit per serving mode, or the dish's own tools ──
+
+  private setsOfMode(mode: ServingMode): DishServingSet[] {
+    return this.dishServingSets.filter(s => s.set_type === 'serving' && s.serving_mode === mode);
+  }
+
+  /** Packaging and old sets without a serving mode: kept under "מתקדם". */
+  get advancedSets(): DishServingSet[] {
+    return this.dishServingSets.filter(s => s.set_type === 'packaging' || !s.serving_mode);
+  }
+
+  isOwnMode(mode: ServingMode): boolean {
+    const sets = this.setsOfMode(mode);
+    return sets.length > 0 && sets.every(s => !s.template_id);
+  }
+
+  ownSets(mode: ServingMode): DishServingSet[] {
+    return this.setsOfMode(mode).sort((a, b) => (a.dishware_type === 'disposable' ? -1 : 1) - (b.dishware_type === 'disposable' ? -1 : 1));
+  }
+
+  modeTemplateId(mode: ServingMode): number | null {
+    return this.setsOfMode(mode).find(s => s.template_id)?.template_id ?? null;
+  }
+
+  private typeDefaultTemplate(mode: ServingMode): ServingTemplate | null {
+    const type = this.editingDish?.dishType;
+    const row = type ? this.dishTypeDefaults.find(d => d.dish_type === type) : null;
+    const id = row ? (mode === 'personal' ? row.personal_template_id : row.central_template_id) : null;
+    return id ? this.servingTemplates.find(t => t.id === id) ?? null : null;
+  }
+
+  modeTemplateOptions(mode: ServingMode): { label: string; value: number }[] {
+    const saved = this.servingTemplates.filter(t => t.id);
+    return [...saved.filter(t => t.serving_mode === mode), ...saved.filter(t => t.serving_mode !== mode)]
+      .map(t => ({ label: t.serving_mode === mode ? t.name : `${t.name} (בדרך כלל ${t.serving_mode === 'personal' ? 'אישית' : 'מרכזית'})`, value: t.id! }));
+  }
+
+  modePlaceholder(mode: ServingMode): string {
+    const fallback = this.typeDefaultTemplate(mode);
+    return fallback ? `ברירת המחדל לסוג "${this.editingDish?.dishType}": ${fallback.name}` : 'בחירת ערכה';
+  }
+
+  private kitSummary(template: ServingTemplate): string {
+    const names = (kind: string) => template.items.filter(i => i.dishware_type === kind)
+      .map(i => (i.tool_name || this.tools.find(t => t.id === i.tool_id)?.name || '').replace(/ — (חד פעמי|אמיתי)$/, '')).filter(Boolean).join(' + ') || '—';
+    return `חד פעמי: ${names('disposable')} · אמיתי: ${names('real')}`;
+  }
+
+  modeSummary(mode: ServingMode): string | null {
+    const id = this.modeTemplateId(mode);
+    const linked = id ? this.servingTemplates.find(t => t.id === id) : null;
+    if (linked) return this.kitSummary(linked);
+    const fallback = this.typeDefaultTemplate(mode);
+    return fallback ? `לפי ברירת המחדל של הסוג — ${this.kitSummary(fallback)}` : null;
+  }
+
+  private replaceModeSets(mode: ServingMode, sets: DishServingSet[]): void {
+    this.dishServingSets = [...this.dishServingSets.filter(s => !(s.set_type === 'serving' && s.serving_mode === mode)), ...sets];
+  }
+
+  private servingError(summary: string) {
+    return (error: any) => {
+      this.servingBusy = false;
+      this.messageService.add({ severity: 'error', summary, detail: typeof error?.error?.detail === 'string' ? error.error.detail : '' });
+    };
+  }
+
+  /** Bring a mode back to a saved state: a linked kit, the dish's own tools, or nothing. */
+  private restoreMode(mode: ServingMode, previous: DishServingSet[]): void {
+    const dishId = this.editingDish?.id;
+    if (!dishId) return;
+    const linkedId = previous.find(s => s.template_id)?.template_id ?? null;
+    this.servingBusy = true;
+    this.servingTemplateService.setDishMode(dishId, mode, linkedId).pipe(takeUntil(this.destroy$)).subscribe({
+      next: sets => {
+        const own = linkedId ? [] : previous.filter(s => !s.template_id);
+        if (!own.length) {
+          this.replaceModeSets(mode, sets);
+          this.servingBusy = false;
+          return;
+        }
+        forkJoin(own.map(s => this.dishService.saveServingSet(dishId, { ...s, id: undefined, items: s.items.map(i => ({ ...i, id: undefined })) })))
+          .pipe(takeUntil(this.destroy$)).subscribe({
+            next: restored => { this.replaceModeSets(mode, restored); this.servingBusy = false; },
+            error: this.servingError('השחזור נכשל'),
+          });
+      },
+      error: this.servingError('השחזור נכשל'),
     });
+  }
+
+  chooseModeTemplate(mode: ServingMode, templateId: number | null): void {
+    const dishId = this.editingDish?.id;
+    if (!dishId) return;
+    const previous = JSON.parse(JSON.stringify(this.setsOfMode(mode))) as DishServingSet[];
+    this.servingBusy = true;
+    this.servingTemplateService.setDishMode(dishId, mode, templateId).pipe(takeUntil(this.destroy$)).subscribe({
+      next: sets => {
+        this.replaceModeSets(mode, sets);
+        this.servingBusy = false;
+        const label = mode === 'personal' ? 'ההגשה האישית' : 'ההגשה המרכזית';
+        if (previous.length) {
+          this.servingUndo?.offer(templateId ? `${label} עודכנה` : `${label} חזרה לברירת המחדל של הסוג`, () => this.restoreMode(mode, previous));
+        }
+      },
+      error: this.servingError('הערכה לא נשמרה'),
+    });
+  }
+
+  customizeMode(mode: ServingMode): void {
+    const dishId = this.editingDish?.id;
+    if (!dishId) return;
+    const previous = JSON.parse(JSON.stringify(this.setsOfMode(mode))) as DishServingSet[];
+    this.servingBusy = true;
+    this.servingTemplateService.customizeDishMode(dishId, mode).pipe(takeUntil(this.destroy$)).subscribe({
+      next: sets => {
+        this.replaceModeSets(mode, sets);
+        this.servingBusy = false;
+        this.servingUndo?.offer('הכלים הועתקו למנה ואפשר לשנות אותם כאן', () => this.restoreMode(mode, previous));
+      },
+      error: this.servingError('לא ניתן לעבור לכלים מיוחדים'),
+    });
+  }
+
+  /** Own tools are saved as they are edited; a row without a chosen tool waits until one is picked. */
+  autosaveOwnSet(set: DishServingSet): void {
+    const dishId = this.editingDish?.id;
+    if (!dishId || set.items.some(item => !item.tool_id)) return;
+    clearTimeout(this.autosaveTimers.get(set));
+    this.autosaveTimers.set(set, setTimeout(() => {
+      this.autosaveTimers.delete(set);
+      if (!set.name?.trim()) set.name = 'כלים מיוחדים למנה';
+      this.dishService.saveServingSet(dishId, set).pipe(takeUntil(this.destroy$)).subscribe({
+        next: saved => { if (!set.id) set.id = saved.id; },
+        error: this.servingError('השינוי לא נשמר'),
+      });
+    }, 300));
+  }
+
+  removeOwnItem(set: DishServingSet, index: number): void {
+    const [removed] = set.items.splice(index, 1);
+    this.autosaveOwnSet(set);
+    const name = this.tools.find(t => t.id === removed.tool_id)?.name || 'הכלי';
+    this.servingUndo?.offer(`${name} הוסר`, () => { set.items.splice(index, 0, removed); this.autosaveOwnSet(set); });
+  }
+
+  isAdvancedMode(mode: ServingMode): boolean {
+    return !!this.advancedModes[mode];
+  }
+
+  toggleAdvancedMode(mode: ServingMode): void {
+    this.advancedModes[mode] = !this.advancedModes[mode];
+    this.ownSets(mode).forEach(set => (set as any)._advanced = this.advancedModes[mode]);
   }
 
   get servingTemplateOptions(): { label: string; value: number }[] {
@@ -734,8 +920,7 @@ export class DishesComponent implements OnInit, OnDestroy {
 
   /** Default combination for this dish's type, if the Settings define one (used only without own sets). */
   get dishTypeDefaultName(): string | null {
-    const type = this.editingDish?.dishType;
-    return type ? this.servingTemplates.find(t => t.dish_types?.includes(type))?.name ?? null : null;
+    return this.typeDefaultTemplate('central')?.name ?? this.typeDefaultTemplate('personal')?.name ?? null;
   }
 
   applyServingTemplate(): void {

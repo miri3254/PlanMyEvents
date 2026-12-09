@@ -653,7 +653,6 @@
             </div>
             <button type="button" (click)="saveManualTools()">שמור כלים ידניים</button>
           </div>
-          <div class="calculation-warning" *ngFor="let warning of summary.warnings">{{ warning }}</div>
           <h5 *ngIf="summary.product_requirements.length">שתייה, לחמניות ונלווים – חישוב אוטומטי (רשימת הקניות המלאה: כפתור "רשימת קניות PDF")</h5>
           <table class="calculation-table" *ngIf="summary.product_requirements.length">
             <thead><tr><th>מוצר</th><th>כמות</th><th>במלאי</th><th>חסר</th><th>נוסחה</th></tr></thead>
@@ -661,14 +660,7 @@
               <td>{{ row.quantity | number:'1.0-2' }} {{ row.unit }}</td><td>{{ row.available_in_stock | number:'1.0-2' }}</td>
               <td>{{ row.need_to_buy_quantity | number:'1.0-2' }}</td><td>{{ row.formula_label || '—' }}</td></tr></tbody>
           </table>
-          <table class="calculation-table" *ngIf="summary.tool_requirements.length">
-            <thead><tr><th>כלי / אריזה</th><th>כמות</th><th>זמין לאחר שריונים</th><th>חוסר</th><th>אריזות לקנייה</th><th>עלות</th><th>נוסחה</th></tr></thead>
-            <tbody><tr *ngFor="let row of summary.tool_requirements"><td>{{ row.name }}</td><td>{{ row.quantity }}</td>
-              <td>{{ row.available_after_reservations }}</td><td>{{ row.shortage }}</td>
-              <td>{{ row.packages_to_buy ? row.packages_to_buy + ' × ' + row.package_quantity : '—' }}</td>
-              <td>{{ row.estimated_price ? '₪' + (row.estimated_price | number:'1.0-2') : '—' }}</td>
-              <td>{{ row.formula_label || '—' }}</td></tr></tbody>
-          </table>
+          <app-equipment-list [rows]="summary.tool_requirements" [warnings]="summary.warnings" [dishes]="equipmentDishes"></app-equipment-list>
           <div class="calculation-charge" *ngFor="let charge of summary.charge_requirements">
             <strong>{{ charge.name }}: {{ charge.amount | number:'1.2-2' }}₪</strong><span>{{ charge.formula_label }}</span>
           </div>

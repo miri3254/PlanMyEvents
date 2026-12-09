@@ -15,14 +15,14 @@
               <i class="pi pi-wrench"></i>
             </div>
             <div class="title-text">
-              <h1 class="gradient-title">ניהול כלים</h1>
-              <p class="subtitle">ניהול כלים וציוד לאירועים</p>
+              <h1 class="gradient-title">כלים</h1>
+              <p class="subtitle">כל הכלים במקום אחד: המלאי, ערכות ההגשה למנות, עריכת השולחן לסועד וברירות המחדל</p>
             </div>
           </div>
         </div>
 
-        <!-- צד שמאל - כפתורי פעולות -->
-        <div class="header-actions">
+        <!-- צד שמאל - כפתורי פעולות (מלאי) -->
+        <div class="header-actions" *ngIf="activeTab === 'inventory'">
           <p-button
             label="ייצוא חוסרים לאקסל"
             icon="pi pi-file-excel"
@@ -71,8 +71,17 @@
       </div>
     </div>
 
+    <!-- לשוניות מסך הכלים (2026-12-09) -->
+    <nav class="tools-tabs" role="tablist">
+      <button type="button" role="tab" *ngFor="let tab of tabs" [class.active]="activeTab === tab.key"
+        [attr.aria-selected]="activeTab === tab.key" (click)="selectTab(tab.key)">
+        <i [class]="tab.icon"></i> {{ tab.label }}
+      </button>
+    </nav>
+    <p class="tools-tab-hint">{{ currentTabHint }}</p>
+
     <!-- אזור חיפוש וסינון -->
-    <div class="filters-card">
+    <div class="filters-card" *ngIf="activeTab === 'inventory'">
       <div class="filters-inner">
         <!-- שורה ראשית - חיפוש, סטטוס ומעבר תצוגה -->
         <div class="filters-row">
@@ -146,8 +155,12 @@
 
   </div>
 
+  <div class="tools-tab-panel" *ngIf="activeTab === 'templates'"><app-serving-templates section="templates"></app-serving-templates></div>
+  <div class="tools-tab-panel" *ngIf="activeTab === 'table-setting'"><app-table-settings-editor></app-table-settings-editor></div>
+  <div class="tools-tab-panel" *ngIf="activeTab === 'defaults'"><app-serving-templates section="defaults"></app-serving-templates></div>
+
   <!-- תצוגת טבלה -->
-    <ng-container>
+    <ng-container *ngIf="activeTab === 'inventory'">
     <div *ngIf="stockCount.active" class="stock-count-banner">
         <i class="pi pi-calculator"></i>
         <span>מצב ספירת מלאי: מקלידים את הכמות בפועל בעמודת "במלאי" ולוחצים "שמירת ספירה". נשמרות רק שורות ששונו.</span>

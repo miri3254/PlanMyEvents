@@ -33,7 +33,7 @@ import { ApiLookupService } from '../../services/api-lookup.service';
 import { ApiEventService } from '../../services/api-event.service';
 import { DriverTextSection } from '../../core/models/api.models';
 import { InstructionTextComponent } from '../../shared/instruction-text/instruction-text.component';
-import { ServingTemplatesComponent } from '../../shared/serving-templates/serving-templates.component';
+import { RouterLink } from '@angular/router';
 
 interface AppSettings {
   general: {
@@ -92,7 +92,7 @@ interface AppSettings {
     MultiSelectModule,
     TagModule,
     TooltipModule,
-    InstructionTextComponent, ServingTemplatesComponent
+    InstructionTextComponent, RouterLink
   ],
   templateUrl: './settings.html',
   styleUrls: ['./settings.scss'],

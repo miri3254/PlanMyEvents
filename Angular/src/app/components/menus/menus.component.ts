@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { ApiToolService } from '../../services/api-tool.service';
 import { ApiTool } from '../../core/models/api.models';
 import { TableSettingItem } from '../../models/menu.model';
@@ -49,6 +50,7 @@ interface MenuFormModel {
   selector: 'app-menus',
   standalone: true,
   imports: [
+    RouterLink,
     CommonModule,
     FormsModule,
     TableModule,

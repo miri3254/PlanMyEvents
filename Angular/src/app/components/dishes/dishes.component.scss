@@ -1422,3 +1422,17 @@
 .serving-default-note { color: var(--muted-foreground); }
 .settings-link { font-size: .9rem; color: var(--primary); }
 .advanced-toggle { font-size: .85rem; }
+
+/* Serving per mode (2026-12-09) */
+.serving-intro { color: var(--muted-foreground); }
+.serving-mode-card { border: 1px solid var(--border); border-radius: var(--radius-md); padding: .75rem; margin-bottom: .6rem; background: var(--card-bg); }
+.serving-mode-head { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.serving-mode-title { min-width: 7rem; }
+.serving-mode-summary { margin-top: .4rem; font-size: .9rem; }
+.serving-mode-summary .muted { color: var(--muted-foreground); }
+.serving-own { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .75rem; margin-top: .5rem; }
+.serving-own .advanced-toggle { grid-column: 1 / -1; font-size: .85rem; }
+.link-btn { border: 0; background: transparent; color: var(--primary); cursor: pointer; padding: .2rem .3rem; font-weight: 600; }
+.link-btn:disabled { opacity: .5; cursor: default; }
+.serving-advanced { margin: .75rem 0 1rem; }
+.serving-advanced > summary { cursor: pointer; color: var(--muted-foreground); font-weight: 600; margin-bottom: .5rem; }

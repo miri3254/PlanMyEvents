@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of, BehaviorSubject } from 'rxjs';
 
 import { DishesComponent } from './dishes.component';
@@ -93,12 +93,12 @@ describe('DishesComponent', () => {
       providers: [
         {
           provide: ActivatedRoute,
-          useValue: { params: of({}) }
+          useValue: { params: of({}), queryParamMap: of(convertToParamMap({})) }
         },
         { provide: ApiDishService, useValue: mockDishService },
         { provide: ApiProductService, useValue: mockProductService },
         { provide: ApiToolService, useValue: mockToolService },
-        { provide: ApiServingTemplateService, useValue: { dishTypes: () => of(['סלט']), list: () => of([]), applyToDish: () => of([]) } },
+        { provide: ApiServingTemplateService, useValue: { dishTypes: () => of(['סלט']), list: () => of([]), dishTypeDefaults: () => of([]), setDishMode: () => of([]), customizeDishMode: () => of([]), applyToDish: () => of([]) } },
         { provide: ApiLookupService, useValue: mockLookupService },
         { provide: ApiEventService, useValue: mockEventService },
         { provide: ApiMenuService, useValue: mockMenuService },

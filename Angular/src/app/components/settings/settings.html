@@ -102,10 +102,15 @@
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
           <i class="pi pi-th-large mr-2 text-primary"></i>
-          <span class="font-bold text-lg">צירופי כלים להגשה</span>
+          <span class="font-bold text-lg">ערכות הגשה (צירופי כלים)</span>
         </div>
       </ng-template>
-      <app-serving-templates></app-serving-templates>
+      <p>ערכות ההגשה, עריכת השולחן לסועד וברירות המחדל לפי סוג מנה עברו למסך <strong>כלים</strong>, יחד עם המלאי.</p>
+      <div class="flex gap-2 flex-wrap">
+        <a routerLink="/tools" [queryParams]="{ tab: 'templates' }" class="p-button p-button-sm p-button-outlined">ערכות הגשה</a>
+        <a routerLink="/tools" [queryParams]="{ tab: 'table-setting' }" class="p-button p-button-sm p-button-outlined">עריכת שולחן לסועד</a>
+        <a routerLink="/tools" [queryParams]="{ tab: 'defaults' }" class="p-button p-button-sm p-button-outlined">ברירות מחדל לפי סוג מנה</a>
+      </div>
     </p-card>
 
     <p-card styleClass="mb-4" id="driver-instructions">

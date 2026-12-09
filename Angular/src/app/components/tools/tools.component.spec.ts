@@ -3,6 +3,7 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { of } from 'rxjs';
 
 import { ToolsComponent } from './tools.component';
+import { provideRouter } from '@angular/router';
 import { ApiToolService } from '../../services/api-tool.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
 import { ExcelExportService } from '../../services/excel-export.service';
@@ -49,6 +50,7 @@ describe('ToolsComponent', () => {
         NoopAnimationsModule
       ],
       providers: [
+        provideRouter([]),
         { provide: ApiToolService, useValue: mockToolService },
         { provide: ApiLookupService, useValue: mockLookupService },
         { provide: ExcelExportService, useValue: mockExcelService },

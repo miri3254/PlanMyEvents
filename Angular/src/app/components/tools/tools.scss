@@ -878,3 +878,20 @@
 }
 
 
+
+/* Tools hub tabs (2026-12-09) */
+.tools-tabs {
+  display: flex; flex-wrap: wrap; gap: .4rem; margin: 1rem 0 .25rem;
+  border-bottom: 1px solid var(--border);
+  button {
+    border: 0; background: transparent; padding: .6rem 1rem; cursor: pointer; font-weight: 600;
+    color: var(--muted-foreground); border-bottom: 3px solid transparent; margin-bottom: -1px;
+    display: inline-flex; gap: .4rem; align-items: center;
+    &.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
+    &:hover { color: var(--foreground); }
+  }
+}
+.tools-tab-hint { color: var(--muted-foreground); margin: .35rem 0 .75rem; font-size: .9rem; }
+.tools-tab-panel {
+  background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg, 12px); padding: 1rem;
+}
