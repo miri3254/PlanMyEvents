@@ -53,7 +53,9 @@ def test_auto_selection_and_switch_preserves_mode(setup):
     assert svc._resolve_serving_set(event, dish.id).id == personal.id
     assert svc._resolve_serving_set(event, dish.id, disposable.id).id == central.id
     db.delete(central); db.flush()
-    assert svc._resolve_serving_set(event, dish.id, disposable.id) is None
+    # User 2026-12-09: no central tools → the personal ones are counted, with a note (never silently nothing).
+    fallback = svc._resolve_serving_set(event, dish.id, disposable.id)
+    assert fallback.id == personal.id and fallback.fallback_note
 
 def test_sweet_groups_and_category_does_not_override_menu(setup):
     db, menu, dish, tool, event, ed = setup
@@ -152,9 +154,11 @@ def test_menu_default_and_event_override_survive_dishware_switch(setup):
     event.is_real_dishes = True
     assert svc._resolve_serving_set(event, dish.id).id == real_central.id
     ed.serving_mode = None
-    assert svc._resolve_serving_set(event, dish.id) is None
+    # Menu says personal, no real personal set: the real central set is used with a note.
+    fallback = svc._resolve_serving_set(event, dish.id)
+    assert fallback.id == real_central.id and fallback.fallback_note
     warnings = []
-    assert svc._calculate_serving_sets(event, None, [], warnings) == []
+    assert svc._calculate_serving_sets(event, None, [], warnings)
     assert warnings
     event.is_real_dishes = False
     svc.snapshot_event(event); event.status = EventStatus.APPROVED; db.commit()

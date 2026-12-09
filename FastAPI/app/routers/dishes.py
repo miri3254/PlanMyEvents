@@ -175,6 +175,26 @@ def apply_serving_template(dish_id: int, data: _ApplyTemplate, db: Session = Dep
     return [svc.serialize_set(row) for row in svc.apply_to_dish(dish_id, data.template_id)]
 
 
+class _ModeTemplate(BaseModel):
+    template_id: Optional[int] = None
+
+
+@router.put("/{dish_id}/serving-modes/{mode}", response_model=list[DishServingSetResponse])
+def set_dish_serving_mode(dish_id: int, mode: str, data: _ModeTemplate, db: Session = Depends(get_db)):
+    """One choice per serving mode: link a template for this mode, or clear it (type default applies)."""
+    from app.services.serving_template_service import ServingTemplateService
+    svc = ServingTemplateService(db)
+    return [svc.serialize_set(row) for row in svc.set_dish_mode(dish_id, mode, data.template_id)]
+
+
+@router.post("/{dish_id}/serving-modes/{mode}/customize", response_model=list[DishServingSetResponse])
+def customize_dish_serving_mode(dish_id: int, mode: str, db: Session = Depends(get_db)):
+    """Turn this mode's tools into the dish's own editable copy (saved at once)."""
+    from app.services.serving_template_service import ServingTemplateService
+    svc = ServingTemplateService(db)
+    return [svc.serialize_set(row) for row in svc.customize_dish_mode(dish_id, mode)]
+
+
 @router.post("/{dish_id}/serving-sets", status_code=201, response_model=DishServingSetResponse)
 def create_serving_set(dish_id: int, data: DishServingSetCreate, db: Session = Depends(get_db)):
     _dish_or_404(dish_id, db)
@@ -187,8 +207,8 @@ def create_serving_set(dish_id: int, data: DishServingSetCreate, db: Session = D
     if data.serving_mode:
         if data.dishware_type not in ("disposable", "real"):
             raise HTTPException(422, "יש לבחור חד פעמי או אמיתי")
-        if not data.items or any(not item.tool_id for item in data.items):
-            raise HTTPException(422, "יש לקשר לפחות כלי אחד מהמלאי")
+        if any(not item.tool_id for item in data.items):
+            raise HTTPException(422, "יש לבחור כלי מהמלאי בכל שורה")
     from app.models.tool import Tool
     for item in data.items:
         if item.tool_id and not db.query(Tool).filter(Tool.id == item.tool_id, Tool.is_deleted == False).first():
@@ -232,8 +252,8 @@ def update_serving_set(dish_id: int, set_id: int, data: DishServingSetCreate, db
     if data.serving_mode:
         if data.dishware_type not in ("disposable", "real"):
             raise HTTPException(422, "יש לבחור חד פעמי או אמיתי")
-        if not data.items or any(not item.tool_id for item in data.items):
-            raise HTTPException(422, "יש לקשר לפחות כלי אחד מהמלאי")
+        if any(not item.tool_id for item in data.items):
+            raise HTTPException(422, "יש לבחור כלי מהמלאי בכל שורה")
     from app.models.tool import Tool
     for item in data.items:
         if item.tool_id and not db.query(Tool).filter(Tool.id == item.tool_id, Tool.is_deleted == False).first():

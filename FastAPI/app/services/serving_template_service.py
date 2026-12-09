@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.dish_types import DISH_TYPES
 from app.core.enums import ToolCategory, ToolSubCategory
-from app.models.calculation import DishServingSet, DishTypeServingTemplate, ServingTemplate, ServingTemplateItem
+from app.models.calculation import DishServingSet, DishServingSetItem, DishTypeServingTemplate, ServingTemplate, ServingTemplateItem
 from app.models.dish import Dish
 from app.models.tool import Tool
 
@@ -123,11 +123,14 @@ class ServingTemplateService:
         return template
 
     def serialize(self, template: ServingTemplate) -> dict:
-        used = self.db.query(DishServingSet.dish_id).filter(DishServingSet.template_id == template.id).distinct().count()
+        dish_names = sorted({name for (name,) in self.db.query(Dish.name).join(DishServingSet, DishServingSet.dish_id == Dish.id)
+                             .filter(DishServingSet.template_id == template.id, Dish.is_deleted == False)})  # noqa: E712
+        mode_label = {"personal": "אישית", "central": "מרכזית"}
         return {
             "id": template.id, "name": template.name, "serving_mode": template.serving_mode, "notes": template.notes,
-            "used_by_dishes": used,
-            "dish_types": [row.dish_type for row in self.db.query(DishTypeServingTemplate).filter(
+            "used_by_dishes": len(dish_names), "used_by_dish_names": dish_names,
+            "dish_types": [f"{row.dish_type} ({mode_label.get(row.serving_mode, row.serving_mode)})"
+                           for row in self.db.query(DishTypeServingTemplate).filter(
                 DishTypeServingTemplate.template_id == template.id, DishTypeServingTemplate.is_deleted == False)],  # noqa: E712
             "items": [{"id": i.id, "tool_id": i.tool_id, "tool_name": i.tool.name if i.tool else None,
                        "dishware_type": i.dishware_type, "quantity": i.quantity, "quantity_basis": i.quantity_basis}
@@ -173,14 +176,20 @@ class ServingTemplateService:
         self._validate(data)
         template = self.get(template_id)
         template.name, template.notes = data["name"].strip(), data.get("notes")
-        if template.serving_mode != data["serving_mode"]:
-            # Linked dish sets carry the mode; keep them in step (one per dishware and mode).
-            for row in self.db.query(DishServingSet).filter(DishServingSet.template_id == template.id):
-                row.serving_mode = data["serving_mode"]
-            template.serving_mode = data["serving_mode"]
+        # The template's mode is its suggested use; a dish that linked it for a mode keeps that mode.
+        template.serving_mode = data["serving_mode"]
         self._set_items(template, data["items"])
+        existing_kinds = {item.dishware_type for item in template.items}
         for row in self.db.query(DishServingSet).filter(DishServingSet.template_id == template.id):
             row.name = template.name
+        # A linked dish gets a row for a dishware kind the template newly covers.
+        linked = self.db.query(DishServingSet).filter(DishServingSet.template_id == template.id).all()
+        for dish_id, mode in {(row.dish_id, row.serving_mode) for row in linked}:
+            have = {row.dishware_type for row in linked if row.dish_id == dish_id and row.serving_mode == mode}
+            for kind in sorted(existing_kinds - have):
+                self.db.add(DishServingSet(dish_id=dish_id, name=template.name, set_type="serving", dishware_type=kind,
+                                           serving_mode=mode, template_id=template.id, is_default=True,
+                                           notes="מקושר לצירוף כלים מההגדרות"))
         self.db.commit()
         return self.serialize(template)
 
@@ -193,21 +202,99 @@ class ServingTemplateService:
 
     # ── dish types ────────────────────────────────────────────────────
     def dish_type_defaults(self) -> list[dict]:
-        links = {row.dish_type: row.template_id for row in self.db.query(DishTypeServingTemplate).filter(
+        """One row per dish type: its default template for personal and for central serving."""
+        links = {(row.dish_type, row.serving_mode): row.template_id for row in self.db.query(DishTypeServingTemplate).filter(
             DishTypeServingTemplate.is_deleted == False)}  # noqa: E712
-        return [{"dish_type": t, "template_id": links.get(t)} for t in DISH_TYPES]
+        return [{"dish_type": t, "personal_template_id": links.get((t, "personal")),
+                 "central_template_id": links.get((t, "central"))} for t in DISH_TYPES]
 
     def set_dish_type_defaults(self, rows: list[dict]) -> list[dict]:
         for row in rows:
-            dish_type, template_id = row.get("dish_type"), row.get("template_id")
+            dish_type = row.get("dish_type")
             if dish_type not in DISH_TYPES:
                 _error("סוג מנה לא מוכר")
-            self.db.query(DishTypeServingTemplate).filter(DishTypeServingTemplate.dish_type == dish_type).delete()
-            if template_id:
-                self.get(template_id)
-                self.db.add(DishTypeServingTemplate(dish_type=dish_type, template_id=template_id))
+            for mode in MODES:
+                key = f"{mode}_template_id"
+                if key not in row:
+                    continue
+                template_id = row.get(key)
+                self.db.query(DishTypeServingTemplate).filter(DishTypeServingTemplate.dish_type == dish_type,
+                                                              DishTypeServingTemplate.serving_mode == mode).delete()
+                if template_id:
+                    self.get(template_id)
+                    self.db.add(DishTypeServingTemplate(dish_type=dish_type, serving_mode=mode, template_id=template_id))
         self.db.commit()
         return self.dish_type_defaults()
+
+    def type_default(self, dish_type: str | None, mode: str) -> ServingTemplate | None:
+        if not dish_type:
+            return None
+        row = self.db.query(DishTypeServingTemplate).filter(
+            DishTypeServingTemplate.dish_type == dish_type, DishTypeServingTemplate.serving_mode == mode,
+            DishTypeServingTemplate.is_deleted == False).first()  # noqa: E712
+        return row.template if row and row.template and not row.template.is_deleted else None
+
+    # ── a dish's serving per mode (user 2026-12-09: one simple choice per serving mode) ──
+    def _dish(self, dish_id: int) -> Dish:
+        dish = self.db.query(Dish).filter(Dish.id == dish_id, Dish.is_deleted == False).first()  # noqa: E712
+        if not dish:
+            _error("מנה לא נמצאה", 404)
+        return dish
+
+    def _mode_sets(self, dish_id: int, mode: str) -> list[DishServingSet]:
+        return self.db.query(DishServingSet).filter(DishServingSet.dish_id == dish_id, DishServingSet.set_type == "serving",
+                                                    DishServingSet.serving_mode == mode).order_by(DishServingSet.id).all()
+
+    def set_dish_mode(self, dish_id: int, mode: str, template_id: int | None) -> list[DishServingSet]:
+        """Replace the dish's serving for one mode: link a template (any template, used for this mode),
+        or clear it (None: the dish falls back to its dish type's default)."""
+        if mode not in MODES:
+            _error("יש לבחור הגשה אישית או מרכזית")
+        self._dish(dish_id)
+        template = self.get(template_id) if template_id else None
+        for row in self._mode_sets(dish_id, mode):
+            self.db.delete(row)
+        self.db.flush()
+        created = []
+        if template:
+            for kind in DISHWARE:
+                row = DishServingSet(dish_id=dish_id, name=template.name, set_type="serving", dishware_type=kind,
+                                     serving_mode=mode, template_id=template.id, is_default=True,
+                                     notes="מקושר לצירוף כלים מההגדרות")
+                self.db.add(row)
+                created.append(row)
+        self.db.commit()
+        return created
+
+    def customize_dish_mode(self, dish_id: int, mode: str) -> list[DishServingSet]:
+        """Make the dish's tools for one mode its own editable copy (from its linked template, else from
+        its dish type's default, else empty), one row per dishware kind."""
+        if mode not in MODES:
+            _error("יש לבחור הגשה אישית או מרכזית")
+        dish = self._dish(dish_id)
+        rows = {row.dishware_type: row for row in self._mode_sets(dish_id, mode)}
+        source = next((self.db.get(ServingTemplate, row.template_id) for row in rows.values() if row.template_id), None)
+        if source is None and not rows:
+            source = self.type_default(dish.dish_type, mode)
+        result = []
+        for kind in DISHWARE:
+            row = rows.get(kind)
+            if row is None:
+                row = DishServingSet(dish_id=dish_id, set_type="serving", dishware_type=kind, serving_mode=mode, is_default=True)
+                self.db.add(row)
+            if row.template_id or row.id is None:
+                template = self.db.get(ServingTemplate, row.template_id) if row.template_id else source
+                row.items.clear()
+                for item in (template.items if template else []):
+                    if item.dishware_type == kind:
+                        row.items.append(DishServingSetItem(tool_id=item.tool_id, name=item.tool.name if item.tool else None,
+                                                            quantity=item.quantity, quantity_basis=item.quantity_basis))
+                row.name = f"{template.name} (מותאם למנה)" if template else "כלים מיוחדים למנה"
+                row.template_id = None
+                row.notes = None
+            result.append(row)
+        self.db.commit()
+        return result
 
     # ── dishes ────────────────────────────────────────────────────────
     def apply_to_dish(self, dish_id: int, template_id: int) -> list[DishServingSet]:
@@ -279,10 +366,11 @@ class ServingTemplateService:
             dish.dish_type = dish_type
             stats["by_menu" if source == "menu" else "by_name"] += 1
         by_name = {t.name: t for t in self._active()}
-        existing = {row.dish_type for row in self.db.query(DishTypeServingTemplate).filter(DishTypeServingTemplate.is_deleted == False)}  # noqa: E712
+        existing = {(row.dish_type, row.serving_mode) for row in self.db.query(DishTypeServingTemplate).filter(DishTypeServingTemplate.is_deleted == False)}  # noqa: E712
         for dish_type, template_name in DEFAULT_TEMPLATE_BY_TYPE.items():
-            if dish_type not in existing and template_name in by_name:
-                self.db.add(DishTypeServingTemplate(dish_type=dish_type, template_id=by_name[template_name].id))
+            template = by_name.get(template_name)
+            if template and (dish_type, template.serving_mode) not in existing:
+                self.db.add(DishTypeServingTemplate(dish_type=dish_type, serving_mode=template.serving_mode, template_id=template.id))
                 stats["defaults_set"].append(dish_type)
         self.db.commit()
         return stats
