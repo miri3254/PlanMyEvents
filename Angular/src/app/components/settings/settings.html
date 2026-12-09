@@ -812,14 +812,14 @@
       </ng-template>
       <div class="grid">
         <div class="col-12 md:col-6">
-          <p-card header="יבוא ויצוא הגדרות" styleClass="h-full">
+          <p-card header="שמירה ושחזור של ההגדרות" styleClass="h-full">
             <div class="flex flex-column gap-3">
               <p class="text-600">
                 אפשרות לשמור ולשחזר הגדרות מקובץ חיצוני
               </p>
               
               <p-button 
-                label="יצא הגדרות" 
+                label="שמירת ההגדרות לקובץ" 
                 icon="pi pi-download"
                 (onClick)="exportSettings()"
                 severity="info"
@@ -827,7 +827,7 @@
               </p-button>
 
               <div class="flex flex-column gap-2">
-                <label class="font-medium">יבא הגדרות מקובץ:</label>
+                <label class="font-medium">שחזור הגדרות מקובץ שמור:</label>
                 <input 
                   type="file" 
                   accept=".json"
