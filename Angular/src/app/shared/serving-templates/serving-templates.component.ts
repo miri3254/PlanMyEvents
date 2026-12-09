@@ -53,9 +53,7 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
     <div class="st-toolbar">
       <input pInputText [(ngModel)]="search" placeholder="חיפוש ערכה לפי שם" class="st-search" />
       <p-button label="ערכה חדשה" icon="pi pi-plus" size="small" (onClick)="addTemplate()"></p-button>
-      <p-button label="ייבוא הערכות מהאקסל" icon="pi pi-file-import" size="small" [outlined]="true"
-        [loading]="importing" (onClick)="importWorkbook()"
-        pTooltip="יוצר את הערכות מגיליונות חישוב כלים באקסל. ערכה שכבר קיימת לא משתנה. כלי שחסר במלאי נוצר בכמות 0."></p-button>
+      <span class="st-saved" *ngIf="savedNote" aria-live="polite"><i class="pi pi-check"></i> {{ savedNote }}</span>
     </div>
     <app-undo-bar #undoBar></app-undo-bar>
     <div class="st-card st-summary" *ngFor="let t of visibleTemplates()" [class.st-open]="expanded[key(t)]">
@@ -68,22 +66,23 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
       </div>
       <ng-container *ngIf="expanded[key(t)]">
       <div class="st-row">
-        <input pInputText [(ngModel)]="t.name" placeholder="שם הערכה" class="st-name" />
-        <p-select [options]="modeOptions" optionLabel="label" optionValue="value" [(ngModel)]="t.serving_mode" appendTo="body"
+        <input pInputText [(ngModel)]="t.name" (ngModelChange)="autosave(t)" placeholder="שם הערכה" class="st-name" />
+        <p-select [options]="modeOptions" optionLabel="label" optionValue="value" [(ngModel)]="t.serving_mode" (ngModelChange)="autosave(t)" appendTo="body"
           pTooltip="לאיזו הגשה הערכה מיועדת בדרך כלל. מנה יכולה לבחור אותה לכל צורת הגשה."></p-select>
         <span class="st-used" *ngIf="t.used_by_dishes">בשימוש ב-{{ t.used_by_dishes }} מנות</span>
         <span class="st-used" *ngIf="t.dish_types?.length">ברירת מחדל ל: {{ t.dish_types!.join(', ') }}</span>
         <label class="st-adv"><input type="checkbox" [(ngModel)]="advanced[key(t)]"> מתקדם</label>
+        <span class="st-used">כל שינוי נשמר אוטומטית</span>
       </div>
       <div class="st-kinds">
         <div class="st-kind" *ngFor="let kind of kinds">
           <strong>{{ kind === 'real' ? 'כלים אמיתיים' : 'חד פעמי' }}</strong>
           <div class="st-item" *ngFor="let item of itemsOf(t, kind)">
-            <p-select [options]="toolOptions(kind)" optionLabel="label" optionValue="value" [(ngModel)]="item.tool_id"
+            <p-select [options]="toolOptions(kind)" optionLabel="label" optionValue="value" [(ngModel)]="item.tool_id" (ngModelChange)="autosave(t)"
               [filter]="true" filterBy="label" placeholder="בחירת כלי מהמלאי" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="st-tool"></p-select>
             <ng-container *ngIf="advanced[key(t)]">
-              <input type="number" min="0" step="0.5" [(ngModel)]="item.quantity" class="st-qty" aria-label="כמות" />
-              <p-select [options]="basisOptions" optionLabel="label" optionValue="value" [(ngModel)]="item.quantity_basis" appendTo="body"></p-select>
+              <input type="number" min="0" step="0.5" [(ngModel)]="item.quantity" (ngModelChange)="autosave(t)" class="st-qty" aria-label="כמות" />
+              <p-select [options]="basisOptions" optionLabel="label" optionValue="value" [(ngModel)]="item.quantity_basis" (ngModelChange)="autosave(t)" appendTo="body"></p-select>
             </ng-container>
             <p-button icon="pi pi-times" [text]="true" severity="danger" size="small" (onClick)="removeItem(t, item)" ariaLabel="הסרה"></p-button>
           </div>
@@ -91,18 +90,18 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
         </div>
       </div>
       <div class="st-row st-actions">
-        <p-button label="שמירה" icon="pi pi-save" size="small" severity="success" [loading]="saving === t" (onClick)="saveTemplate(t)"></p-button>
+        <p-button label="סגירה" icon="pi pi-check" size="small" [outlined]="true" (onClick)="closeEdit(t)"></p-button>
         <p-button *ngIf="confirmDelete !== t" label="מחיקה" icon="pi pi-trash" size="small" severity="danger" [text]="true" (onClick)="confirmDelete = t"></p-button>
         <ng-container *ngIf="confirmDelete === t">
           <span class="st-warn">{{ deleteWarning(t) }}למחוק?</span>
           <p-button label="כן, למחוק" size="small" severity="danger" (onClick)="deleteTemplate(t)"></p-button>
           <p-button label="ביטול" size="small" [text]="true" (onClick)="confirmDelete = null"></p-button>
         </ng-container>
-        <p-button label="ביטול שינויים" size="small" [text]="true" (onClick)="closeEdit(t)"></p-button>
+        <p-button label="ביטול השינויים שעשיתי עכשיו" size="small" [text]="true" (onClick)="revertEdit(t)"></p-button>
       </div>
       </ng-container>
     </div>
-    <p *ngIf="!templates.length" class="st-empty">עדיין אין ערכות. אפשר לייבא את הערכות מהאקסל או להוסיף ערכה חדשה.</p>
+    <p *ngIf="!templates.length" class="st-empty">עדיין אין ערכות. אפשר להוסיף ערכה חדשה.</p>
   </ng-container>
 
   <ng-container *ngIf="section === 'defaults'">
@@ -115,14 +114,14 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
       <tbody>
         <tr *ngFor="let row of defaults">
           <td class="st-type">{{ row.dish_type }}</td>
-          <td><p-select [options]="templateOptions('personal')" optionLabel="label" optionValue="value" [(ngModel)]="row.personal_template_id"
+          <td><p-select [options]="templateOptions('personal')" optionLabel="label" optionValue="value" [(ngModel)]="row.personal_template_id" (ngModelChange)="saveDefaults()"
             [filter]="true" filterBy="label" [showClear]="true" placeholder="ללא" appendTo="body" styleClass="st-tool"></p-select></td>
-          <td><p-select [options]="templateOptions('central')" optionLabel="label" optionValue="value" [(ngModel)]="row.central_template_id"
+          <td><p-select [options]="templateOptions('central')" optionLabel="label" optionValue="value" [(ngModel)]="row.central_template_id" (ngModelChange)="saveDefaults()"
             [filter]="true" filterBy="label" [showClear]="true" placeholder="ללא" appendTo="body" styleClass="st-tool"></p-select></td>
         </tr>
       </tbody>
     </table>
-    <p-button label="שמירת ברירות המחדל" icon="pi pi-save" size="small" severity="success" (onClick)="saveDefaults()"></p-button>
+    <p class="st-used">כל בחירה נשמרת אוטומטית. <span class="st-saved" *ngIf="savedNote" aria-live="polite"><i class="pi pi-check"></i> {{ savedNote }}</span></p>
   </ng-container>
   </div>`,
   styles: [`
@@ -147,6 +146,7 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
     .st-head { margin: 0; }
     .st-chip { font-size: .8rem; padding: .1rem .55rem; border-radius: var(--radius-pill); background: var(--surface-hover); }
     :host ::ng-deep .st-edit { margin-inline-start: auto; }
+    .st-saved { font-size: .85rem; color: var(--success-dark, #1f7a3a); }
     .st-defaults { border-collapse: collapse; margin-bottom: .75rem; }
     .st-defaults th, .st-defaults td { padding: .35rem .5rem; text-align: start; border-bottom: 1px solid var(--border); }
   `]
@@ -163,7 +163,9 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
   expanded: Record<string, boolean> = {};
   saving: ServingTemplate | null = null;
   confirmDelete: ServingTemplate | null = null;
-  importing = false;
+  savedNote = '';
+  private savedTimer?: ReturnType<typeof setTimeout>;
+  private readonly autosaveTimers = new Map<ServingTemplate, ReturnType<typeof setTimeout>>();
   readonly kinds: Kind[] = ['disposable', 'real'];
   readonly basisOptions = QUANTITY_BASIS_OPTIONS;
   readonly modeOptions = [{ value: 'central', label: 'הגשה מרכזית' }, { value: 'personal', label: 'הגשה אישית' }];
@@ -199,8 +201,18 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.autosaveTimers.forEach(timer => clearTimeout(timer));
+    clearTimeout(this.savedTimer);
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  /** A short "saved" note instead of a toast for every change (user 2026-12-09: saving is automatic everywhere). */
+  private noteSaved(text = 'נשמר'): void {
+    this.savedNote = text;
+    clearTimeout(this.savedTimer);
+    this.savedTimer = setTimeout(() => { this.savedNote = ''; this.refresh(); }, 2500);
+    this.refresh();
   }
 
   key(t: ServingTemplate): string {
@@ -231,16 +243,25 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
     this.expanded[this.key(t)] = true;
   }
 
-  /** Close without saving: unsaved edits are thrown away (a new, unsaved kit is removed). */
+  /** Close the editor: changes are already saved (a new kit with no name or no tool yet is dropped). */
   closeEdit(t: ServingTemplate): void {
+    this.flush(t);
     this.expanded[this.key(t)] = false;
-    if (!t.id) {
-      this.templates = this.templates.filter(row => row !== t);
-      return;
-    }
-    const original = this.originals.get(t);
-    if (original) this.templates[this.templates.indexOf(t)] = original;
     this.originals.delete(t);
+    if (!t.id && !this.isValid(t)) this.templates = this.templates.filter(row => row !== t);
+  }
+
+  /** Put the kit back as it was when the editor opened, and save that. */
+  revertEdit(t: ServingTemplate): void {
+    clearTimeout(this.autosaveTimers.get(t));
+    this.autosaveTimers.delete(t);
+    this.expanded[this.key(t)] = false;
+    const original = this.originals.get(t);
+    this.originals.delete(t);
+    if (!t.id) { this.templates = this.templates.filter(row => row !== t); return; }
+    if (!original) return;
+    Object.assign(t, original);
+    this.saveTemplate(t);
   }
 
   deleteWarning(t: ServingTemplate): string {
@@ -274,23 +295,43 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
 
   removeItem(t: ServingTemplate, item: ServingTemplateItem): void {
     t.items.splice(t.items.indexOf(item), 1);
+    this.autosave(t);
+  }
+
+  private isValid(t: ServingTemplate): boolean {
+    return !!t.name?.trim() && t.items.some(i => i.tool_id);
+  }
+
+  /** Every change is saved by itself, shortly after typing stops; a kit is saved once it has a name and a tool. */
+  autosave(t: ServingTemplate): void {
+    clearTimeout(this.autosaveTimers.get(t));
+    this.autosaveTimers.set(t, setTimeout(() => this.flush(t), 700));
+  }
+
+  private flush(t: ServingTemplate): void {
+    if (!this.autosaveTimers.has(t)) return;
+    if (this.saving === t) { this.autosave(t); return; }  // a save is on its way: try again after it
+    clearTimeout(this.autosaveTimers.get(t));
+    this.autosaveTimers.delete(t);
+    if (this.isValid(t)) this.saveTemplate(t);
   }
 
   saveTemplate(t: ServingTemplate): void {
     const items = t.items.filter(i => i.tool_id);
-    if (!t.name.trim() || !items.length) {
-      this.messages.add({ severity: 'warn', summary: 'יש להזין שם ולבחור לפחות כלי אחד מהמלאי' });
-      return;
-    }
+    if (!this.isValid(t)) return;
     this.saving = t;
     this.api.save({ ...t, items }).pipe(takeUntil(this.destroy$)).subscribe({
       next: saved => {
-        this.templates[this.templates.indexOf(t)] = saved;
-        this.originals.delete(t);
-        this.expanded[this.key(saved)] = false;
+        // Keep the object being edited (its inputs stay bound); take the server's id and usage.
+        const key = this.key(t);
+        t.id = saved.id;
+        t.used_by_dishes = saved.used_by_dishes;
+        t.used_by_dish_names = saved.used_by_dish_names;
+        t.dish_types = saved.dish_types;
+        if (this.expanded[key]) this.expanded[this.key(t)] = true;
+        if (this.advanced[key]) this.advanced[this.key(t)] = true;
         this.saving = null;
-        this.messages.add({ severity: 'success', summary: 'הערכה נשמרה' });
-        this.refresh();
+        this.noteSaved(`"${t.name}" נשמרה`);
       },
       error: err => {
         this.saving = null;
@@ -324,23 +365,11 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
     this.api.saveDishTypeDefaults(this.defaults).pipe(takeUntil(this.destroy$)).subscribe({
       next: rows => {
         this.defaults = rows;
-        this.messages.add({ severity: 'success', summary: 'ברירות המחדל לפי סוג מנה נשמרו' });
+        this.noteSaved('ברירות המחדל נשמרו');
         this.api.list().pipe(takeUntil(this.destroy$)).subscribe(list => { this.templates = list; this.refresh(); });
       },
       error: () => this.messages.add({ severity: 'error', summary: 'ברירות המחדל לא נשמרו' }),
     });
   }
 
-  importWorkbook(): void {
-    this.importing = true;
-    this.api.importWorkbook().pipe(takeUntil(this.destroy$)).subscribe({
-      next: stats => {
-        this.importing = false;
-        this.messages.add({ severity: 'success', summary: 'הייבוא הסתיים',
-          detail: `נוספו ${stats.templates_created} ערכות${stats.templates_skipped ? `, ${stats.templates_skipped} כבר היו` : ''}${stats.tools_created ? `, נוצרו ${stats.tools_created} כלים חדשים במלאי (כמות 0)` : ''}` });
-        this.ngOnInit();
-      },
-      error: () => { this.importing = false; this.refresh(); this.messages.add({ severity: 'error', summary: 'הייבוא נכשל' }); },
-    });
-  }
 }

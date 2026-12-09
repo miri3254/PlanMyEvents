@@ -363,7 +363,44 @@ export class ToolsComponent implements OnInit, OnDestroy {
 
   editTool(tool: Tool): void {
     this.tool = { ...tool };
+    this.mergeTargetId = null;
     this.toolDialog = true;
+  }
+
+  mergeTargetId: number | null = null;
+  merging = false;
+
+  /** Tools this one can be merged into: same kind (disposable with disposable, real with real). */
+  mergeOptions(): { label: string; value: number }[] {
+    const current = this.tool;
+    return this.tools
+      .filter(t => t.id !== current.id && (!current.subCategory || !t.subCategory || t.subCategory === current.subCategory))
+      .map(t => ({ label: `${t.name}${t.quantityInStock ? ` (במלאי ${t.quantityInStock})` : ''}`, value: t.id }));
+  }
+
+  mergeTool(): void {
+    const source = this.tool;
+    const target = this.tools.find(t => t.id === this.mergeTargetId);
+    if (!source?.id || !target) return;
+    this.confirmationService.confirm({
+      message: `"${source.name}" יאוחד לתוך "${target.name}": המלאי יתחבר, וכל הערכות, עריכות השולחן והאירועים יעברו ל"${target.name}". "${source.name}" יימחק מהרשימה.`,
+      header: 'איחוד כלים',
+      icon: 'pi pi-clone',
+      acceptLabel: 'איחוד',
+      rejectLabel: 'ביטול',
+      accept: () => {
+        this.merging = true;
+        this.toolService.mergeTool(source.id, target.id).pipe(takeUntil(this.destroy$), finalize(() => this.merging = false)).subscribe({
+          next: result => {
+            this.messageService.add({ severity: 'success', summary: 'הכלים אוחדו', detail: result.message, life: 4000 });
+            this.toolDialog = false;
+            this.loadTools();
+          },
+          error: err => this.messageService.add({ severity: 'error', summary: 'האיחוד נכשל',
+            detail: typeof err?.error?.detail === 'string' ? err.error.detail : (err?.error?.message || ''), life: 5000 }),
+        });
+      }
+    });
   }
 
   viewToolDetails(tool: Tool): void {

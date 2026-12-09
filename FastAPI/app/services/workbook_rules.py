@@ -38,7 +38,7 @@ for key, name, divisor, column in [
 
 PRESETS['salad_liters'] = dict(key='salad_liters', name='סלט לשליחה — ליטר לכל 3 שולחנות',
     factor=1, divisor=24, unit='ליטר', sheet=SALAD_SHEET, cell='C3:C4', group='סלטים לשליחה', audience_fraction=1)
-PRESETS['salad_women_liters'] = dict(key='salad_women_liters', name='סלט לנשים — חצי מהכמות לפי האקסל',
+PRESETS['salad_women_liters'] = dict(key='salad_women_liters', name='סלט לנשים — חצי מהכמות',
     factor=1, divisor=24, unit='ליטר', sheet=SALAD_SHEET, cell='C8:C9', group='סלטים לשליחה', audience_fraction=.5)
 
 def calculate_preset(key, guests, profile, params=None):

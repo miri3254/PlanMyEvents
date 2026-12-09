@@ -153,6 +153,9 @@ export class DishesComponent implements OnInit, OnDestroy {
   workbookPresets: WorkbookPreset[] = [];
   workbookPresetKey = '';
   dishCalculationRules: Array<DishCalculationRule & { paramsJson?: string }> = [];
+  ruleSavedNote = '';
+  private ruleSavedTimer?: ReturnType<typeof setTimeout>;
+  private readonly ruleTimers = new Map<DishCalculationRule, ReturnType<typeof setTimeout>>();
 
   // Menu mapping state
   allCategoriesGrouped: any[] = [];
@@ -212,7 +215,7 @@ export class DishesComponent implements OnInit, OnDestroy {
     this.loadLookupData();
     this.loadCategoriesGrouped();
     this.loadUnitConversions();
-    this.dishService.getWorkbookPresets().pipe(takeUntil(this.destroy$)).subscribe({next: presets => this.workbookPresets = presets, error: () => this.messageService.add({severity: 'error', summary: 'לא ניתן לטעון את נוסחאות האקסל'})});
+    this.dishService.getWorkbookPresets().pipe(takeUntil(this.destroy$)).subscribe({next: presets => this.workbookPresets = presets, error: () => this.messageService.add({severity: 'error', summary: 'לא ניתן לטעון את החישובים המוכנים'})});
 
     this.products$.pipe(takeUntil(this.destroy$)).subscribe(products => {
       this.products = products;
@@ -985,24 +988,45 @@ export class DishesComponent implements OnInit, OnDestroy {
       params: {formula_key: preset.key, factor: preset.factor, divisor: preset.divisor,
         unit: preset.unit || '', audience_fraction: preset.audience_fraction, round_up: false,
         source_sheet: preset.sheet, source_cell: preset.cell}});
+    this.workbookPresetKey = '';
+    this.autosaveRule(this.dishCalculationRules[this.dishCalculationRules.length - 1], true);
   }
 
   addDishCalculationRule(): void {
     this.dishCalculationRules.push({ rule_type: 'custom_product', is_active: true, params: {}, paramsJson: '{}' });
   }
 
-  saveDishCalculationRule(rule: DishCalculationRule & { paramsJson?: string }): void {
+  /** Quantity rules save by themselves (user 2026-12-09), shortly after typing stops. A rule that is not
+   * complete yet (no unit, invalid parameters) waits quietly until it is. */
+  autosaveRule(rule: DishCalculationRule & { paramsJson?: string }, now = false): void {
+    clearTimeout(this.ruleTimers.get(rule));
+    this.ruleTimers.set(rule, setTimeout(() => { this.ruleTimers.delete(rule); this.saveDishCalculationRule(rule); }, now ? 0 : 800));
+  }
+
+  saveDishCalculationRule(rule: DishCalculationRule & { paramsJson?: string; _saving?: boolean }): void {
     if (!this.editingDish?.id) return;
-    try { if (rule.rule_type !== 'workbook') rule.params = JSON.parse(rule.paramsJson || '{}'); }
-    catch { this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: 'JSON לא תקין בפרמטרי החוק' }); return; }
+    if (rule._saving) { this.autosaveRule(rule); return; }
+    if (rule.rule_type !== 'workbook') {
+      try { rule.params = JSON.parse(rule.paramsJson || '{}'); } catch { return; }
+    } else if (!Number(rule.params?.['divisor'])) {
+      return;
+    }
+    rule._saving = true;
     this.dishService.saveCalculationRule(this.editingDish.id, rule).pipe(takeUntil(this.destroy$)).subscribe({next: saved => {
-      const index = this.dishCalculationRules.indexOf(rule);
-      this.dishCalculationRules[index] = { ...saved, paramsJson: JSON.stringify(saved.params || {}, null, 2) };
-      this.messageService.add({severity: 'success', summary: 'החישוב נשמר'});
-    }, error: err => this.messageService.add({severity: 'error', summary: 'החישוב לא נשמר', detail: typeof err?.error?.detail === 'string' ? err.error.detail : 'בדקו שהכמות והמחלק תקינים ונסו שוב'})});
+      rule._saving = false;
+      if (!rule.id) rule.id = saved.id;
+      this.ruleSavedNote = 'נשמר';
+      clearTimeout(this.ruleSavedTimer);
+      this.ruleSavedTimer = setTimeout(() => this.ruleSavedNote = '', 2500);
+    }, error: err => {
+      rule._saving = false;
+      this.messageService.add({severity: 'error', summary: 'החישוב לא נשמר', detail: typeof err?.error?.detail === 'string' ? err.error.detail : 'בדקו שהכמות והמחלק תקינים'});
+    }});
   }
 
   deleteDishCalculationRule(rule: DishCalculationRule): void {
+    clearTimeout(this.ruleTimers.get(rule));
+    this.ruleTimers.delete(rule);
     const index = this.dishCalculationRules.indexOf(rule);
     if (!rule.id) { this.dishCalculationRules.splice(index, 1); return; }
     this.dishService.deleteCalculationRule(this.editingDish!.id, rule.id).pipe(takeUntil(this.destroy$)).subscribe(() => this.dishCalculationRules.splice(index, 1));

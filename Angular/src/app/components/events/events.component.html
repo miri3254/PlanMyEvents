@@ -640,18 +640,30 @@
             </div>
             <p-button label="שמור הגדרות" icon="pi pi-save" size="small" [disabled]="hasInvalidRollSplits()" (onClick)="saveCalculationSettings()"></p-button>
           </div>
-          <div class="manual-tools-editor">
-            <div class="calculation-header"><strong>כלים נוספים ידנית</strong><button type="button" (click)="addManualTool()">הוסף כלי</button></div>
-            <div class="manual-tool-row" *ngFor="let row of manualCalculationTools; let i = index">
+          <div class="manual-tools-editor extra-tools">
+            <div class="extra-tools-head">
+              <div>
+                <strong><i class="pi pi-plus-circle"></i> כלים נוספים לאירוע</strong>
+                <p class="extra-tools-hint">כלי שלא מגיע מהמנות או מעריכת השולחן (למשל מגש נוסף לבר). כל שינוי נשמר אוטומטית ונכנס לרשימת הציוד.</p>
+              </div>
+              <span class="extra-tools-saved" aria-live="polite">
+                <ng-container *ngIf="manualToolsSaving; else manualSavedState"><i class="pi pi-spin pi-spinner"></i> שומר…</ng-container>
+                <ng-template #manualSavedState><ng-container *ngIf="manualToolsSaved"><i class="pi pi-check"></i> נשמר</ng-container></ng-template>
+              </span>
+            </div>
+            <div class="extra-tool-card" *ngFor="let row of manualCalculationTools; let i = index">
               <p-select [options]="availableTools" optionLabel="name" optionValue="id" [(ngModel)]="row.tool_id"
                 (ngModelChange)="onManualToolSelectionChange(row)" [filter]="true" filterBy="name" [showClear]="true"
-                placeholder="ללא כלי מקושר" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="tool-picker"></p-select>
-              <input [(ngModel)]="row.name" placeholder="שם חופשי / שם כלי">
-              <input type="number" min="1" [(ngModel)]="row.quantity">
-              <label><input type="checkbox" [(ngModel)]="row.is_reusable"> רב־פעמי</label>
-              <input [(ngModel)]="row.notes" placeholder="הערה"><button type="button" (click)="removeManualTool(i)">הסר</button>
+                placeholder="בחירת כלי מהמלאי" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="tool-picker"></p-select>
+              <input *ngIf="!row.tool_id" pInputText [(ngModel)]="row.name" (ngModelChange)="autosaveManualTools()" placeholder="או שם חופשי" aria-label="שם חופשי">
+              <label class="extra-tool-qty">כמות
+                <input type="number" min="1" [(ngModel)]="row.quantity" (ngModelChange)="autosaveManualTools()" aria-label="כמות">
+              </label>
+              <label class="extra-tool-check" *ngIf="!row.tool_id"><input type="checkbox" [(ngModel)]="row.is_reusable" (ngModelChange)="autosaveManualTools()"> חוזר אחרי האירוע</label>
+              <input pInputText [(ngModel)]="row.notes" (ngModelChange)="autosaveManualTools()" placeholder="הערה (לא חובה)" aria-label="הערה" class="extra-tool-note">
+              <p-button icon="pi pi-trash" [text]="true" severity="danger" size="small" ariaLabel="הסרה" (onClick)="removeManualTool(i)"></p-button>
             </div>
-            <button type="button" (click)="saveManualTools()">שמור כלים ידניים</button>
+            <p-button label="הוספת כלי" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addManualTool()"></p-button>
           </div>
           <h5 *ngIf="summary.product_requirements.length">שתייה, לחמניות ונלווים – חישוב אוטומטי (רשימת הקניות המלאה: כפתור "רשימת קניות PDF")</h5>
           <table class="calculation-table" *ngIf="summary.product_requirements.length">

@@ -39,6 +39,11 @@ export class ApiToolService extends BaseApiService {
     return this.put<ApiTool>(`/tools/${toolId}`, tool);
   }
 
+  /** Fold a duplicate into the tool that stays: stock added, every kit/menu/event link moved, duplicate deleted. */
+  mergeTool(toolId: number, targetId: number): Observable<{ message: string; success: boolean; count: number }> {
+    return this.post(`/tools/${toolId}/merge-into/${targetId}`, {});
+  }
+
   deleteTool(toolId: number): Observable<void> {
     return this.delete<void>(`/tools/${toolId}`);
   }

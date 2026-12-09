@@ -895,3 +895,10 @@
 .tools-tab-panel {
   background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg, 12px); padding: 1rem;
 }
+
+/* איחוד כלי כפול (2026-12-09) */
+.merge-box { margin-top: 1rem; padding: .75rem; border: 1px dashed var(--border); border-radius: var(--radius-md); }
+.merge-title { font-weight: 600; display: flex; gap: .4rem; align-items: center; }
+.merge-hint { margin: .25rem 0 .5rem; color: var(--muted-foreground); font-size: .85rem; }
+.merge-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+:host ::ng-deep .merge-select { min-width: 18rem; }
