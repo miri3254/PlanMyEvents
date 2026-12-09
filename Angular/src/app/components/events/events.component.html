@@ -509,6 +509,28 @@
             </dl>
             <p class="status-hint" *ngIf="!selectedEvent.basePricePerGuest && !selectedEvent.calculatedPrice">לתפריט לא הוגדר מחיר לסועד.</p>
           </section>
+
+          <section class="ov-card meals-card">
+            <h3><i class="pi pi-clone"></i> סעודות באירוע</h3>
+            <ng-container *ngIf="selectedEvent.meals?.length; else singleMeal">
+              <ul class="meals-list">
+                <li *ngFor="let meal of selectedEvent.meals" [class.meal-current]="meal.is_current">
+                  <div class="meal-main">
+                    <strong>{{ meal.menu_name || meal.menu_type }}</strong>
+                    <small>{{ meal.date | date:'EEEE d.M':undefined:'he' }}{{ meal.event_time ? ' · ' + meal.event_time : '' }} · {{ meal.guest_count }} סועדים · {{ meal.status }}</small>
+                  </div>
+                  <span class="meal-price">&#x20AA;{{ meal.price | number:'1.0-0' }}</span>
+                  <p-button *ngIf="!meal.is_current" label="פתיחה" size="small" [text]="true" (onClick)="openMeal(meal.id)"></p-button>
+                  <span *ngIf="meal.is_current" class="meal-here">כאן</span>
+                </li>
+              </ul>
+              <div class="meals-total"><span>סה״כ לכל הסעודות</span><strong>&#x20AA;{{ selectedEvent.mealsTotalPrice | number:'1.0-0' }}</strong></div>
+            </ng-container>
+            <ng-template #singleMeal>
+              <p class="status-hint">לאירוע יש סעודה אחת. לאירוע עם כמה סעודות (למשל ליל שבת ושבת יום), מוסיפים סעודה עם תפריט, מספר סועדים ושעה משלה. הפרטים, בעלי האירוע והמקום מועתקים.</p>
+            </ng-template>
+            <p-button label="הוספת סעודה נוספת" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="openMealDialog(selectedEvent)"></p-button>
+          </section>
         </div>
 
         <!-- עמודה 3: ניהול -->
@@ -1075,3 +1097,21 @@
   <p-toast position="top-right"></p-toast>
   <p-confirmDialog></p-confirmDialog>
 </div>
+
+<p-dialog header="סעודה נוספת לאירוע" [(visible)]="mealDialogVisible" [modal]="true" [style]="{ width: '30rem' }" [draggable]="false" appendTo="body">
+  <div class="meal-form" dir="rtl" *ngIf="selectedEvent">
+    <p class="status-hint">הסעודה תקבל את פרטי האירוע "{{ selectedEvent.name }}": בעלי האירוע, מקום וסוג כלים. לכל סעודה מנות, כלים ומחיר משלה.</p>
+    <label>תפריט
+      <p-select [options]="menuTemplateSelectItems" optionLabel="label" optionValue="value" [(ngModel)]="mealForm.menuType"
+        [filter]="true" filterBy="label" placeholder="בחירת תפריט" appendTo="body" styleClass="w-full"></p-select></label>
+    <div class="meal-form-row">
+      <label>תאריך <input pInputText type="date" [(ngModel)]="mealForm.date"></label>
+      <label>שעה <input pInputText type="time" [(ngModel)]="mealForm.time"></label>
+      <label>סועדים <input pInputText type="number" min="1" [(ngModel)]="mealForm.guestCount"></label>
+    </div>
+  </div>
+  <ng-template pTemplate="footer">
+    <p-button label="ביטול" severity="secondary" [outlined]="true" (onClick)="mealDialogVisible = false"></p-button>
+    <p-button label="הוספת הסעודה" icon="pi pi-check" [disabled]="!mealForm.menuType" [loading]="mealSaving" (onClick)="saveMeal(selectedEvent!)"></p-button>
+  </ng-template>
+</p-dialog>

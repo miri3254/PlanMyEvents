@@ -152,6 +152,9 @@ export interface EventDeliveryNoteSelection {
 export interface Event {
   id: number;
   name: string;
+  parentEventId?: number | null;
+  meals?: import('./api.models').ApiEventMeal[];
+  mealsTotalPrice?: number | null;
   eventCategory?: string;
   menuType: MenuType;
   date: Date | string;
