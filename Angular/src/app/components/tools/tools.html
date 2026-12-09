@@ -102,7 +102,7 @@
             </div>
 
             <p-button
-              *ngIf="searchValue || filterCategory !== 'הכל' || filterSubCategory !== 'הכל' || filterInventoryStatus !== 'all'"
+              *ngIf="searchValue || filterCategory || filterSubCategory || filterInventoryStatus"
               label="ניקוי סינונים"
               icon="pi pi-filter-slash"
               [outlined]="true"
@@ -214,7 +214,11 @@
                         </p-tag>
                     </td>
 
-                    <td *ngIf="isDisposableTool(tool)">₪{{tool.pricePerUnit}}</td>
+                    <td *ngIf="isDisposableTool(tool)">
+                        <span *ngIf="tool.packagePrice != null; else unitOnly">₪{{tool.packagePrice | number:'1.0-2'}} ל-{{tool.packageQuantity}} יח׳
+                            <small class="text-muted">(₪{{unitPriceOf(tool) | number:'1.2-3'}} ליחידה)</small></span>
+                        <ng-template #unitOnly>₪{{tool.pricePerUnit | number:'1.0-3'}} ליחידה</ng-template>
+                    </td>
                     <td *ngIf="!isDisposableTool(tool)">---</td>
 
                     <td>
@@ -350,18 +354,35 @@
                 <div class="form-group-card">
                     <h3 class="group-title"><i class="pi pi-tag"></i> שונות</h3>
 
-                    <div class="form-field">
-                        <label for="estimatedPrice" class="field-label">מחיר למוצר (משוער)</label>
-                        <p-inputNumber 
-                            id="estimatedPrice"
-                            [(ngModel)]="tool.pricePerUnit"
-                            [min]="0"
-                            mode="currency"
-                            currency="ILS"
-                            locale="he-IL"
-                            styleClass="field-input w-full">
-                        </p-inputNumber>
-                    </div>
+                    <ng-container *ngIf="isDisposableTool(tool); else realPriceNote">
+                        <div class="form-field">
+                            <label for="packageQuantity" class="field-label">יחידות באריזה</label>
+                            <p-inputNumber
+                                id="packageQuantity"
+                                [(ngModel)]="tool.packageQuantity"
+                                [min]="1"
+                                [maxFractionDigits]="0"
+                                placeholder="לדוגמה 100"
+                                styleClass="field-input w-full">
+                            </p-inputNumber>
+                        </div>
+                        <div class="form-field">
+                            <label for="packagePrice" class="field-label">מחיר לאריזה</label>
+                            <p-inputNumber
+                                id="packagePrice"
+                                [(ngModel)]="tool.packagePrice"
+                                [min]="0"
+                                mode="currency"
+                                currency="ILS"
+                                locale="he-IL"
+                                styleClass="field-input w-full">
+                            </p-inputNumber>
+                            <small class="text-muted">מחיר ליחידה: ₪{{ unitPriceOf(tool) | number:'1.2-3' }}. בכל אירוע נספרות יחידות שלמות לפי החישוב, והעלות נכנסת לעלות הייצור.</small>
+                        </div>
+                    </ng-container>
+                    <ng-template #realPriceNote>
+                        <p class="text-muted">כלים אמיתיים לא מתומחרים ליחידה: הלקוח משלם עליהם תוספת לסועד שנקבעת בתפריט.</p>
+                    </ng-template>
 
                     <div class="form-field full-height-textarea">
                         <label for="description" class="field-label">תיאור / הערות</label>

@@ -427,6 +427,8 @@ export interface ToolCreate {
   quantity_in_stock?: number;
   min_stock_level?: number;
   price_per_unit?: number;
+  package_quantity?: number;
+  package_price?: number | null;
   description?: string;
   color?: string;
   size?: string;
@@ -442,6 +444,8 @@ export interface ApiTool extends BaseEntity {
   quantity_in_stock?: number;
   min_stock_level?: number;
   price_per_unit?: number;
+  package_quantity?: number;
+  package_price?: number | null;
   inventory_status?: string;     // מחושב בבקאנד: במלאי / מלאי נמוך / אין במלאי
   description?: string;
   color?: string;
@@ -755,6 +759,9 @@ export interface CalculationRequirement {
   available_after_reservations: number;
   shortage: number;
   need_to_buy_quantity: number;
+  estimated_price?: number;       // disposable tools: whole units × unit price
+  package_quantity?: number | null;
+  packages_to_buy?: number;
 }
 
 export interface EventCalculationSummary {
@@ -765,6 +772,7 @@ export interface EventCalculationSummary {
   waiter_count: number;
   table_count: number;
   production_cost?: number | null;
+  disposable_tools_cost?: number;   // part of production_cost
   estimated_profit?: number | null;
   revenue?: number | null;
   table_formula_label?: string | null;

@@ -501,6 +501,7 @@
                 {{ selectedEvent.discountPercent | number:'1.1-1' }}% (&#x20AA;{{ selectedEvent.discountAmount | number:'1.0-0' }})</dd></div>
               <ng-container *ngIf="calculationSummary?.production_cost != null">
                 <div class="ov-divider"><dt>עלות ייצור</dt><dd class="pricing-cost">&#x20AA;{{ calculationSummary?.production_cost | number:'1.0-0' }}</dd></div>
+                <div *ngIf="calculationSummary?.disposable_tools_cost"><dt>מתוכה כלים חד פעמיים</dt><dd>&#x20AA;{{ calculationSummary?.disposable_tools_cost | number:'1.0-0' }}</dd></div>
                 <div *ngIf="calculationSummary?.estimated_profit != null"><dt>רווח מוערך</dt>
                   <dd [ngClass]="(calculationSummary?.estimated_profit ?? 0) >= 0 ? 'pricing-profit-positive' : 'pricing-profit-negative'">
                     &#x20AA;{{ calculationSummary?.estimated_profit | number:'1.0-0' }}</dd></div>
@@ -661,9 +662,12 @@
               <td>{{ row.need_to_buy_quantity | number:'1.0-2' }}</td><td>{{ row.formula_label || '—' }}</td></tr></tbody>
           </table>
           <table class="calculation-table" *ngIf="summary.tool_requirements.length">
-            <thead><tr><th>כלי / אריזה</th><th>כמות</th><th>זמין לאחר שריונים</th><th>חוסר</th><th>נוסחה</th></tr></thead>
+            <thead><tr><th>כלי / אריזה</th><th>כמות</th><th>זמין לאחר שריונים</th><th>חוסר</th><th>אריזות לקנייה</th><th>עלות</th><th>נוסחה</th></tr></thead>
             <tbody><tr *ngFor="let row of summary.tool_requirements"><td>{{ row.name }}</td><td>{{ row.quantity }}</td>
-              <td>{{ row.available_after_reservations }}</td><td>{{ row.shortage }}</td><td>{{ row.formula_label || '—' }}</td></tr></tbody>
+              <td>{{ row.available_after_reservations }}</td><td>{{ row.shortage }}</td>
+              <td>{{ row.packages_to_buy ? row.packages_to_buy + ' × ' + row.package_quantity : '—' }}</td>
+              <td>{{ row.estimated_price ? '₪' + (row.estimated_price | number:'1.0-2') : '—' }}</td>
+              <td>{{ row.formula_label || '—' }}</td></tr></tbody>
           </table>
           <div class="calculation-charge" *ngFor="let charge of summary.charge_requirements">
             <strong>{{ charge.name }}: {{ charge.amount | number:'1.2-2' }}₪</strong><span>{{ charge.formula_label }}</span>

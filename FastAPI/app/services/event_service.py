@@ -740,6 +740,15 @@ class EventService:
                 movements[req.product_id] = movements.get(req.product_id, 0.0) + req.quantity
         return movements
 
+    def _tool_movements(self, event: Event) -> dict[int, int]:
+        """tool_id → whole units of DISPOSABLE tools that completing this event uses (user 2026-12-09).
+        Real tools come back after the event: they are reserved, never deducted."""
+        movements: dict[int, int] = {}
+        for req in self.calculations.summarize(event).tool_requirements:
+            if req.tool_id and (req.details or {}).get("disposable_cost"):
+                movements[req.tool_id] = movements.get(req.tool_id, 0) + math.ceil(req.quantity or 0)
+        return movements
+
     def _deduct_inventory(self, event: Event):
         """Deduct the event's stock use when it is completed. Idempotent: an event whose
         stock was already deducted (stock_deducted_at) is never deducted twice."""
@@ -759,6 +768,12 @@ class EventService:
                     f"Product {product_id} ({product.name}): {old_stock} → {product.quantity_in_stock} "
                     f"(deducted {amount} {product.unit.value if hasattr(product.unit, 'value') else product.unit})"
                 )
+        for tool_id, amount in self._tool_movements(event).items():
+            tool = self.db.query(Tool).filter(Tool.id == tool_id).first()
+            if tool:
+                # Like products (Q055): may go below 0 to show what is missing.
+                tool.quantity_in_stock = (tool.quantity_in_stock or 0) - amount
+                logger.info(f"Inventory deduction for event {event.id}: disposable tool {tool_id} ({tool.name}) -{amount}")
         event.stock_deducted_at = datetime.now()
         self.db.flush()
 
@@ -945,9 +960,14 @@ class EventService:
             product = self.db.query(Product).filter(Product.id == product_id).first()
             if product:
                 product.quantity_in_stock = (product.quantity_in_stock or 0.0) + amount
+        tool_restorations = self._tool_movements(event)
+        for tool_id, amount in tool_restorations.items():
+            tool = self.db.query(Tool).filter(Tool.id == tool_id).first()
+            if tool:
+                tool.quantity_in_stock = (tool.quantity_in_stock or 0) + amount
         event.stock_deducted_at = None
 
-        self.audit.log("event", event_id, AuditAction.UPDATED.value, {"restored_stock": restorations})
+        self.audit.log("event", event_id, AuditAction.UPDATED.value, {"restored_stock": restorations, "restored_tools": tool_restorations})
         self.db.commit()
         return {"success": True, "message": "המלאי הוחזר"}
 

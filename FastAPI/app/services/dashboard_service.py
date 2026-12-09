@@ -17,6 +17,7 @@ from app.models.tool import Tool
 from app.core.enums import EventStatus
 from app.services.event_calculation_service import EventCalculationService
 from app.core.constants import INVENTORY_OUT_OF_STOCK, INVENTORY_LOW_STOCK
+from app.utils.app_logging import logger
 
 # Hebrew month names
 HEBREW_MONTHS = [
@@ -212,8 +213,12 @@ class DashboardService:
         food_cost = self._calculate_event_food_cost(event)
         
         
-        # Equipment cost (minimal estimate)
-        equipment_cost = 0.0
+        # Disposable tools (user 2026-12-09); real tools are a client surcharge, not a cost here.
+        try:
+            equipment_cost = EventCalculationService(self.db).summarize(event).disposable_tools_cost or 0.0
+        except Exception as error:  # never break the dashboard on one event's calculation
+            logger.warning(f"Dashboard: disposable cost of event {event.id} unavailable: {error}")
+            equipment_cost = 0.0
         
         total_cost = food_cost + equipment_cost
         gross_profit = revenue - total_cost
