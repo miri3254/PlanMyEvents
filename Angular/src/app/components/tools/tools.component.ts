@@ -6,6 +6,9 @@ import { StockCountDraft } from '../../shared/stock-count-draft';
 import { ExcelExportService } from '../../services/excel-export.service';
 import { catchError, finalize, map, takeUntil } from 'rxjs/operators';
 import { LoadingOverlayComponent } from '../../shared/loading-overlay/loading-overlay.component';
+import { ServingTemplatesComponent } from '../../shared/serving-templates/serving-templates.component';
+import { TableSettingsEditorComponent } from '../../shared/table-settings/table-settings-editor.component';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Tool } from '../../core/models';
 import { ApiToolService } from '../../services/api-tool.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
@@ -52,13 +55,33 @@ import { TextareaModule } from 'primeng/textarea';
     DividerModule,
     TooltipModule,
     TextareaModule,
-    LoadingOverlayComponent
+    LoadingOverlayComponent,
+    ServingTemplatesComponent,
+    TableSettingsEditorComponent
   ],
   templateUrl: './tools.html',
   styleUrls: ['./tools.scss'],
   providers: [ConfirmationService, MessageService]
 })
 export class ToolsComponent implements OnInit, OnDestroy {
+  /** Tools hub tabs (user 2026-12-09): one place for everything about tools. ?tab= opens one. */
+  readonly tabs = [
+    { key: 'inventory', label: 'מלאי', icon: 'pi pi-box', hint: 'כל הכלים והציוד: כמה יש, מינימום, ומחיר אריזה לחד פעמי.' },
+    { key: 'templates', label: 'ערכות הגשה', icon: 'pi pi-th-large', hint: 'אילו כלים הולכים יחד להגשת מנה (למשל קערה + כף). במנה בוחרים ערכה.' },
+    { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-users', hint: 'מה עורכים לכל סועד בלי קשר למנות: צלחות, כוס, מפית וסכו״ם.' },
+    { key: 'defaults', label: 'ברירות מחדל לפי סוג מנה', icon: 'pi pi-sliders-h', hint: 'איזו ערכה מקבלת מנה שלא נבחרה לה ערכה, להגשה אישית ולהגשה מרכזית.' },
+  ] as const;
+  activeTab: string = 'inventory';
+
+  get currentTabHint(): string {
+    return this.tabs.find(t => t.key === this.activeTab)?.hint ?? '';
+  }
+
+  selectTab(key: string): void {
+    this.activeTab = key;
+    this.router.navigate([], { relativeTo: this.route, queryParams: { tab: key === 'inventory' ? null : key }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
   tools: Tool[] = [];
   filteredTools: Tool[] = [];
   selectedTools: Tool[] = [];
@@ -109,12 +132,18 @@ export class ToolsComponent implements OnInit, OnDestroy {
     private confirmationService: ConfirmationService,
     private messageService: MessageService,
     private lookupService: ApiLookupService,
-    private excelExportService: ExcelExportService
+    private excelExportService: ExcelExportService,
+    private route: ActivatedRoute,
+    private router: Router
   ) {
     this.tool = this.getEmptyTool();
   }
 
   ngOnInit(): void {
+    this.route.queryParamMap.pipe(takeUntil(this.destroy$)).subscribe(params => {
+      const tab = params.get('tab');
+      this.activeTab = this.tabs.some(t => t.key === tab) ? tab! : 'inventory';
+    });
     this.loadTools();
     this.loadLookupData();
   }

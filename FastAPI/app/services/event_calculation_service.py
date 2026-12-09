@@ -786,10 +786,12 @@ class EventCalculationService:
         for ed in event.dishes:
             selected_set_id = selections.get(("dish", ed.id)) or selections.get(("dish_id", ed.dish_id))
             serving_set = self._resolve_serving_set(event, ed.dish_id, selected_set_id, ed)
+            if getattr(serving_set, "fallback_note", None):
+                warnings.append(serving_set.fallback_note)
             if not serving_set:
                 if ed.serving_mode or self._menu_serving_mode(event, ed) or self.db.query(DishServingSet).filter(DishServingSet.dish_id == ed.dish_id, DishServingSet.set_type == "serving", DishServingSet.serving_mode.isnot(None)).first():
                     dish = self.db.get(Dish, ed.dish_id)
-                    warnings.append(f"{dish.name if dish else ed.dish_id}: חסרים כלים לסוג הכלים או לצורת ההגשה שנבחרו")
+                    warnings.append(f"{dish.name if dish else ed.dish_id}: אין כלי הגשה למנה. יש לבחור ערכה במנה (לשונית הכלים) או ברירת מחדל לסוג המנה")
                     continue
                 # Backward compatibility: old serving_dishes behave as one default set.
                 dish = self.db.query(Dish).filter(Dish.id == ed.dish_id).first()
@@ -803,7 +805,9 @@ class EventCalculationService:
                 qty = self._quantity_by_basis(item.quantity, basis, event, ed.quantity, settings)
                 tool = item.tool or (self.db.query(Tool).filter(Tool.id == item.tool_id).first() if item.tool_id else None)
                 requirement = self._tool_req("serving", (tool.name if tool else item.name) or "כלי הגשה", qty, "יחידות", f"{BASIS_LABELS.get(basis, basis)} × {item.quantity:g}", item.tool_id, self._tool_is_reusable(tool, item.is_reusable if not serving_set.serving_mode else None))
-                requirement.details = {"event_dish_id": ed.id, "dish_id": ed.dish_id, "set_id": serving_set.id, "serving_mode": serving_set.serving_mode,
+                dish_row = ed.dish if getattr(ed, "dish", None) is not None else self.db.get(Dish, ed.dish_id)
+                requirement.details = {"event_dish_id": ed.id, "dish_id": ed.dish_id, "dish_name": dish_row.name if dish_row else None,
+                                       "set_id": serving_set.id, "serving_mode": serving_set.serving_mode,
                                        "template_id": getattr(serving_set, "template_id", None)}
                 result.append(requirement)
         return result
@@ -853,46 +857,60 @@ class EventCalculationService:
             return {"personal": "place_setting", "central": "serving_group"}.get(serving_mode or "", "dish_unit")
         return basis
 
-    def _dish_type_default_set(self, event, dish_id):
-        """No serving set on the dish: use the Settings default template for its dish type (virtual set)."""
-        dish = self.db.get(Dish, dish_id)
-        if not dish or not getattr(dish, "dish_type", None):
-            return None
-        link = self.db.query(DishTypeServingTemplate).filter(
-            DishTypeServingTemplate.dish_type == dish.dish_type, DishTypeServingTemplate.is_deleted == False).first()  # noqa: E712
-        if not link or not link.template or link.template.is_deleted:
+    def _dish_type_default_set(self, event, dish, mode):
+        """The Settings default template of the dish's type for one serving mode, as a virtual set."""
+        from app.services.serving_template_service import ServingTemplateService
+        template = ServingTemplateService(self.db).type_default(getattr(dish, "dish_type", None), mode) if dish else None
+        if not template:
             return None
         kind = "real" if event.is_real_dishes else "disposable"
-        return SimpleNamespace(id=None, name=link.template.name, serving_mode=link.template.serving_mode,
-                               dishware_type=kind, is_default=True, template_id=link.template_id, items=[])
+        return SimpleNamespace(id=None, name=template.name, serving_mode=mode, dishware_type=kind, is_default=True,
+                               template_id=template.id, items=[], fallback_note=None)
 
     def _resolve_serving_set(self, event, dish_id, selected_id=None, event_dish=None):
+        """Which tools serve this dish at this event (user 2026-12-09, one clear order):
+        the serving mode is the event's choice, else the chosen set's, else the menu's. For that mode:
+        the dish's own choice → its dish type's default → the other mode (dish, then type) with a note.
+        With no mode anywhere: the dish's default set, else its type's default (central first)."""
         sets = self.db.query(DishServingSet).filter(
             DishServingSet.dish_id == dish_id, DishServingSet.set_type == "serving"
         ).order_by(DishServingSet.id).all()
         ed = event_dish or next((d for d in event.dishes if d.dish_id == dish_id), None)
-        mode = ed.serving_mode if ed else None
-        menu_mode = self._menu_serving_mode(event, ed)
-        if not sets:
-            default = self._dish_type_default_set(event, dish_id)
-            if default and (mode or menu_mode or default.serving_mode) == default.serving_mode:
-                return default
-        variants = [row for row in sets if row.serving_mode]
-        if not variants:
-            if mode or menu_mode:
-                return None
-            return self._resolve_set(dish_id, "serving", selected_id)
+        dish = self.db.get(Dish, dish_id)
         kind = "real" if event.is_real_dishes else "disposable"
+        variants = [row for row in sets if row.serving_mode]
         available = [row for row in variants if row.dishware_type == kind]
-        if mode:
-            return next((row for row in available if row.serving_mode == mode), None)
         selected = next((row for row in sets if row.id == selected_id), None)
-        if selected and selected.serving_mode:
-            # Preserve the chosen serving mode when the event's dishware changes.
-            return next((row for row in available if row.serving_mode == selected.serving_mode), None)
-        if menu_mode:
-            return next((row for row in available if row.serving_mode == menu_mode), None)
-        return next((row for row in available if row.is_default), None) or (available[0] if len(available) == 1 else None)
+        wanted = (ed.serving_mode if ed else None) or (selected.serving_mode if selected else None) or self._menu_serving_mode(event, ed)
+
+        def own(mode):
+            return next((row for row in available if row.serving_mode == mode), None)
+
+        if wanted:
+            other = "central" if wanted == "personal" else "personal"
+            found = own(wanted) or self._dish_type_default_set(event, dish, wanted)
+            if found:
+                return found
+            fallback = own(other) or self._dish_type_default_set(event, dish, other)
+            if fallback is not None:
+                label = {"personal": "אישית", "central": "מרכזית"}
+                note = (f"{dish.name if dish else dish_id}: אין כלים להגשה {label[wanted]}, ולכן נספרו הכלים של הגשה "
+                        f"{label[other]}. אפשר לקבוע במנה או בברירות המחדל לפי סוג מנה")
+                if isinstance(fallback, SimpleNamespace):
+                    fallback.fallback_note = note
+                else:
+                    fallback = SimpleNamespace(id=fallback.id, name=fallback.name, serving_mode=fallback.serving_mode,
+                                               dishware_type=fallback.dishware_type, is_default=fallback.is_default,
+                                               template_id=fallback.template_id, items=list(fallback.items), fallback_note=note)
+                return fallback
+            return None
+        if available:
+            return next((row for row in available if row.is_default), None) or available[0]
+        if not variants:
+            legacy = self._resolve_set(dish_id, "serving", selected_id)
+            if legacy:
+                return legacy
+        return self._dish_type_default_set(event, dish, "central") or self._dish_type_default_set(event, dish, "personal")
 
     def _place_setting_count(self, event):
         guests = max(0, event.guest_count or 0)

@@ -1,3 +1,4 @@
+import { EquipmentListComponent } from '../../shared/equipment-list/equipment-list.component';
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -279,6 +280,7 @@ interface CalendarRange {
   selector: 'app-events',
   standalone: true,
   imports: [
+    EquipmentListComponent,
     CommonModule,
     FormsModule,
     PanelModule,
@@ -394,6 +396,11 @@ export class EventsComponent implements OnInit, OnDestroy {
 
   detailVisible = false;
   selectedEvent: Event | null = null;
+
+  /** Dishes of the open event, for the equipment list's "open the dish" links. */
+  get equipmentDishes(): { id: number; name: string }[] {
+    return (this.selectedEvent?.dishes || []).filter(d => d.dishName).map(d => ({ id: d.dishId, name: d.dishName! }));
+  }
   selectedStatus: EventStatus | null = null;
   activeDetailTab: EventDetailTab = 'overview';
   statusLocked = false;

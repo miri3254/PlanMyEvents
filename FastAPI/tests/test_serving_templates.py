@@ -29,7 +29,8 @@ def test_linked_template_auto_quantity_and_live_edit(setup):
     # Editing the template in Settings changes every linked dish.
     svc = ServingTemplateService(db)
     svc.update(template["id"], {"name": "אובל בלבד", "serving_mode": "personal", "items": [{"tool_id": tool.id, "dishware_type": "disposable"}]})
-    assert _serving(db, event) == {"אובל": 41}
+    # The dish linked it for central serving and keeps that mode (user 2026-12-09).
+    assert _serving(db, event) == {"אובל": 6}
     sets = get_serving_sets(dish.id, db)
     assert sets[0]["template_name"] == "אובל בלבד" and [i["name"] for i in sets[0]["items"]] == ["אובל"]
 
@@ -51,7 +52,7 @@ def test_dish_type_default_used_only_without_own_sets(setup):
     db, menu, dish, tool, event, ed = setup
     template = _template(db, tool)
     svc = ServingTemplateService(db)
-    svc.set_dish_type_defaults([{"dish_type": "מנה ראשונה", "template_id": template["id"]}])
+    svc.set_dish_type_defaults([{"dish_type": "מנה ראשונה", "central_template_id": template["id"]}])
     assert _serving(db, event) == {}  # dish has no type yet
     dish.dish_type = "מנה ראשונה"; db.commit()
     assert _serving(db, event) == {"אובל": 6, "כף יפה": 6}
@@ -65,10 +66,10 @@ def test_delete_template_removes_links(setup):
     template = _template(db, tool)
     svc = ServingTemplateService(db)
     svc.apply_to_dish(dish.id, template["id"])
-    svc.set_dish_type_defaults([{"dish_type": "סלט", "template_id": template["id"]}])
+    svc.set_dish_type_defaults([{"dish_type": "סלט", "central_template_id": template["id"]}])
     svc.delete(template["id"])
     assert get_serving_sets(dish.id, db) == []
-    assert all(row["template_id"] is None for row in svc.dish_type_defaults())
+    assert all(row["central_template_id"] is None for row in svc.dish_type_defaults())
 
 
 def test_validation_requires_inventory_tools(setup):
@@ -127,3 +128,39 @@ def test_name_rules_head_word_wins():
     assert _match("אורז אגוזים וחמוציות", NAME_TYPE_RULES, head_first=True) == "תוספת"
     assert _match("חזה עוף ממולא", NAME_TYPE_RULES, head_first=True) == "מנה עיקרית"
     assert _match("לחמים ותוספות", CATEGORY_TYPE_RULES) == "תוספת"
+
+
+def test_type_defaults_per_mode_and_fallback_note(setup):
+    db, menu, dish, tool, event, ed = setup
+    central = _template(db, tool)
+    personal = ServingTemplateService(db).create({"name": "צלחת אישית", "serving_mode": "personal",
+                                                  "items": [{"tool_id": tool.id, "dishware_type": "disposable"}]})
+    svc = ServingTemplateService(db)
+    dish.dish_type = "מנה ראשונה"
+    svc.set_dish_type_defaults([{"dish_type": "מנה ראשונה", "central_template_id": central["id"]}])
+    ed.serving_mode = "personal"; db.commit()
+    calc = EventCalculationService(db)
+    warnings = []
+    rows = calc._calculate_serving_sets(event, None, [], warnings)
+    assert {r.name: r.quantity for r in rows} == {"אובל": 6, "כף יפה": 6} and warnings  # central used, with a note
+    svc.set_dish_type_defaults([{"dish_type": "מנה ראשונה", "personal_template_id": personal["id"]}])
+    assert svc.dish_type_defaults()[[r["dish_type"] for r in svc.dish_type_defaults()].index("מנה ראשונה")] == {
+        "dish_type": "מנה ראשונה", "personal_template_id": personal["id"], "central_template_id": central["id"]}
+    warnings = []
+    assert {r.name: r.quantity for r in calc._calculate_serving_sets(event, None, [], warnings)} == {"אובל": 41}
+    assert not warnings
+
+
+def test_dish_mode_choice_customize_and_clear(setup):
+    db, menu, dish, tool, event, ed = setup
+    template = _template(db, tool)
+    svc = ServingTemplateService(db)
+    rows = svc.set_dish_mode(dish.id, "central", template["id"])
+    assert {r.dishware_type for r in rows} == {"disposable", "real"} and all(r.template_id for r in rows)
+    assert _serving(db, event) == {"אובל": 6, "כף יפה": 6}
+    own = svc.customize_dish_mode(dish.id, "central")
+    assert all(r.template_id is None for r in own)
+    assert len(next(r for r in own if r.dishware_type == "disposable").items) == 2
+    assert _serving(db, event) == {"אובל": 6, "כף יפה": 6}  # same tools, now the dish's own copy
+    svc.set_dish_mode(dish.id, "central", None)
+    assert get_serving_sets(dish.id, db) == [] and _serving(db, event) == {}

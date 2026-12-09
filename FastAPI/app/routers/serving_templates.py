@@ -28,7 +28,8 @@ class ServingTemplateIn(BaseModel):
 
 class DishTypeDefaultIn(BaseModel):
     dish_type: str
-    template_id: Optional[int] = None
+    personal_template_id: Optional[int] = None
+    central_template_id: Optional[int] = None
 
 
 def _svc(db: Session = Depends(get_db)) -> ServingTemplateService:
@@ -52,7 +53,7 @@ def get_dish_type_defaults(svc: ServingTemplateService = Depends(_svc)):
 
 @router.put("/dish-type-defaults")
 def put_dish_type_defaults(rows: list[DishTypeDefaultIn], svc: ServingTemplateService = Depends(_svc)):
-    return svc.set_dish_type_defaults([row.model_dump() for row in rows])
+    return svc.set_dish_type_defaults([row.model_dump(exclude_unset=True) for row in rows])
 
 
 @router.post("/import-workbook")

@@ -817,14 +817,19 @@ export interface ServingTemplate {
   serving_mode: 'personal' | 'central';
   notes?: string | null;
   used_by_dishes?: number;
+  used_by_dish_names?: string[];
   dish_types?: string[];
   items: ServingTemplateItem[];
 }
 
+/** ברירת מחדל לפי סוג מנה – ערכה להגשה אישית וערכה להגשה מרכזית (2026-12-09). */
 export interface DishTypeDefault {
   dish_type: string;
-  template_id: number | null;
+  personal_template_id: number | null;
+  central_template_id: number | null;
 }
+
+export type ServingMode = 'personal' | 'central';
 
 export interface DishCalculationRule {
   id?: number;

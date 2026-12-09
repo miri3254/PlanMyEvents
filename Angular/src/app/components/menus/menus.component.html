@@ -423,7 +423,8 @@
       </div>
       <section *ngIf="menuForm.tableSettingItems && !menuForm.isTrayMenu">
         <h3>כלי עריכת שולחן — חישוב אוטומטי</h3>
-        <p>הכמות היא לכל מקום ערוך. בשולחן מתוק עורכים לחצי ממספר המנות. קשרו את הפריטים פעם אחת לכל סוג כלים.</p>
+        <p>הכמות היא לכל מקום ערוך. בשולחן מתוק עורכים לחצי ממספר המנות. קשרו את הפריטים פעם אחת לכל סוג כלים.
+          אפשר לערוך את כל התפריטים יחד ולהעתיק קישורים ביניהם במסך <a routerLink="/tools" [queryParams]="{ tab: 'table-setting' }">כלים ← עריכת שולחן לסועד</a>.</p>
         <div *ngFor="let item of menuForm.tableSettingItems; let i = index" class="table-setting-item">
           <input pInputText [(ngModel)]="item.name" aria-label="תיאור כלי עריכה">
           <label>כמות למקום ערוך <input type="number" min="0" step="1" [(ngModel)]="item.quantity"></label>

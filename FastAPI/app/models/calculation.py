@@ -5,7 +5,7 @@ These tables keep event-wide calculation settings, dish serving/packaging
 alternatives, approved snapshots, manual tool rows, and reusable reservations.
 """
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.db.base import BaseModel
@@ -166,10 +166,13 @@ class ServingTemplateItem(BaseModel):
 
 
 class DishTypeServingTemplate(BaseModel):
-    """Optional default template per dish type (Dish.dish_type); a dish's own sets always win."""
-    __tablename__ = "dish_type_serving_templates"
+    """Optional default template per dish type AND serving mode (user 2026-12-09: one for personal,
+    one for central serving); a dish's own sets always win."""
+    __tablename__ = "dish_type_serving_defaults"
+    __table_args__ = (UniqueConstraint("dish_type", "serving_mode", name="uq_dish_type_serving_default"),)
 
-    dish_type = Column(String(30), nullable=False, unique=True)
+    dish_type = Column(String(30), nullable=False)
+    serving_mode = Column(String(20), nullable=False, default="central")  # personal | central
     template_id = Column(Integer, ForeignKey("serving_templates.id", ondelete="CASCADE"), nullable=False)
 
     template = relationship("ServingTemplate")

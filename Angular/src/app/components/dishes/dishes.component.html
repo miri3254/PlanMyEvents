@@ -241,7 +241,7 @@
   </ng-template>
 
   <ng-container *ngIf="editingDish">
-    <p-tabs value="0">
+    <p-tabs [(value)]="dishDialogTab">
       <p-tablist>
         <p-tab value="0"><i class="pi pi-file-edit ml-2"></i> פרטי מנה</p-tab>
         <p-tab value="1"><i class="pi pi-box ml-2"></i> מרכיבים ({{ editingDish.ingredients.length }})</p-tab>
@@ -272,7 +272,7 @@
                 <h3 class="group-title"><i class="pi pi-star"></i> כשרות ומידות</h3>
 
                 <div class="form-field">
-                  <label for="dishType" class="field-label">סוג מנה <i class="pi pi-question-circle field-help" [pTooltip]="'לפי החלקים באקסל חישוב כלים. אם למנה אין כלי הגשה משלה, היא מקבלת את צירוף הכלים שנקבע לסוג הזה בדף ההגדרות.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
+                  <label for="dishType" class="field-label">סוג מנה <i class="pi pi-question-circle field-help" [pTooltip]="'לפי החלקים באקסל חישוב כלים. מנה שלא נבחרה לה ערכת הגשה מקבלת את ברירת המחדל של הסוג (מסך כלים ← ברירות מחדל לפי סוג מנה).'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <p-select id="dishType" [options]="dishTypes" [(ngModel)]="editingDish.dishType" [showClear]="true"
                     placeholder="לא נבחר" appendTo="body" styleClass="field-select w-full"></p-select>
                 </div>
@@ -548,75 +548,92 @@
 
         <p-tabpanel value="4">
           <div class="calculation-admin" *ngIf="editingDish.id; else saveDishFirst">
-            <div class="tab-header-actions">
-              <p-button label="הוסף כלים ספציפיים למנה" icon="pi pi-plus" [outlined]="true" (onClick)="addDishServingSet('serving')"></p-button>
-              <p-button label="הוסף סט אריזה" icon="pi pi-plus" [outlined]="true" (onClick)="addDishServingSet('packaging')"></p-button>
-              <p-button label="הוסף חוק חישוב" icon="pi pi-plus" [outlined]="true" (onClick)="addDishCalculationRule()"></p-button>
-            </div>
-
             <h3>כלי הגשה למנה</h3>
-            <p>בחרו צירוף כלים מוכן מההגדרות, או הוסיפו כלים ספציפיים רק למנה הזאת. אפשר להגדיר הגשה אישית ומרכזית, לחד פעמי ולכלים אמיתיים.
-              הכמות מחושבת לבד: הגשה אישית – לכל מקום ערוך, הגשה מרכזית – כלי לכל 8 מקומות ערוכים.</p>
-            <p class="serving-default-note" *ngIf="!dishServingSets.length && dishTypeDefaultName">
-              <i class="pi pi-info-circle"></i> אין למנה כלי הגשה משלה, ולכן היא מקבלת את ברירת המחדל לסוג "{{ editingDish.dishType }}": {{ dishTypeDefaultName }}.
-            </p>
-            <div class="calculation-admin-row">
-              <p-select [options]="servingTemplateOptions" optionLabel="label" optionValue="value" [(ngModel)]="templateToApply"
-                [filter]="true" filterBy="label" placeholder="בחירת צירוף כלים מההגדרות" emptyFilterMessage="לא נמצא צירוף"
-                appendTo="body" styleClass="tool-picker"></p-select>
-              <p-button label="הוספת הצירוף למנה" icon="pi pi-plus" size="small" (onClick)="applyServingTemplate()" [disabled]="!templateToApply"></p-button>
-              <a routerLink="/settings" class="settings-link">ניהול צירופי הכלים בהגדרות</a>
+            <p class="serving-intro">בוחרים ערכת הגשה לכל צורת הגשה. הערכה כוללת חד פעמי וכלים אמיתיים, והאירוע לוקח את מה שמתאים לו.
+              הכמות מחושבת לבד: הגשה אישית – כלי לכל מקום ערוך; הגשה מרכזית – כלי לכל 8 מקומות ערוכים.
+              <a routerLink="/tools" [queryParams]="{ tab: 'templates' }" class="settings-link">ניהול הערכות במסך כלים</a></p>
+            <app-undo-bar #servingUndo></app-undo-bar>
+
+            <div class="serving-mode-card" *ngFor="let mode of servingModes">
+              <div class="serving-mode-head">
+                <strong class="serving-mode-title">{{ mode === 'personal' ? 'הגשה אישית' : 'הגשה מרכזית' }}</strong>
+                <ng-container *ngIf="!isOwnMode(mode); else ownModeHead">
+                  <p-select [options]="modeTemplateOptions(mode)" optionLabel="label" optionValue="value"
+                    [ngModel]="modeTemplateId(mode)" (ngModelChange)="chooseModeTemplate(mode, $event)"
+                    [filter]="true" filterBy="label" [showClear]="true" emptyFilterMessage="לא נמצאה ערכה"
+                    [placeholder]="modePlaceholder(mode)" appendTo="body" styleClass="tool-picker"
+                    [disabled]="servingBusy"></p-select>
+                  <button type="button" class="link-btn" (click)="customizeMode(mode)" [disabled]="servingBusy">כלים מיוחדים למנה הזאת</button>
+                </ng-container>
+                <ng-template #ownModeHead>
+                  <span class="set-chip linked">כלים מיוחדים למנה הזאת · נשמר אוטומטית</span>
+                  <button type="button" class="link-btn" (click)="chooseModeTemplate(mode, null)" [disabled]="servingBusy">חזרה לערכה</button>
+                </ng-template>
+              </div>
+
+              <!-- What this mode serves with now -->
+              <div class="serving-mode-summary" *ngIf="!isOwnMode(mode)">
+                <ng-container *ngIf="modeSummary(mode) as summary; else noTools">
+                  <span [class.muted]="!modeTemplateId(mode)">{{ summary }}</span>
+                </ng-container>
+                <ng-template #noTools><span class="muted">לא נקבעו כלים. אם התפריט או האירוע יבקשו הגשה {{ mode === 'personal' ? 'אישית' : 'מרכזית' }}, תופיע אזהרה בחישוב.</span></ng-template>
+              </div>
+
+              <!-- Own tools for this mode: edited in place, every change saved at once -->
+              <div class="serving-own" *ngIf="isOwnMode(mode)">
+                <div class="serving-own-kind" *ngFor="let set of ownSets(mode)">
+                  <strong>{{ set.dishware_type === 'real' ? 'כלים אמיתיים' : 'חד פעמי' }}</strong>
+                  <div class="calculation-admin-row" *ngFor="let item of set.items; let itemIndex = index">
+                    <p-select [options]="toolOptionsFor(set.dishware_type)" optionLabel="label" optionValue="value"
+                      [(ngModel)]="item.tool_id" (ngModelChange)="autosaveOwnSet(set)" [filter]="true" filterBy="label"
+                      placeholder="בחירת כלי מהמלאי" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="tool-picker"></p-select>
+                    <ng-container *ngIf="isAdvancedSet(set)">
+                      <input type="number" min="0" [(ngModel)]="item.quantity" (change)="autosaveOwnSet(set)" aria-label="כמות">
+                      <select [(ngModel)]="item.quantity_basis" (change)="autosaveOwnSet(set)" aria-label="בסיס כמות">
+                        <option *ngFor="let basis of quantityBasisOptions" [value]="basis.value">{{ basis.label }}</option>
+                      </select>
+                    </ng-container>
+                    <button type="button" class="link-btn" (click)="removeOwnItem(set, itemIndex)">הסרה</button>
+                  </div>
+                  <button type="button" class="link-btn" (click)="addDishServingSetItem(set)">+ הוספת כלי</button>
+                </div>
+                <label class="advanced-toggle"><input type="checkbox" [ngModel]="isAdvancedMode(mode)" (ngModelChange)="toggleAdvancedMode(mode)"> מתקדם (כמות חריגה)</label>
+              </div>
             </div>
 
-            <div class="calculation-admin-card" *ngFor="let set of dishServingSets">
-              <!-- Linked to a Settings combination: tools come from there (read only here). -->
-              <ng-container *ngIf="set.template_id; else ownSet">
-                <div class="calculation-admin-row">
-                  <strong>{{ set.template_name || set.name }}</strong>
-                  <span class="set-chip">{{ set.dishware_type === 'real' ? 'כלים אמיתיים' : 'חד פעמי' }}</span>
-                  <span class="set-chip">{{ set.serving_mode === 'personal' ? 'הגשה אישית' : 'הגשה מרכזית' }}</span>
-                  <span class="set-chip linked"><i class="pi pi-link"></i> מקושר לצירוף בהגדרות</span>
-                </div>
-                <div class="calculation-admin-row">{{ set.items.length ? servingToolNames(set) : 'אין בצירוף כלים לסוג הכלים הזה' }}</div>
-                <div class="calculation-admin-row">
-                  <button type="button" (click)="customizeServingSet(set)">שינוי הכלים רק למנה הזאת</button>
-                  <button type="button" (click)="deleteDishServingSet(set)">הסרה מהמנה</button>
-                </div>
-              </ng-container>
-              <ng-template #ownSet>
+            <details class="serving-advanced" [open]="advancedSets.length > 0">
+              <summary>מתקדם: אריזה למגשים והגדרות ישנות</summary>
+              <div class="tab-header-actions">
+                <p-button label="הוסף סט אריזה" icon="pi pi-plus" [outlined]="true" (onClick)="addDishServingSet('packaging')"></p-button>
+              </div>
+              <div class="calculation-admin-card" *ngFor="let set of advancedSets">
                 <div class="calculation-admin-row">
                   <input pInputText [(ngModel)]="set.name" placeholder="שם האפשרות (לא חובה)">
                   <select [(ngModel)]="set.set_type"><option value="serving">כלי הגשה</option><option value="packaging">אריזה</option></select>
-                  <ng-container *ngIf="set.set_type === 'serving'">
-                    <label>סוג כלים באירוע <select [(ngModel)]="set.dishware_type"><option value="disposable">חד פעמי</option><option value="real">אמיתי</option></select></label>
-                    <label>צורת הגשה <select [(ngModel)]="set.serving_mode"><option value="personal">אישית</option><option value="central">במרכז השולחן</option></select></label>
-                  </ng-container>
-                  <label><input type="checkbox" [(ngModel)]="set.is_default"> ברירת מחדל לסוג הכלים הזה</label>
-                  <label *ngIf="set.set_type === 'serving'" class="advanced-toggle"><input type="checkbox" [ngModel]="isAdvancedSet(set)" (ngModelChange)="toggleAdvancedSet(set)"> מתקדם (כמות חריגה)</label>
+                  <label><input type="checkbox" [(ngModel)]="set.is_default"> ברירת מחדל</label>
                 </div>
                 <div class="calculation-admin-row" *ngFor="let item of set.items; let itemIndex = index">
-                  <p-select [options]="toolOptionsFor(set.set_type === 'serving' ? set.dishware_type : null)" optionLabel="label" optionValue="value"
+                  <p-select [options]="toolOptionsFor(null)" optionLabel="label" optionValue="value"
                     [(ngModel)]="item.tool_id" [filter]="true" filterBy="label" placeholder="בחירת כלי מהמלאי" emptyFilterMessage="לא נמצא כלי"
                     appendTo="body" styleClass="tool-picker"></p-select>
-                  <ng-container *ngIf="isAdvancedSet(set)">
-                    <input pInputText [(ngModel)]="item.name" placeholder="שם חלופי">
-                    <input type="number" min="0" [(ngModel)]="item.quantity" aria-label="כמות">
-                    <select [(ngModel)]="item.quantity_basis" aria-label="בסיס כמות">
-                      <option *ngFor="let basis of quantityBasisOptions" [value]="basis.value">{{ basis.label }}</option>
-                      <option value="table">לשולחן (הגדרה ישנה)</option><option value="tray">למגש</option>
-                    </select>
-                  </ng-container>
+                  <input pInputText [(ngModel)]="item.name" placeholder="שם חלופי">
+                  <input type="number" min="0" [(ngModel)]="item.quantity" aria-label="כמות">
+                  <select [(ngModel)]="item.quantity_basis" aria-label="בסיס כמות">
+                    <option *ngFor="let basis of quantityBasisOptions" [value]="basis.value">{{ basis.label }}</option>
+                    <option value="table">לשולחן (הגדרה ישנה)</option><option value="tray">למגש</option>
+                  </select>
                   <button type="button" (click)="set.items.splice(itemIndex, 1)">הסר כלי</button>
                 </div>
                 <div class="calculation-admin-row">
                   <button type="button" (click)="addDishServingSetItem(set)">הוסף כלי</button>
-                  <button type="button" (click)="saveDishServingSet(set)">שמור אפשרות</button>
+                  <button type="button" (click)="saveDishServingSet(set)">שמור</button>
                   <button type="button" (click)="deleteDishServingSet(set)">מחק</button>
                 </div>
-              </ng-template>
-            </div>
+              </div>
 
-            <h3>חישובי תוספות וסלטים מהאקסל</h3>
+            </details>
+
+            <h3>חישובי תוספות וסלטים מהאקסל <p-button label="הוסף חוק חישוב" icon="pi pi-plus" [outlined]="true" size="small" (onClick)="addDishCalculationRule()"></p-button></h3>
             <p>בחרו רק את התוספות והחישובים ששייכים למנה. בסלטים חיים היחידות הוגדרו לפי ההנחיות וניתנות לשינוי; בסלט לשליחה בחרו למנה המתאימה בלבד. חצי במתוק מחושב אוטומטית.</p>
             <select [(ngModel)]="workbookPresetKey" aria-label="נוסחה מהאקסל"><option value="">בחרו נוסחה</option><option *ngFor="let preset of workbookPresets" [value]="preset.key">{{ preset.group }} — {{ preset.name }} ({{ preset.cell }})</option></select>
             <button type="button" (click)="addWorkbookRule()" [disabled]="!workbookPresetKey">הוסף חישוב מהאקסל</button>

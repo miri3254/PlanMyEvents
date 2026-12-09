@@ -11,7 +11,7 @@ describe('ServingTemplatesComponent', () => {
 
   beforeEach(() => {
     api.list.and.returnValue(of([]));
-    api.dishTypeDefaults.and.returnValue(of([{ dish_type: 'סלט', template_id: null }]));
+    api.dishTypeDefaults.and.returnValue(of([{ dish_type: 'סלט', personal_template_id: null, central_template_id: null }]));
     api.save.and.callFake((t: any) => of({ ...t, id: 9 }));
     TestBed.configureTestingModule({
       imports: [ServingTemplatesComponent],

@@ -24,7 +24,8 @@ Note: local DB data is dummy data; the user allows overwriting it when needed (s
 | Credit fee | 2026-12-07: 2.2% × VAT, 1–3 installments; alternative rate in settings | 25 |
 | Workbook tools import | 40 tools, 48 options, 4 menu table settings; new stock 0; repeatable, no overwrite | 25 |
 | Menus | `שולחן מתוק` (id 7) and `תפריט שבת` (id 4) exist locally; split-Shabbat as event option was removed by user | — |
-Alembic head: x7a8b9c0d1e2 (2026-12-07 serving templates; u4 + v5 + w6 + x7 NOT yet applied locally). All migrations applied locally with backups.
+Alembic head: z9c0d1e2f3a4 (2026-12-09: y8 tool package, z9 dish-type defaults per serving mode; PR 22 + tools-redesign PR). x7 and earlier applied locally.
+- 2026-12-09 tools: disposable tools cost (package price/units → unit price) in production cost + dashboard, deducted on completion/restored; real tools = client per-guest surcharge only. Tools hub with tabs; dish = one kit per serving mode (own tools autosave); type defaults per mode; resolution falls back to the other mode with a warning; event equipment list grouped by source; undo bars.
 
 - 2026-11-30 Dashboard UI redesign (dashboard.ts/html/scss only, same API data): hero + period, KPI cards, revenue/cost/profit chart, upcoming-events timeline restored, profitability table, inventory bar + low-stock list, quick actions. tsc OK + visual check; no spec for dashboard.ts.
 
