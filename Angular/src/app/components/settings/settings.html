@@ -111,6 +111,11 @@
         <a routerLink="/tools" [queryParams]="{ tab: 'table-setting' }" class="p-button p-button-sm p-button-outlined">עריכת שולחן לסועד</a>
         <a routerLink="/tools" [queryParams]="{ tab: 'defaults' }" class="p-button p-button-sm p-button-outlined">ברירות מחדל לפי סוג מנה</a>
       </div>
+      <details class="mt-3">
+        <summary class="font-medium">מתקדם: השלמת הערכות הבסיסיות</summary>
+        <p class="text-600">מוסיף את ערכות ההגשה הבסיסיות של העסק שחסרות ברשימה (למשל אחרי שנמחקה ערכה בטעות). ערכה שכבר קיימת לא משתנה, וכלי שחסר במלאי נוסף בכמות 0.</p>
+        <p-button label="השלמת הערכות הבסיסיות" icon="pi pi-replay" size="small" [outlined]="true" [loading]="restoringKits" (onClick)="restoreBasicKits()"></p-button>
+      </details>
     </p-card>
 
     <p-card styleClass="mb-4" id="driver-instructions">

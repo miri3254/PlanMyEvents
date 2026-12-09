@@ -31,6 +31,7 @@ import { UnitConversion } from '../../core/models';
 import { ApiMenuService } from '../../services/api-menu.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
 import { ApiEventService } from '../../services/api-event.service';
+import { ApiServingTemplateService } from '../../services/api-serving-template.service';
 import { DriverTextSection } from '../../core/models/api.models';
 import { InstructionTextComponent } from '../../shared/instruction-text/instruction-text.component';
 import { RouterLink } from '@angular/router';
@@ -296,11 +297,29 @@ export class SettingsComponent implements OnInit, OnDestroy {
     private menuService: ApiMenuService,
     private apiLookupService: ApiLookupService,
     private apiEventService: ApiEventService,
+    private servingTemplateService: ApiServingTemplateService,
     private cdr: ChangeDetectorRef
   ) {
     this.settings = this.buildDefaultSettings();
     this.currentTheme = this.themeService.getCurrentTheme();
     this.isDarkMode = this.currentTheme === 'dark';
+  }
+
+  restoringKits = false;
+
+  /** Settings → serving kits, advanced (user 2026-12-09): add the business's basic kits that are missing. */
+  restoreBasicKits(): void {
+    this.restoringKits = true;
+    this.servingTemplateService.importWorkbook().pipe(takeUntil(this.destroy$)).subscribe({
+      next: stats => {
+        this.restoringKits = false;
+        this.notify('success', 'הערכות הושלמו', stats.templates_created
+          ? `נוספו ${stats.templates_created} ערכות${stats.tools_created ? `, ונוספו ${stats.tools_created} כלים למלאי (כמות 0)` : ''}.`
+          : 'כל הערכות הבסיסיות כבר קיימות.');
+        this.cdr.markForCheck();
+      },
+      error: () => { this.restoringKits = false; this.notify('error', 'שגיאה', 'לא ניתן להשלים את הערכות.'); this.cdr.markForCheck(); },
+    });
   }
 
   ngOnInit(): void {

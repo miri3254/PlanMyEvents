@@ -408,6 +408,10 @@ export class EventsComponent implements OnInit, OnDestroy {
   calculationSummary: EventCalculationSummary | null = null;
   calculationLoading = false;
   manualCalculationTools: ManualCalculationToolRow[] = [];
+  manualToolsSaving = false;
+  manualToolsSaved = false;
+  private manualToolsTimer?: ReturnType<typeof setTimeout>;
+  private manualToolsSavedTimer?: ReturnType<typeof setTimeout>;
   availableTools: ApiTool[] = [];
   rollProducts: ApiProduct[] = [];
 
@@ -1136,26 +1140,51 @@ export class EventsComponent implements OnInit, OnDestroy {
 
   removeManualTool(index: number): void {
     this.manualCalculationTools.splice(index, 1);
+    this.autosaveManualTools(true);
   }
 
   onManualToolSelectionChange(row: ManualCalculationToolRow): void {
     const tool = this.availableTools.find(item => item.id === row.tool_id);
     if (!tool) {
       row.tool_id = null;
-      return;
+      row.name = '';
+    } else {
+      row.name = tool.name;
+      // A real (returning) tool comes back after the event; a disposable one does not.
+      row.is_reusable = tool.sub_category !== 'חד פעמי' && tool.sub_category !== 'DISPOSABLE';
     }
+    this.autosaveManualTools(true);
+  }
 
-    row.name = tool.name;
+  /** Extra tools save by themselves (user 2026-12-09); a row with no tool and no name is not sent yet. */
+  autosaveManualTools(now = false): void {
+    clearTimeout(this.manualToolsTimer);
+    this.manualToolsTimer = setTimeout(() => this.saveManualTools(), now ? 0 : 700);
   }
 
   saveManualTools(): void {
     if (!this.selectedEvent) return;
-    this.calculationLoading = true;
-    this.eventService.updateManualTools(this.selectedEvent.id, this.manualCalculationTools)
+    if (this.manualToolsSaving) { this.autosaveManualTools(); return; }
+    const rows = this.manualCalculationTools.filter(row => row.tool_id || row.name?.trim());
+    this.manualToolsSaving = true;
+    this.manualToolsSaved = false;
+    this.eventService.updateManualTools(this.selectedEvent.id, rows)
       .pipe(take(1), takeUntil(this.destroy$))
       .subscribe({
-        next: summary => { this.prepareCalculationSummary(summary); this.calculationLoading = false; },
-        error: () => { this.calculationLoading = false; }
+        next: summary => {
+          // Refresh the totals only; the rows being edited stay as they are.
+          const editing = this.manualCalculationTools;
+          this.prepareCalculationSummary(summary);
+          this.manualCalculationTools = editing;
+          this.manualToolsSaving = false;
+          this.manualToolsSaved = true;
+          clearTimeout(this.manualToolsSavedTimer);
+          this.manualToolsSavedTimer = setTimeout(() => this.manualToolsSaved = false, 2500);
+        },
+        error: () => {
+          this.manualToolsSaving = false;
+          this.messageService.add({ severity: 'error', summary: 'הכלים הנוספים לא נשמרו' });
+        }
       });
   }
 

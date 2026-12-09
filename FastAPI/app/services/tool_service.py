@@ -78,6 +78,74 @@ class ToolService:
         self.db.commit()
         return {"success": True, "message": "הכלי נמחק בהצלחה"}
 
+    # ── MERGE (user 2026-12-09: one physical item listed twice splits the stock) ──
+
+    def merge_into(self, source_id: int, target_id: int) -> dict:
+        """Fold a duplicate tool into the one that stays: its stock is added, every kit, dish, menu
+        table setting, event row and reservation that used it now uses the kept tool, and the duplicate
+        is deleted (soft). Approved events' snapshots are not touched."""
+        from app.models.calculation import (DishServingSetItem, EventCalculationSettings, EventManualToolRow,
+                                            ServingTemplateItem, ToolReservation)
+        from app.models.dish import ServingDish
+        from app.models.menu import MenuTemplate
+
+        if source_id == target_id:
+            raise AppException(422, "יש לבחור כלי אחר לאיחוד")
+        source, target = self._get_or_404(source_id), self._get_or_404(target_id)
+        if source.sub_category and target.sub_category and source.sub_category != target.sub_category:
+            raise AppException(422, "אפשר לאחד רק כלים מאותו סוג (חד פעמי עם חד פעמי, אמיתי עם אמיתי)")
+
+        target.quantity_in_stock = (target.quantity_in_stock or 0) + (source.quantity_in_stock or 0)
+        if not target.price_per_unit and source.price_per_unit:
+            target.price_per_unit = source.price_per_unit
+            target.package_price = source.package_price
+            target.package_quantity = source.package_quantity
+        for field in ("brand", "color", "size", "description"):
+            if not getattr(target, field) and getattr(source, field):
+                setattr(target, field, getattr(source, field))
+
+        moved = 0
+        for model in (DishServingSetItem, EventManualToolRow, ToolReservation, ServingDish, ServingTemplateItem):
+            moved += self.db.query(model).filter(model.tool_id == source_id).update(
+                {model.tool_id: target_id}, synchronize_session=False)
+        moved += self.db.query(EventCalculationSettings).filter(EventCalculationSettings.tablecloth_tool_id == source_id).update(
+            {EventCalculationSettings.tablecloth_tool_id: target_id}, synchronize_session=False)
+
+        # A kit that now lists the kept tool twice for the same dishware keeps one row.
+        seen = set()
+        for item in self.db.query(ServingTemplateItem).filter(ServingTemplateItem.tool_id == target_id).order_by(ServingTemplateItem.id):
+            key = (item.template_id, item.dishware_type)
+            if key in seen:
+                self.db.delete(item)
+            seen.add(key)
+
+        def repoint(rows, keys):
+            changed = False
+            for row in rows or []:
+                for key in keys:
+                    if isinstance(row, dict) and row.get(key) == source_id:
+                        row[key] = target_id
+                        changed = True
+            return changed
+
+        for menu in self.db.query(MenuTemplate).filter(MenuTemplate.table_setting_items.isnot(None)):
+            items = [dict(row) for row in menu.table_setting_items or []]
+            if repoint(items, ("disposable_tool_id", "real_tool_id")):
+                menu.table_setting_items = items
+                moved += 1
+        for settings in self.db.query(EventCalculationSettings).filter(EventCalculationSettings.event_tool_set_items.isnot(None)):
+            items = [dict(row) for row in settings.event_tool_set_items or []]
+            if repoint(items, ("tool_id",)):
+                settings.event_tool_set_items = items
+                moved += 1
+
+        self.repo.soft_delete(source)
+        self.audit.log("tool", source_id, AuditAction.DELETED.value)
+        self.audit.log("tool", target_id, AuditAction.UPDATED.value)
+        self.db.commit()
+        logger.info(f"כלי אוחד: {source.name} (ID={source_id}) → {target.name} (ID={target_id}), {moved} קישורים")
+        return {"success": True, "message": f'"{source.name}" אוחד לתוך "{target.name}"', "count": moved}
+
     # ── BULK ──────────────────────────────────────────────────────────
 
     def bulk_delete(self, ids: list[int]) -> dict:

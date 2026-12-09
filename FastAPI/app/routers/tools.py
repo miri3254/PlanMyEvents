@@ -66,6 +66,12 @@ def delete_tool(tool_id: int, svc: ToolService = Depends(_svc)):
     return svc.delete_tool(tool_id)
 
 
+@router.post("/{tool_id}/merge-into/{target_id}", response_model=BulkOperationResponse)
+def merge_tool(tool_id: int, target_id: int, svc: ToolService = Depends(_svc)):
+    """Fold a duplicate tool into another: stock added, every link moved, the duplicate deleted."""
+    return svc.merge_into(tool_id, target_id)
+
+
 @router.post("/bulk", status_code=201, response_model=BulkOperationResponse)
 def bulk_create(items: list[ToolCreate], svc: ToolService = Depends(_svc)):
     return svc.bulk_create(items)

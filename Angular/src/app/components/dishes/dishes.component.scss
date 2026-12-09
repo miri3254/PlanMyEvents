@@ -1425,6 +1425,7 @@
 
 /* Serving per mode (2026-12-09) */
 .serving-intro { color: var(--muted-foreground); }
+.rule-saved { font-size: .85rem; color: var(--success-dark, #1f7a3a); }
 .serving-mode-card { border: 1px solid var(--border); border-radius: var(--radius-md); padding: .75rem; margin-bottom: .6rem; background: var(--card-bg); }
 .serving-mode-head { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
 .serving-mode-title { min-width: 7rem; }

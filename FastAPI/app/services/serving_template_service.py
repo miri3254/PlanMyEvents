@@ -398,7 +398,7 @@ class ServingTemplateService:
             if name in names:
                 stats["templates_skipped"] += 1
                 continue
-            template = ServingTemplate(name=name, serving_mode=mode, notes="מתוך האקסל: חישוב כלים / חישוב כלים אמיתיים")
+            template = ServingTemplate(name=name, serving_mode=mode, notes="ערכה בסיסית")
             for kind, tools in (("disposable", disposable), ("real", real)):
                 for entry in tools:
                     tool_name, basis = (entry, "auto") if isinstance(entry, str) else entry

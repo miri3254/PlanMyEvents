@@ -24,12 +24,12 @@
         <!-- צד שמאל - כפתורי פעולות (מלאי) -->
         <div class="header-actions" *ngIf="activeTab === 'inventory'">
           <p-button
-            label="ייצוא חוסרים לאקסל"
-            icon="pi pi-file-excel"
+            label="הורדת רשימת חוסרים"
+            icon="pi pi-download"
             severity="success"
             [outlined]="true"
             (onClick)="exportShortages()"
-            pTooltip="ייצא את רשימת הכלים החסרים לקובץ Excel"
+            pTooltip="הורדת רשימת הכלים החסרים כקובץ"
             tooltipPosition="bottom"
             styleClass="export-shortages-btn">
           </p-button>
@@ -453,6 +453,17 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+
+        <!-- איחוד כלי כפול (2026-12-09): אותו כלי רשום פעמיים מפצל את המלאי -->
+        <div class="merge-box" *ngIf="tool.id">
+            <div class="merge-title"><i class="pi pi-clone"></i> הכלי הזה רשום פעמיים?</div>
+            <p class="merge-hint">בוחרים את הכלי שנשאר. המלאי של שניהם מתחבר, כל הערכות, עריכות השולחן והאירועים עוברים אליו, והכלי הזה נמחק.</p>
+            <div class="merge-row">
+                <p-select [options]="mergeOptions()" optionLabel="label" optionValue="value" [(ngModel)]="mergeTargetId"
+                    [filter]="true" filterBy="label" [showClear]="true" placeholder="הכלי שנשאר" appendTo="body" styleClass="merge-select"></p-select>
+                <p-button label="איחוד" icon="pi pi-clone" severity="warn" size="small" [disabled]="!mergeTargetId" [loading]="merging" (onClick)="mergeTool()"></p-button>
             </div>
         </div>
 
