@@ -135,16 +135,20 @@ class EventCalculationService:
         if use_snapshot and self._is_approved_or_later(event) and snapshots:
             status = event.status.value if hasattr(event.status, "value") else str(event.status)
             live = status == EventStatus.APPROVED.value
+            # Quantities stay frozen. While the event is still upcoming (approved), stock and
+            # shortage figures are live; after completion they stay as frozen (stock already taken).
+            # Disposable cost stays as approved (the snapshot's estimated_price).
+            frozen_tools = self._price_disposable_tools(
+                self._refresh_tool_stock(event, snapshots.get("tool_requirements", []), live), reprice=False)
+            self._add_disposable_cost(operational_summary, frozen_tools)
             return EventCalculationSummary(
                 event_id=event.id,
                 event_name=event.name,
                 settings=settings,
                 has_approved_snapshot=True,
                 **operational_summary,
-                # Quantities stay frozen. While the event is still upcoming (approved), stock and
-                # shortage figures are live; after completion they stay as frozen (stock already taken).
                 product_requirements=self._refresh_product_stock(snapshots.get("product_requirements", []), live),
-                tool_requirements=self._refresh_tool_stock(event, snapshots.get("tool_requirements", []), live),
+                tool_requirements=frozen_tools,
                 charge_requirements=snapshots.get("charge_requirements", []),
                 warnings=snapshots.get("warnings", []),
                 formula_trace=snapshots.get("formula_trace", []),
@@ -172,7 +176,8 @@ class EventCalculationService:
 
         product_requirements = self._enrich_product_requirements(product_requirements)
         warnings.extend(row.details["unit_warning"] for row in product_requirements if (row.details or {}).get("unit_warning"))
-        tool_requirements = self._enrich_tool_requirements(event, tool_requirements)
+        tool_requirements = self._price_disposable_tools(self._enrich_tool_requirements(event, tool_requirements))
+        self._add_disposable_cost(operational_summary, tool_requirements)
 
         return EventCalculationSummary(
             event_id=event.id,
@@ -186,6 +191,33 @@ class EventCalculationService:
             warnings=warnings,
             formula_trace=trace,
         )
+
+    def _price_disposable_tools(self, rows: list[CalculationRequirement], reprice: bool = True) -> list[CalculationRequirement]:
+        """User 2026-12-09: disposable tools are a production cost (whole units × unit price, the unit
+        price coming from the package price) and are bought in whole packages. Real tools cost nothing
+        here: the client pays a per-guest surcharge for them."""
+        ids = {row.tool_id for row in rows if row.tool_id}
+        tools = {t.id: t for t in self.db.query(Tool).filter(Tool.id.in_(ids)).all()} if ids else {}
+        for row in rows:
+            tool = tools.get(row.tool_id)
+            if not tool or row.is_reusable or tool.sub_category != ToolSubCategory.DISPOSABLE:
+                continue
+            package = max(1, tool.package_quantity or 1)
+            row.package_quantity = package
+            row.packages_to_buy = math.ceil((row.shortage or 0) / package) if row.shortage else 0
+            if reprice:
+                row.estimated_price = round(math.ceil(row.quantity or 0) * (tool.price_per_unit or 0), 2)
+            row.details = {**(row.details or {}), "disposable_cost": True}
+        return rows
+
+    @staticmethod
+    def _add_disposable_cost(summary: dict[str, Any], rows: list[CalculationRequirement]) -> None:
+        cost = round(sum(row.estimated_price or 0 for row in rows if (row.details or {}).get("disposable_cost")), 2)
+        summary["disposable_tools_cost"] = cost
+        if cost:
+            summary["production_cost"] = round((summary.get("production_cost") or 0) + cost, 2)
+            revenue = summary.get("revenue")
+            summary["estimated_profit"] = round(revenue - summary["production_cost"], 2) if revenue else None
 
     def _operational_summary(self, event: Event, settings: EventCalculationSettings | None) -> dict[str, Any]:
         waiter_count = self.waiter_count(event)

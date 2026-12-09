@@ -89,6 +89,7 @@ class EventCalculationSummary(BaseModel):
     waiter_count: int = 0
     table_count: int = 0
     production_cost: Optional[float] = None
+    disposable_tools_cost: float = 0  # included in production_cost
     estimated_profit: Optional[float] = None
     revenue: Optional[float] = None
     table_formula_label: Optional[str] = None

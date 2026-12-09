@@ -102,6 +102,8 @@ export interface Tool {
   quantityInStock?: number;
   minStockLevel?: number;
   pricePerUnit?: number;
+  packageQuantity?: number;
+  packagePrice?: number | null;
   description?: string;
   color?: string;
   size?: string;

@@ -210,8 +210,11 @@ export class ToolsComponent implements OnInit, OnDestroy {
       subCategory: apiTool.sub_category || '',
       inventoryStatus: apiTool.inventory_status,
       pricePerUnit: apiTool.price_per_unit ?? 0,
+      packageQuantity: apiTool.package_quantity ?? 1,
+      packagePrice: apiTool.package_price ?? null,
       description: apiTool.description || '',
-      quantityInStock: apiTool.quantity_in_stock ?? 0
+      quantityInStock: apiTool.quantity_in_stock ?? 0,
+      minStockLevel: apiTool.min_stock_level ?? 0
     };
   }
 
@@ -224,6 +227,8 @@ export class ToolsComponent implements OnInit, OnDestroy {
       quantity_in_stock: tool.quantityInStock,
       min_stock_level: tool.minStockLevel || 0,
       price_per_unit: tool.pricePerUnit,
+      package_quantity: Math.max(1, Math.round(tool.packageQuantity || 1)),
+      package_price: tool.packagePrice ?? null,
       description: tool.description || undefined
     };
   }
@@ -468,7 +473,10 @@ export class ToolsComponent implements OnInit, OnDestroy {
 
     // איפוס מחיר לכלים שאינם חד פעמי
     if (!this.isDisposableTool(this.tool)) {
+      // Real dishware is charged to the client per guest (menu), not costed per unit.
       this.tool.pricePerUnit = 0;
+      this.tool.packagePrice = null;
+      this.tool.packageQuantity = 1;
     }
 
     const isUpdate = !!this.tool.id;
@@ -697,6 +705,8 @@ export class ToolsComponent implements OnInit, OnDestroy {
       inventoryStatus: 'במלאי',
       brand: '',
       pricePerUnit: 0,
+      packageQuantity: 1,
+      packagePrice: null,
       category: defaultCategory,
       subCategory: defaultSubCategory,
       description: '',
@@ -734,6 +744,12 @@ export class ToolsComponent implements OnInit, OnDestroy {
       return orderA - orderB;
     });
   }
+  /** Display only: the backend stores package price / units as the unit price. */
+  unitPriceOf(tool: Tool): number {
+    if (tool.packagePrice == null) return tool.pricePerUnit ?? 0;
+    return tool.packagePrice / Math.max(1, tool.packageQuantity || 1);
+  }
+
   isDisposableTool(tool: Tool): boolean {
     return tool.subCategory === 'חד פעמי';
   }

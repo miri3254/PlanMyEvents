@@ -15,6 +15,8 @@ class ToolCreate(BaseModel):
     quantity_in_stock: int = Field(default=0, ge=0)
     min_stock_level: int = Field(default=0, ge=0)
     price_per_unit: float = Field(default=0.0, ge=0)
+    package_quantity: int = Field(default=1, ge=1)
+    package_price: Optional[float] = Field(None, ge=0)
     description: Optional[str] = None
     color: Optional[str] = None
     size: Optional[str] = None
@@ -28,6 +30,8 @@ class ToolUpdate(BaseModel):
     quantity_in_stock: Optional[int] = Field(None, ge=0)
     min_stock_level: Optional[int] = Field(None, ge=0)
     price_per_unit: Optional[float] = Field(None, ge=0)
+    package_quantity: Optional[int] = Field(None, ge=1)
+    package_price: Optional[float] = Field(None, ge=0)
     description: Optional[str] = None
     color: Optional[str] = None
     size: Optional[str] = None
@@ -43,6 +47,8 @@ class ToolResponse(BaseModel):
     min_stock_level: int = 0
     inventory_status: str              # computed
     price_per_unit: float = 0.0
+    package_quantity: int = 1
+    package_price: Optional[float] = None
     description: Optional[str] = None
     color: Optional[str] = None
     size: Optional[str] = None
@@ -63,6 +69,8 @@ class ToolResponse(BaseModel):
             min_stock_level=tool.min_stock_level,
             inventory_status=tool.inventory_status,
             price_per_unit=tool.price_per_unit,
+            package_quantity=tool.package_quantity or 1,
+            package_price=tool.package_price,
             description=tool.description,
             color=tool.color,
             size=tool.size,

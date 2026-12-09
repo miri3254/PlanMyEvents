@@ -27,6 +27,12 @@ class ToolService:
             raise AppException(404, "כלי לא נמצא")
         return tool
 
+    @staticmethod
+    def _sync_unit_price(tool: Tool) -> None:
+        """A package price sets the unit price: package price / units in the package."""
+        if tool.package_price is not None:
+            tool.price_per_unit = round(tool.package_price / max(1, tool.package_quantity or 1), 4)
+
     def _response(self, tool: Tool) -> dict:
         return ToolResponse.from_model(tool).model_dump()
 
@@ -48,6 +54,7 @@ class ToolService:
 
     def create_tool(self, data: ToolCreate) -> dict:
         db_tool = Tool(**data.model_dump())
+        self._sync_unit_price(db_tool)
         self.repo.create(db_tool)
         self.audit.log("tool", db_tool.id, AuditAction.CREATED.value)
         self.db.commit()
@@ -59,6 +66,7 @@ class ToolService:
         tool = self._get_or_404(tool_id)
         update_data = data.model_dump(exclude_unset=True)
         self.repo.update(tool, update_data)
+        self._sync_unit_price(tool)
         self.audit.log("tool", tool_id, AuditAction.UPDATED.value)
         self.db.commit()
         return self._response(self.repo.get_by_id(tool_id))
@@ -90,6 +98,8 @@ class ToolService:
 
     def bulk_create(self, items: list[ToolCreate]) -> dict:
         tools = [Tool(**item.model_dump()) for item in items]
+        for tool in tools:
+            self._sync_unit_price(tool)
         created = self.repo.bulk_create(tools)
         self.db.commit()
         logger.info(f"נוצרו {len(created)} כלים בבאלק")
