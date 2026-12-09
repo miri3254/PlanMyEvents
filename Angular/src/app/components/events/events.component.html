@@ -640,19 +640,6 @@
             </div>
             <p-button label="שמור הגדרות" icon="pi pi-save" size="small" [disabled]="hasInvalidRollSplits()" (onClick)="saveCalculationSettings()"></p-button>
           </div>
-          <div class="manual-tools-editor">
-            <div class="calculation-header"><strong>כלים נוספים ידנית</strong><button type="button" (click)="addManualTool()">הוסף כלי</button></div>
-            <div class="manual-tool-row" *ngFor="let row of manualCalculationTools; let i = index">
-              <p-select [options]="availableTools" optionLabel="name" optionValue="id" [(ngModel)]="row.tool_id"
-                (ngModelChange)="onManualToolSelectionChange(row)" [filter]="true" filterBy="name" [showClear]="true"
-                placeholder="ללא כלי מקושר" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="tool-picker"></p-select>
-              <input [(ngModel)]="row.name" placeholder="שם חופשי / שם כלי">
-              <input type="number" min="1" [(ngModel)]="row.quantity">
-              <label><input type="checkbox" [(ngModel)]="row.is_reusable"> רב־פעמי</label>
-              <input [(ngModel)]="row.notes" placeholder="הערה"><button type="button" (click)="removeManualTool(i)">הסר</button>
-            </div>
-            <button type="button" (click)="saveManualTools()">שמור כלים ידניים</button>
-          </div>
           <h5 *ngIf="summary.product_requirements.length">שתייה, לחמניות ונלווים – חישוב אוטומטי (רשימת הקניות המלאה: כפתור "רשימת קניות PDF")</h5>
           <table class="calculation-table" *ngIf="summary.product_requirements.length">
             <thead><tr><th>מוצר</th><th>כמות</th><th>במלאי</th><th>חסר</th><th>נוסחה</th></tr></thead>
@@ -661,6 +648,25 @@
               <td>{{ row.need_to_buy_quantity | number:'1.0-2' }}</td><td>{{ row.formula_label || '—' }}</td></tr></tbody>
           </table>
           <app-equipment-list [rows]="summary.tool_requirements" [warnings]="summary.warnings" [dishes]="equipmentDishes"></app-equipment-list>
+          <section class="manual-tools-editor">
+            <div class="manual-tools-head">
+              <strong>כלים נוספים לאירוע הזה</strong>
+              <span class="manual-tools-hint">כלי שלא שייך לאף ערכה, למשל מגש נוסף. כל שינוי נשמר מיד.</span>
+              <span class="manual-tools-status" *ngIf="manualToolsStatus">{{ manualToolsStatus }}</span>
+            </div>
+            <div class="manual-tool-row" *ngFor="let row of manualCalculationTools; let i = index">
+              <p-select [options]="availableTools" optionLabel="name" optionValue="id" [(ngModel)]="row.tool_id"
+                (ngModelChange)="onManualToolSelectionChange(row); manualToolsChanged(true)" [filter]="true" filterBy="name" [showClear]="true"
+                placeholder="כלי מהמלאי" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="tool-picker">
+                <ng-template let-tool pTemplate="item">{{ tool.name }} <small class="manual-tool-kind">{{ tool.sub_category }}</small></ng-template>
+              </p-select>
+              <input *ngIf="!row.tool_id" pInputText [(ngModel)]="row.name" (ngModelChange)="manualToolsChanged()" placeholder="או שם חופשי" aria-label="שם הכלי">
+              <label class="manual-tool-qty">כמות <input pInputText type="number" min="1" [(ngModel)]="row.quantity" (ngModelChange)="manualToolsChanged()"></label>
+              <label *ngIf="!row.tool_id" class="manual-tool-reusable"><input type="checkbox" [(ngModel)]="row.is_reusable" (ngModelChange)="manualToolsChanged(true)"> כלי אמיתי (חוזר)</label>
+              <p-button icon="pi pi-trash" [text]="true" severity="danger" size="small" ariaLabel="הסרה" (onClick)="removeManualTool(i)"></p-button>
+            </div>
+            <p-button label="הוספת כלי" icon="pi pi-plus" [text]="true" size="small" (onClick)="addManualTool()"></p-button>
+          </section>
           <div class="calculation-charge" *ngFor="let charge of summary.charge_requirements">
             <strong>{{ charge.name }}: {{ charge.amount | number:'1.2-2' }}₪</strong><span>{{ charge.formula_label }}</span>
           </div>

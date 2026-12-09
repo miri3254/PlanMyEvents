@@ -650,7 +650,7 @@ class EventCalculationService:
                 if rule.rule_type == "workbook":
                     key = params.get("formula_key")
                     if key not in PRESETS:
-                        warnings.append(f"{dish.name}: נוסחת אקסל אינה מוכרת")
+                        warnings.append(f"{dish.name}: נוסחת חישוב אינה מוכרת")
                         continue
                     qty, raw, unit, formula = calculate_preset(key, max(0, event.guest_count or 0), self._menu_calculation_profile(event)[0], params)
                     if not unit:

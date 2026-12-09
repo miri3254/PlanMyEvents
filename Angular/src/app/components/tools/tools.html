@@ -24,12 +24,12 @@
         <!-- צד שמאל - כפתורי פעולות (מלאי) -->
         <div class="header-actions" *ngIf="activeTab === 'inventory'">
           <p-button
-            label="ייצוא חוסרים לאקסל"
+            label="הורדת רשימת חוסרים"
             icon="pi pi-file-excel"
             severity="success"
             [outlined]="true"
             (onClick)="exportShortages()"
-            pTooltip="ייצא את רשימת הכלים החסרים לקובץ Excel"
+            pTooltip="קובץ עם כל הכלים שמתחת למינימום, לשליחה לספק"
             tooltipPosition="bottom"
             styleClass="export-shortages-btn">
           </p-button>
@@ -265,6 +265,15 @@
                                 [outlined]="true"
                                 size="small"
                                 (onClick)="editTool(tool)">
+                            </p-button>
+                            <p-button 
+                                icon="pi pi-clone" 
+                                [outlined]="true"
+                                size="small"
+                                pTooltip="זה אותו כלי כמו כלי אחר? איחוד לשורה אחת"
+                                tooltipPosition="top"
+                                ariaLabel="איחוד עם כלי אחר"
+                                (onClick)="openMerge(tool)">
                             </p-button>
                             <p-button 
                                 icon="pi pi-trash" 
@@ -547,6 +556,24 @@
                 (onClick)="editFromDetails()">
             </p-button>
         </ng-template>
+    </p-dialog>
+
+    <!-- איחוד כלי כפול -->
+    <p-dialog header="איחוד כלים כפולים" [(visible)]="mergeVisible" [modal]="true" [style]="{ width: '34rem' }" [draggable]="false" appendTo="body">
+      <div class="merge-body" *ngIf="mergeSource" dir="rtl">
+        <p>הכלי <strong>{{ mergeSource.name }}</strong> ({{ mergeSource.subCategory }}, במלאי {{ mergeSource.quantityInStock }}) הוא בעצם אותו כלי כמו:</p>
+        <p-select [options]="mergeTargets" optionLabel="label" optionValue="value" [(ngModel)]="mergeTargetId"
+          [filter]="true" filterBy="label" placeholder="בחירת הכלי שנשאר" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="w-full"></p-select>
+        <ul class="merge-effects">
+          <li>כל הערכות, המנות, עריכות השולחן והאירועים שמשתמשים ב"{{ mergeSource.name }}" יעברו לכלי שנבחר.</li>
+          <li>הכמות במלאי ({{ mergeSource.quantityInStock }}) תתווסף לכלי שנבחר.</li>
+          <li>השורה "{{ mergeSource.name }}" תימחק מהמלאי.</li>
+        </ul>
+      </div>
+      <ng-template pTemplate="footer">
+        <p-button label="ביטול" severity="secondary" [outlined]="true" (onClick)="mergeVisible = false"></p-button>
+        <p-button label="איחוד" icon="pi pi-check" [disabled]="!mergeTargetId" [loading]="merging" (onClick)="confirmMerge()"></p-button>
+      </ng-template>
     </p-dialog>
 
     <p-confirmDialog></p-confirmDialog>

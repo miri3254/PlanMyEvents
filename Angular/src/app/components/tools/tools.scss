@@ -895,3 +895,15 @@
 .tools-tab-panel {
   background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg, 12px); padding: 1rem;
 }
+
+.merge-body {
+  display: grid;
+  gap: .75rem;
+}
+
+.merge-effects {
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  color: var(--muted-foreground);
+  font-size: .9rem;
+}

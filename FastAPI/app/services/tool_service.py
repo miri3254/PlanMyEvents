@@ -78,6 +78,51 @@ class ToolService:
         self.db.commit()
         return {"success": True, "message": "הכלי נמחק בהצלחה"}
 
+    def merge_tool(self, source_id: int, target_id: int) -> dict:
+        """Merge a duplicate tool into another one (user 2026-12-09).
+
+        Every link (kits, dish sets, table settings, manual event rows, reservations,
+        tablecloth settings) moves to the target, the stock is added to the target,
+        and the duplicate is deleted. Approved snapshots are left as they were.
+        """
+        from sqlalchemy.orm.attributes import flag_modified
+        from app.models.calculation import (DishServingSetItem, EventCalculationSettings, EventManualToolRow,
+                                            ServingTemplateItem, ToolReservation)
+        from app.models.dish import ServingDish
+        from app.models.menu import MenuTemplate
+
+        if source_id == target_id:
+            raise AppException(422, "יש לבחור כלי אחר לאיחוד")
+        source, target = self._get_or_404(source_id), self._get_or_404(target_id)
+        kind = lambda t: getattr(t.sub_category, "value", t.sub_category)
+        if kind(source) != kind(target):
+            raise AppException(422, "אפשר לאחד רק כלים מאותו סוג (אמיתי עם אמיתי, חד פעמי עם חד פעמי)")
+        moved = 0
+        for model, column in ((ServingTemplateItem, "tool_id"), (DishServingSetItem, "tool_id"), (EventManualToolRow, "tool_id"),
+                              (ToolReservation, "tool_id"), (ServingDish, "tool_id"), (EventCalculationSettings, "tablecloth_tool_id")):
+            moved += self.db.query(model).filter(getattr(model, column) == source_id).update(
+                {column: target_id}, synchronize_session=False)
+        for menu in self.db.query(MenuTemplate).filter(MenuTemplate.table_setting_items.isnot(None)).all():
+            items, changed = list(menu.table_setting_items or []), False
+            for item in items:
+                for key in ("disposable_tool_id", "real_tool_id"):
+                    if item.get(key) == source_id:
+                        item[key], changed = target_id, True
+            if changed:
+                menu.table_setting_items = items
+                flag_modified(menu, "table_setting_items")
+                moved += 1
+        target.quantity_in_stock = (target.quantity_in_stock or 0) + (source.quantity_in_stock or 0)
+        target.min_stock_level = max(target.min_stock_level or 0, source.min_stock_level or 0)
+        if target.package_price is None and source.package_price is not None:
+            target.package_price, target.package_quantity = source.package_price, source.package_quantity
+            self._sync_unit_price(target)
+        self.repo.soft_delete(source)
+        self.audit.log("tool", target_id, AuditAction.UPDATED.value, {"merged_from": source_id, "links_moved": moved})
+        self.db.commit()
+        logger.info(f"כלי {source.name} (ID={source_id}) אוחד אל {target.name} (ID={target_id})")
+        return {"tool": self._response(self.repo.get_by_id(target_id)), "links_moved": moved}
+
     # ── BULK ──────────────────────────────────────────────────────────
 
     def bulk_delete(self, ids: list[int]) -> dict:

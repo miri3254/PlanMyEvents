@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, forkJoin } from 'rxjs';
@@ -13,6 +13,7 @@ import { ApiToolService } from '../../services/api-tool.service';
 import { ApiTool } from '../../core/models/api.models';
 import { MenuTemplate, TableSettingItem } from '../../models/menu.model';
 import { toolOptionsFor } from '../serving-templates/serving-templates.component';
+import { UndoBarComponent } from '../undo-bar/undo-bar.component';
 
 /**
  * Tools hub → "עריכת שולחן לסועד" (user 2026-12-09). The workbook's per-guest tools (plates, glass,
@@ -23,42 +24,43 @@ import { toolOptionsFor } from '../serving-templates/serving-templates.component
 @Component({
   selector: 'app-table-settings-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule, ButtonModule, SelectModule, InputTextModule, TooltipModule],
+  imports: [CommonModule, FormsModule, ButtonModule, SelectModule, InputTextModule, TooltipModule, UndoBarComponent],
   template: `
   <div class="ts" dir="rtl">
     <p class="ts-intro">
       כלים לכל סועד, בלי קשר למנות: מה שעורכים בכל מקום על השולחן (צלחות, כוס, מפית, סכו״ם).
       הכמות היא לכל מקום ערוך; בשולחן מתוק עורכים לחצי ממספר הסועדים. לכל שורה מקשרים כלי לאירוע חד פעמי וכלי לאירוע עם כלים אמיתיים.
-      שורה בלי קישור לא נספרת, ובאירוע תופיע אזהרה.
+      שורה בלי קישור לא נספרת, ובאירוע תופיע אזהרה. כל שינוי נשמר מיד.
     </p>
+    <app-undo-bar #undoBar></app-undo-bar>
     <p *ngIf="!menus.length" class="ts-empty">אין תפריטים רגילים (תפריטי מגשים לא עורכים שולחן).</p>
     <div class="ts-card" *ngFor="let menu of menus">
       <div class="ts-head" (click)="open[menu.id!] = !open[menu.id!]">
         <i class="pi" [class.pi-chevron-down]="open[menu.id!]" [class.pi-chevron-left]="!open[menu.id!]"></i>
         <strong>{{ menu.name }}</strong>
         <span class="ts-chip" [class.ts-warn]="missing(menu)">{{ missing(menu) ? missing(menu) + ' שורות בלי קישור' : 'הכול מקושר' }}</span>
+        <span class="ts-status" *ngIf="status[menu.id!]">{{ status[menu.id!] }}</span>
       </div>
       <ng-container *ngIf="open[menu.id!]">
         <table class="ts-table">
           <thead><tr><th>כלי</th><th>כמות</th><th>לפי</th><th>באירוע חד פעמי</th><th>באירוע עם כלים אמיתיים</th><th></th></tr></thead>
           <tbody>
             <tr *ngFor="let item of menu.table_setting_items; let i = index">
-              <td><input pInputText [(ngModel)]="item.name" aria-label="שם" class="ts-name"></td>
-              <td><input type="number" min="0" step="1" [(ngModel)]="item.quantity" class="ts-qty" aria-label="כמות"></td>
-              <td><select [(ngModel)]="item.quantity_basis" aria-label="לפי">
+              <td><input pInputText [(ngModel)]="item.name" (ngModelChange)="changed(menu)" aria-label="שם" class="ts-name"></td>
+              <td><input type="number" min="0" step="1" [(ngModel)]="item.quantity" (ngModelChange)="changed(menu)" class="ts-qty" aria-label="כמות"></td>
+              <td><select [(ngModel)]="item.quantity_basis" (ngModelChange)="changed(menu, true)" aria-label="לפי">
                 <option [ngValue]="undefined">לכל מקום ערוך</option><option value="place_setting">לכל מקום ערוך</option>
                 <option value="serving_group">לכל 8 מקומות ערוכים</option></select></td>
-              <td><p-select [options]="toolOptions('disposable')" optionLabel="label" optionValue="value" [(ngModel)]="item.disposable_tool_id"
+              <td><p-select [options]="toolOptions('disposable')" optionLabel="label" optionValue="value" [(ngModel)]="item.disposable_tool_id" (ngModelChange)="changed(menu, true)"
                 [filter]="true" filterBy="label" [showClear]="true" placeholder="טרם קושר" appendTo="body" styleClass="ts-tool"></p-select></td>
-              <td><p-select [options]="toolOptions('real')" optionLabel="label" optionValue="value" [(ngModel)]="item.real_tool_id"
+              <td><p-select [options]="toolOptions('real')" optionLabel="label" optionValue="value" [(ngModel)]="item.real_tool_id" (ngModelChange)="changed(menu, true)"
                 [filter]="true" filterBy="label" [showClear]="true" placeholder="טרם קושר" appendTo="body" styleClass="ts-tool"></p-select></td>
-              <td><p-button icon="pi pi-times" [text]="true" severity="danger" size="small" ariaLabel="הסרה" (onClick)="menu.table_setting_items!.splice(i, 1)"></p-button></td>
+              <td><p-button icon="pi pi-times" [text]="true" severity="danger" size="small" ariaLabel="הסרה" (onClick)="removeRow(menu, i)"></p-button></td>
             </tr>
           </tbody>
         </table>
         <div class="ts-actions">
           <p-button label="הוספת שורה" icon="pi pi-plus" size="small" [text]="true" (onClick)="addRow(menu)"></p-button>
-          <p-button label="שמירה" icon="pi pi-save" size="small" severity="success" [loading]="saving === menu" (onClick)="save(menu)"></p-button>
           <p-button *ngIf="menus.length > 1" label="העתקת הקישורים לכל התפריטים" icon="pi pi-copy" size="small" [outlined]="true"
             [loading]="copying" (onClick)="copyLinks(menu)"
             pTooltip="בכל תפריט אחר, שורה עם אותו שם תקבל את אותם כלים. שורות אחרות לא משתנות."></p-button>
@@ -78,6 +80,7 @@ import { toolOptionsFor } from '../serving-templates/serving-templates.component
     .ts-name { min-width: 10rem; }
     .ts-qty { width: 4.5rem; }
     :host ::ng-deep .ts-tool { min-width: 14rem; }
+    .ts-status { font-size: .8rem; color: var(--muted-foreground); margin-inline-start: auto; }
     .ts-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .5rem; }
   `]
 })
@@ -85,7 +88,11 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
   menus: MenuTemplate[] = [];
   tools: ApiTool[] = [];
   open: Record<number, boolean> = {};
-  saving: MenuTemplate | null = null;
+  @ViewChild('undoBar') undoBar?: UndoBarComponent;
+  status: Record<number, string> = {};
+  private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
+  /** What each menu looked like when it was last saved: the undo point of the next edit. */
+  private readonly lastSaved = new Map<number, TableSettingItem[]>();
   copying = false;
   private readonly optionCache = new Map<string, { label: string; value: number }[]>();
   private readonly destroy$ = new Subject<void>();
@@ -106,7 +113,7 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
           this.tools = tools;
           this.optionCache.clear();
           // Open the menus that still miss links, so the work to do is in sight.
-          this.menus.forEach(m => { if (this.missing(m)) this.open[m.id!] = true; });
+          this.menus.forEach(m => { if (this.missing(m)) this.open[m.id!] = true; this.lastSaved.set(m.id!, this.clean(m)); });
           this.cdr.markForCheck();
         },
         error: () => this.messages.add({ severity: 'error', summary: 'טעינת עריכת השולחן נכשלה' }),
@@ -114,6 +121,8 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    // Save what is still waiting before the screen closes.
+    this.timers.forEach((timer, id) => { clearTimeout(timer); const m = this.menus.find(x => x.id === id); if (m) this.persist(m); });
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -139,16 +148,38 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
     }));
   }
 
-  save(menu: MenuTemplate): void {
-    this.saving = menu;
-    this.menuService.updateMenuTemplate(menu.id!, { table_setting_items: this.clean(menu) }).pipe(takeUntil(this.destroy$)).subscribe({
+  /** Every edit saves itself (user 2026-12-09: one save model). Typing waits a moment; picks save at once. */
+  changed(menu: MenuTemplate, now = false): void {
+    const id = menu.id!;
+    clearTimeout(this.timers.get(id));
+    this.status[id] = 'שומר…';
+    this.timers.set(id, setTimeout(() => { this.timers.delete(id); this.persist(menu, true); }, now ? 0 : 700));
+  }
+
+  removeRow(menu: MenuTemplate, index: number): void {
+    menu.table_setting_items!.splice(index, 1);
+    this.changed(menu, true);
+  }
+
+  private persist(menu: MenuTemplate, offerUndo = false): void {
+    const id = menu.id!;
+    const before = this.lastSaved.get(id) || [];
+    const after = this.clean(menu);
+    if (JSON.stringify(before) === JSON.stringify(after)) { this.status[id] = ''; this.cdr.markForCheck(); return; }
+    this.menuService.updateMenuTemplate(id, { table_setting_items: after }).pipe(takeUntil(this.destroy$)).subscribe({
       next: () => {
-        this.saving = null;
-        this.messages.add({ severity: 'success', summary: `עריכת השולחן של "${menu.name}" נשמרה` });
+        this.lastSaved.set(id, after);
+        this.status[id] = 'נשמר';
+        if (offerUndo) {
+          this.undoBar?.offer(`עריכת השולחן של "${menu.name}" עודכנה`, () => {
+            menu.table_setting_items = before.map(i => ({ ...i }) as TableSettingItem);
+            this.persist(menu);
+          });
+        }
         this.cdr.markForCheck();
       },
       error: err => {
-        this.saving = null;
+        this.status[id] = 'לא נשמר';
         this.messages.add({ severity: 'error', summary: 'השמירה נכשלה', detail: typeof err?.error?.detail === 'string' ? err.error.detail : '' });
         this.cdr.markForCheck();
       },
@@ -172,6 +203,7 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
       .subscribe({
         next: () => {
           this.copying = false;
+          [source, ...changed].forEach(m => this.lastSaved.set(m.id!, this.clean(m)));
           this.messages.add({ severity: 'success', summary: `הקישורים הועתקו ל-${changed.length} תפריטים ונשמרו` });
           this.cdr.markForCheck();
         },

@@ -1136,6 +1136,17 @@ export class EventsComponent implements OnInit, OnDestroy {
 
   removeManualTool(index: number): void {
     this.manualCalculationTools.splice(index, 1);
+    this.manualToolsChanged(true);
+  }
+
+  manualToolsStatus = '';
+  private manualToolsTimer?: ReturnType<typeof setTimeout>;
+
+  /** Manual tools save themselves like every other tools screen (user 2026-12-09). */
+  manualToolsChanged(now = false): void {
+    clearTimeout(this.manualToolsTimer);
+    this.manualToolsStatus = 'שומר…';
+    this.manualToolsTimer = setTimeout(() => this.saveManualTools(), now ? 0 : 700);
   }
 
   onManualToolSelectionChange(row: ManualCalculationToolRow): void {
@@ -1146,16 +1157,26 @@ export class EventsComponent implements OnInit, OnDestroy {
     }
 
     row.name = tool.name;
+    row.is_reusable = tool.sub_category === 'אמיתי';
   }
 
   saveManualTools(): void {
     if (!this.selectedEvent) return;
-    this.calculationLoading = true;
-    this.eventService.updateManualTools(this.selectedEvent.id, this.manualCalculationTools)
+    const rows = this.manualCalculationTools;
+    const ready = rows.filter(row => row.tool_id || row.name?.trim())
+      .map(row => ({ ...row, quantity: Math.max(1, Math.round(Number(row.quantity) || 1)) }));
+    this.eventService.updateManualTools(this.selectedEvent.id, ready)
       .pipe(take(1), takeUntil(this.destroy$))
       .subscribe({
-        next: summary => { this.prepareCalculationSummary(summary); this.calculationLoading = false; },
-        error: () => { this.calculationLoading = false; }
+        next: summary => {
+          this.prepareCalculationSummary(summary);
+          this.manualCalculationTools = rows; // keep rows still being typed
+          this.manualToolsStatus = 'נשמר';
+        },
+        error: () => {
+          this.manualToolsStatus = 'לא נשמר';
+          this.messageService.add({ severity: 'error', summary: 'הכלים הנוספים לא נשמרו' });
+        }
       });
   }
 

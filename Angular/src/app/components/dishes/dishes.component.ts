@@ -212,7 +212,7 @@ export class DishesComponent implements OnInit, OnDestroy {
     this.loadLookupData();
     this.loadCategoriesGrouped();
     this.loadUnitConversions();
-    this.dishService.getWorkbookPresets().pipe(takeUntil(this.destroy$)).subscribe({next: presets => this.workbookPresets = presets, error: () => this.messageService.add({severity: 'error', summary: 'לא ניתן לטעון את נוסחאות האקסל'})});
+    this.dishService.getWorkbookPresets().pipe(takeUntil(this.destroy$)).subscribe({next: presets => this.workbookPresets = presets, error: () => this.messageService.add({severity: 'error', summary: 'לא ניתן לטעון את נוסחאות החישוב'})});
 
     this.products$.pipe(takeUntil(this.destroy$)).subscribe(products => {
       this.products = products;

@@ -53,9 +53,6 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
     <div class="st-toolbar">
       <input pInputText [(ngModel)]="search" placeholder="חיפוש ערכה לפי שם" class="st-search" />
       <p-button label="ערכה חדשה" icon="pi pi-plus" size="small" (onClick)="addTemplate()"></p-button>
-      <p-button label="ייבוא הערכות מהאקסל" icon="pi pi-file-import" size="small" [outlined]="true"
-        [loading]="importing" (onClick)="importWorkbook()"
-        pTooltip="יוצר את הערכות מגיליונות חישוב כלים באקסל. ערכה שכבר קיימת לא משתנה. כלי שחסר במלאי נוצר בכמות 0."></p-button>
     </div>
     <app-undo-bar #undoBar></app-undo-bar>
     <div class="st-card st-summary" *ngFor="let t of visibleTemplates()" [class.st-open]="expanded[key(t)]">
@@ -102,27 +99,28 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
       </div>
       </ng-container>
     </div>
-    <p *ngIf="!templates.length" class="st-empty">עדיין אין ערכות. אפשר לייבא את הערכות מהאקסל או להוסיף ערכה חדשה.</p>
+    <p *ngIf="!templates.length" class="st-empty">עדיין אין ערכות. לחצו "ערכה חדשה" כדי להוסיף.</p>
   </ng-container>
 
   <ng-container *ngIf="section === 'defaults'">
     <p class="st-intro">
       מנה שלא נבחרה לה ערכה מקבלת את ערכת ברירת המחדל של הסוג שלה, לפי צורת ההגשה באירוע או בתפריט.
       ערכה שנבחרה במנה עצמה תמיד גוברת. אם לסוג יש רק ערכה לצורה אחת, היא תיספר גם לצורה השנייה ותופיע הערה בחישוב.
+      כל בחירה נשמרת מיד.
     </p>
+    <app-undo-bar #defaultsUndo></app-undo-bar>
     <table class="st-defaults">
       <thead><tr><th>סוג מנה</th><th>הגשה אישית</th><th>הגשה מרכזית</th></tr></thead>
       <tbody>
         <tr *ngFor="let row of defaults">
           <td class="st-type">{{ row.dish_type }}</td>
-          <td><p-select [options]="templateOptions('personal')" optionLabel="label" optionValue="value" [(ngModel)]="row.personal_template_id"
-            [filter]="true" filterBy="label" [showClear]="true" placeholder="ללא" appendTo="body" styleClass="st-tool"></p-select></td>
-          <td><p-select [options]="templateOptions('central')" optionLabel="label" optionValue="value" [(ngModel)]="row.central_template_id"
-            [filter]="true" filterBy="label" [showClear]="true" placeholder="ללא" appendTo="body" styleClass="st-tool"></p-select></td>
+          <td><p-select [options]="templateOptions('personal')" optionLabel="label" optionValue="value" [ngModel]="row.personal_template_id"
+            (ngModelChange)="setDefault(row, 'personal_template_id', $event)" [filter]="true" filterBy="label" [showClear]="true" placeholder="ללא" appendTo="body" styleClass="st-tool"></p-select></td>
+          <td><p-select [options]="templateOptions('central')" optionLabel="label" optionValue="value" [ngModel]="row.central_template_id"
+            (ngModelChange)="setDefault(row, 'central_template_id', $event)" [filter]="true" filterBy="label" [showClear]="true" placeholder="ללא" appendTo="body" styleClass="st-tool"></p-select></td>
         </tr>
       </tbody>
     </table>
-    <p-button label="שמירת ברירות המחדל" icon="pi pi-save" size="small" severity="success" (onClick)="saveDefaults()"></p-button>
   </ng-container>
   </div>`,
   styles: [`
@@ -154,6 +152,7 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
 export class ServingTemplatesComponent implements OnInit, OnDestroy {
   @Input() section: 'templates' | 'defaults' = 'templates';
   @ViewChild('undoBar') undoBar?: UndoBarComponent;
+  @ViewChild('defaultsUndo') defaultsUndo?: UndoBarComponent;
   private originals = new Map<ServingTemplate, ServingTemplate>();
   templates: ServingTemplate[] = [];
   defaults: DishTypeDefault[] = [];
@@ -163,7 +162,6 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
   expanded: Record<string, boolean> = {};
   saving: ServingTemplate | null = null;
   confirmDelete: ServingTemplate | null = null;
-  importing = false;
   readonly kinds: Kind[] = ['disposable', 'real'];
   readonly basisOptions = QUANTITY_BASIS_OPTIONS;
   readonly modeOptions = [{ value: 'central', label: 'הגשה מרכזית' }, { value: 'personal', label: 'הגשה אישית' }];
@@ -320,27 +318,28 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
     this.refresh();
   }
 
-  saveDefaults(): void {
-    this.api.saveDishTypeDefaults(this.defaults).pipe(takeUntil(this.destroy$)).subscribe({
-      next: rows => {
-        this.defaults = rows;
-        this.messages.add({ severity: 'success', summary: 'ברירות המחדל לפי סוג מנה נשמרו' });
-        this.api.list().pipe(takeUntil(this.destroy$)).subscribe(list => { this.templates = list; this.refresh(); });
-      },
-      error: () => this.messages.add({ severity: 'error', summary: 'ברירות המחדל לא נשמרו' }),
-    });
+  /** Each default is saved as soon as it is picked; the undo bar puts the previous kit back. */
+  setDefault(row: DishTypeDefault, field: 'personal_template_id' | 'central_template_id', value: number | null | undefined): void {
+    const previous = row[field] ?? null;
+    const next = value ?? null;
+    if (previous === next) return;
+    row[field] = next;
+    this.saveDefaultRow(row, () => {
+      const mode = field === 'personal_template_id' ? 'אישית' : 'מרכזית';
+      this.defaultsUndo?.offer(`ברירת המחדל של ${row.dish_type} (${mode}) עודכנה`, () => {
+        row[field] = previous;
+        this.saveDefaultRow(row);
+      });
+    }, () => { row[field] = previous; });
   }
 
-  importWorkbook(): void {
-    this.importing = true;
-    this.api.importWorkbook().pipe(takeUntil(this.destroy$)).subscribe({
-      next: stats => {
-        this.importing = false;
-        this.messages.add({ severity: 'success', summary: 'הייבוא הסתיים',
-          detail: `נוספו ${stats.templates_created} ערכות${stats.templates_skipped ? `, ${stats.templates_skipped} כבר היו` : ''}${stats.tools_created ? `, נוצרו ${stats.tools_created} כלים חדשים במלאי (כמות 0)` : ''}` });
-        this.ngOnInit();
+  private saveDefaultRow(row: DishTypeDefault, done?: () => void, failed?: () => void): void {
+    this.api.saveDishTypeDefaults([row]).pipe(takeUntil(this.destroy$)).subscribe({
+      next: () => {
+        done?.();
+        this.api.list().pipe(takeUntil(this.destroy$)).subscribe(list => { this.templates = list; this.refresh(); });
       },
-      error: () => { this.importing = false; this.refresh(); this.messages.add({ severity: 'error', summary: 'הייבוא נכשל' }); },
+      error: () => { failed?.(); this.messages.add({ severity: 'error', summary: 'ברירת המחדל לא נשמרה' }); },
     });
   }
 }

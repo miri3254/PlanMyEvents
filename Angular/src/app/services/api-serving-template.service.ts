@@ -32,9 +32,6 @@ export class ApiServingTemplateService extends BaseApiService {
     return this.put<DishTypeDefault[]>('/serving-templates/dish-type-defaults', rows);
   }
 
-  importWorkbook(): Observable<{ templates_created: number; templates_skipped: number; tools_created: number }> {
-    return this.post('/serving-templates/import-workbook', {});
-  }
 
   /** One choice per serving mode on a dish: link a kit, or null to fall back to the dish type's default. */
   setDishMode(dishId: number, mode: ServingMode, templateId: number | null): Observable<DishServingSet[]> {

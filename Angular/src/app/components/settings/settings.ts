@@ -580,7 +580,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
         }
         this.notify('success', 'יובא בהצלחה', 'קובץ ההגדרות נטען והוחל.');
       } catch (error) {
-        this.notify('error', 'שגיאה ביבוא', 'קובץ ההגדרות פגום או לא תקין.');
+        this.notify('error', 'שגיאה בשחזור', 'קובץ ההגדרות פגום או לא תקין.');
       }
     };
     reader.readAsText(file);

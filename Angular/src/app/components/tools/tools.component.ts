@@ -379,6 +379,41 @@ export class ToolsComponent implements OnInit, OnDestroy {
     }
   }
 
+  // ── merge a duplicate tool (user 2026-12-09: one physical tool = one row) ──
+  mergeVisible = false;
+  merging = false;
+  mergeSource: Tool | null = null;
+  mergeTargetId: number | null = null;
+  mergeTargets: { label: string; value: number }[] = [];
+
+  openMerge(tool: Tool): void {
+    this.mergeSource = tool;
+    this.mergeTargetId = null;
+    this.mergeTargets = this.tools
+      .filter(t => t.id !== tool.id && t.subCategory === tool.subCategory)
+      .sort((a, b) => a.name.localeCompare(b.name, 'he'))
+      .map(t => ({ label: `${t.name} · במלאי ${t.quantityInStock}`, value: t.id }));
+    this.mergeVisible = true;
+  }
+
+  confirmMerge(): void {
+    if (!this.mergeSource || !this.mergeTargetId) return;
+    this.merging = true;
+    const name = this.mergeSource.name;
+    this.toolService.mergeTool(this.mergeSource.id, this.mergeTargetId)
+      .pipe(takeUntil(this.destroy$), finalize(() => this.merging = false))
+      .subscribe({
+        next: result => {
+          this.mergeVisible = false;
+          this.messageService.add({ severity: 'success', summary: 'הכלים אוחדו',
+            detail: `"${name}" אוחד אל "${result.tool.name}"${result.links_moved ? ` · ${result.links_moved} קישורים הועברו` : ''}`, life: 4000 });
+          this.loadTools();
+        },
+        error: error => this.messageService.add({ severity: 'error', summary: 'האיחוד נכשל',
+          detail: error?.error?.detail || 'נסו שוב', life: 4000 }),
+      });
+  }
+
   deleteTool(tool: Tool): void {
     this.confirmationService.confirm({
       message: `האם אתה בטוח שברצונך למחוק את ${tool.name}?`,

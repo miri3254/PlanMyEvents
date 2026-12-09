@@ -2528,3 +2528,17 @@
 
 /* Searchable tool pickers (user 2026-12-07) */
 :host ::ng-deep .tool-picker { min-width: 16rem; }
+
+// Manual tools (user 2026-12-09): same look as the rest of the tools screens, autosaved.
+.manual-tools-editor {
+  .manual-tools-head { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: baseline; }
+  .manual-tools-hint { color: var(--muted-foreground); font-size: .85rem; }
+  .manual-tools-status { margin-inline-start: auto; color: var(--muted-foreground); font-size: .8rem; }
+  .manual-tool-row { gap: .6rem; padding: .35rem 0; border-bottom: 1px solid var(--border); }
+  .manual-tool-row input[pInputText] { padding: .45rem .6rem; border-radius: var(--radius-sm); }
+  .manual-tool-qty { display: flex; align-items: center; gap: .35rem; font-size: .9rem; }
+  .manual-tool-qty input { width: 5rem; }
+  .manual-tool-reusable { display: flex; align-items: center; gap: .3rem; font-size: .9rem; }
+}
+:host ::ng-deep .manual-tools-editor .tool-picker { flex: 0 1 22rem; min-width: 14rem; }
+.manual-tool-kind { color: var(--muted-foreground); margin-inline-start: .4rem; }

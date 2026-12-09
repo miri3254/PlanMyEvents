@@ -14,7 +14,7 @@ Recipe staging artifacts (2026-11-24, local/ignored): `מתכונים/recipe-jso
 | Menus | models/menu.py, services/menu_service.py, routers/menus.py | components/menus/, services/api-menu.service.ts, models/menu.model.ts | menus spec |
 | Dishes/recipes | models/dish.py, services/dish_service.py, routers/dishes.py | components/dishes/ | dishes spec |
 | Products/stock | models/product.py, services/product_service.py, unit_conversion_service.py | components/products/ | products spec |
-| Tools/equipment | models/tool.py, services/tool_service.py | components/tools/ | tools spec |
+| Tools/equipment | models/tool.py, services/tool_service.py | components/tools/ | tools spec; duplicate merge = ToolService.merge_tool (POST /tools/{id}/merge-into/{target}), test_tool_merge.py |
 | Status lifecycle / stock deduction | event_service `change_status/_snapshot_prices/_deduct_inventory/restore_stock/complete_past_approved_events`, calc `snapshot_event/release_reservations`, core/constants.py | events.component.ts | test_deep_crud_flows.py |
 | Pricing / credit fee | event_service `_price_parts/_recalc_total/preview_pricing` (POST /events/price-preview = event form summary bar), calc `_calculate_credit_card_fee`, workbook_rules (installments) | events.component.ts | test_workbook_remaining.py |
 | Shopping list | event_service `get_shopping_list/_merge_shopping_items` (~L861-1033), routers/events.py shopping-pdf | events.component.ts | — |

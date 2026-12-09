@@ -43,6 +43,11 @@ export class ApiToolService extends BaseApiService {
     return this.delete<void>(`/tools/${toolId}`);
   }
 
+  /** Merge a duplicate tool into another of the same kind: links and stock move, the duplicate is deleted. */
+  mergeTool(sourceId: number, targetId: number): Observable<{ tool: ApiTool; links_moved: number }> {
+    return this.post<{ tool: ApiTool; links_moved: number }>(`/tools/${sourceId}/merge-into/${targetId}`, {});
+  }
+
   // Bulk Operations
   createMultipleTools(tools: ToolCreate[]): Observable<{ message: string; success: boolean; count: number }> {
     return this.post<{ message: string; success: boolean; count: number }>('/tools/bulk', tools);

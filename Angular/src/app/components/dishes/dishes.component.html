@@ -246,7 +246,8 @@
         <p-tab value="0"><i class="pi pi-file-edit ml-2"></i> פרטי מנה</p-tab>
         <p-tab value="1"><i class="pi pi-box ml-2"></i> מרכיבים ({{ editingDish.ingredients.length }})</p-tab>
         <p-tab value="3"><i class="pi pi-book ml-2"></i> שיוך לתפריטים ({{ getMenuMappingsCount() }})</p-tab>
-        <p-tab value="4"><i class="pi pi-calculator ml-2"></i> הכלים הנדרשים להגשת המנה</p-tab>
+        <p-tab value="4"><i class="pi pi-th-large ml-2"></i> הכלים הנדרשים להגשת המנה</p-tab>
+        <p-tab value="5"><i class="pi pi-calculator ml-2"></i> חישוב כמויות ({{ dishCalculationRules.length }})</p-tab>
       </p-tablist>
       <p-tabpanels>
         <!-- ============================================ -->
@@ -272,7 +273,7 @@
                 <h3 class="group-title"><i class="pi pi-star"></i> כשרות ומידות</h3>
 
                 <div class="form-field">
-                  <label for="dishType" class="field-label">סוג מנה <i class="pi pi-question-circle field-help" [pTooltip]="'לפי החלקים באקסל חישוב כלים. מנה שלא נבחרה לה ערכת הגשה מקבלת את ברירת המחדל של הסוג (מסך כלים ← ברירות מחדל לפי סוג מנה).'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
+                  <label for="dishType" class="field-label">סוג מנה <i class="pi pi-question-circle field-help" [pTooltip]="'מנה שלא נבחרה לה ערכת הגשה מקבלת את ברירת המחדל של הסוג (מסך כלים ← ברירות מחדל לפי סוג מנה).'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <p-select id="dishType" [options]="dishTypes" [(ngModel)]="editingDish.dishType" [showClear]="true"
                     placeholder="לא נבחר" appendTo="body" styleClass="field-select w-full"></p-select>
                 </div>
@@ -633,20 +634,25 @@
 
             </details>
 
-            <h3>חישובי תוספות וסלטים מהאקסל <p-button label="הוסף חוק חישוב" icon="pi pi-plus" [outlined]="true" size="small" (onClick)="addDishCalculationRule()"></p-button></h3>
+          </div>
+          <ng-template #saveDishFirst><div class="empty-tab-message">יש לשמור את המנה לפני הגדרת הכלים הנדרשים להגשת המנה.</div></ng-template>
+        </p-tabpanel>
+
+        <p-tabpanel value="5">
+          <div class="calculation-admin" *ngIf="editingDish.id; else saveDishFirstCalc">
+            <h3>תוספות וכמויות מחושבות <p-button label="הוסף חוק חישוב" icon="pi pi-plus" [outlined]="true" size="small" (onClick)="addDishCalculationRule()"></p-button></h3>
             <p>בחרו רק את התוספות והחישובים ששייכים למנה. בסלטים חיים היחידות הוגדרו לפי ההנחיות וניתנות לשינוי; בסלט לשליחה בחרו למנה המתאימה בלבד. חצי במתוק מחושב אוטומטית.</p>
-            <select [(ngModel)]="workbookPresetKey" aria-label="נוסחה מהאקסל"><option value="">בחרו נוסחה</option><option *ngFor="let preset of workbookPresets" [value]="preset.key">{{ preset.group }} — {{ preset.name }} ({{ preset.cell }})</option></select>
-            <button type="button" (click)="addWorkbookRule()" [disabled]="!workbookPresetKey">הוסף חישוב מהאקסל</button>
+            <select [(ngModel)]="workbookPresetKey" aria-label="נוסחת חישוב"><option value="">בחרו נוסחת חישוב</option><option *ngFor="let preset of workbookPresets" [value]="preset.key">{{ preset.group }} — {{ preset.name }}</option></select>
+            <button type="button" (click)="addWorkbookRule()" [disabled]="!workbookPresetKey">הוסף חישוב</button>
             <div class="calculation-admin-card" *ngFor="let rule of dishCalculationRules">
               <div class="calculation-admin-row">
-                <select [(ngModel)]="rule.rule_type"><option value="workbook">נוסחה מהאקסל</option><option value="salad_garnish">תוספת לסלט</option><option value="meat">בשר</option><option value="custom_product">מוצר מותאם</option></select>
+                <select [(ngModel)]="rule.rule_type"><option value="workbook">נוסחה קבועה</option><option value="salad_garnish">תוספת לסלט</option><option value="meat">בשר</option><option value="custom_product">מוצר מותאם</option></select>
                 <input pInputText [(ngModel)]="rule.name" placeholder="שם החוק / המוצר">
                 <select [(ngModel)]="rule.product_id"><option [ngValue]="undefined">ללא מוצר</option><option *ngFor="let product of products" [ngValue]="product.id">{{ product.name }}</option></select>
                 <select [(ngModel)]="rule.replaces_ingredient_product_id"><option [ngValue]="undefined">לא מחליף מרכיב</option><option *ngFor="let product of products" [ngValue]="product.id">מחליף: {{ product.name }}</option></select>
                 <label><input type="checkbox" [(ngModel)]="rule.is_active"> פעיל</label>
               </div>
               <div *ngIf="rule.rule_type === 'workbook' && rule.params as params" class="calculation-admin-card">
-                <p>מקור: {{ params['source_sheet'] }} · {{ params['source_cell'] }}</p>
                 <label>כמות בסיס <input type="number" min="0" step="any" [(ngModel)]="params['factor']"></label>
                 <label>חלקי כמה מנות <input type="number" min="0.001" step="any" [(ngModel)]="params['divisor']"></label>
                 <label>יחידה <select [(ngModel)]="params['unit']"><option value="">טרם הוגדרה — החישוב לא יופעל</option><option *ngFor="let unit of units" [value]="unit">{{ unit }}</option><option value="מ״ל">מ״ל</option></select></label>
@@ -657,7 +663,7 @@
               <div class="calculation-admin-row"><button type="button" (click)="saveDishCalculationRule(rule)">שמור חוק</button><button type="button" (click)="deleteDishCalculationRule(rule)">מחק</button></div>
             </div>
           </div>
-          <ng-template #saveDishFirst><div class="empty-tab-message">יש לשמור את המנה לפני הגדרת הכלים הנדרשים להגשת המנה.</div></ng-template>
+          <ng-template #saveDishFirstCalc><div class="empty-tab-message">יש לשמור את המנה לפני הגדרת חישובי הכמויות.</div></ng-template>
         </p-tabpanel>
 
       </p-tabpanels>

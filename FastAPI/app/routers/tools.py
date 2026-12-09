@@ -61,6 +61,12 @@ def update_tool(tool_id: int, data: ToolUpdate, svc: ToolService = Depends(_svc)
     return svc.update_tool(tool_id, data)
 
 
+@router.post("/{tool_id}/merge-into/{target_id}")
+def merge_tool(tool_id: int, target_id: int, svc: ToolService = Depends(_svc)):
+    """Merge a duplicate tool into another tool of the same kind."""
+    return svc.merge_tool(tool_id, target_id)
+
+
 @router.delete("/{tool_id}", response_model=SuccessResponse)
 def delete_tool(tool_id: int, svc: ToolService = Depends(_svc)):
     return svc.delete_tool(tool_id)

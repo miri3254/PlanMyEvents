@@ -44,7 +44,7 @@ def _validate_workbook_rule(data):
     from app.services.workbook_rules import PRESETS, calculate_preset
     params = data.params or {}
     if params.get('formula_key') not in PRESETS:
-        raise HTTPException(422, 'יש לבחור נוסחה מתוך האקסל')
+        raise HTTPException(422, 'יש לבחור נוסחת חישוב')
     try:
         calculate_preset(params['formula_key'], 1, 'regular', params)
     except (ValueError, TypeError, ZeroDivisionError):
