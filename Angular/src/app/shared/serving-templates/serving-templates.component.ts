@@ -110,15 +110,6 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
       מנה שלא נבחרה לה ערכה מקבלת את ערכת ברירת המחדל של הסוג שלה, לפי צורת ההגשה באירוע או בתפריט.
       ערכה שנבחרה במנה עצמה תמיד גוברת. אם לסוג יש רק ערכה לצורה אחת, היא תיספר גם לצורה השנייה ותופיע הערה בחישוב.
     </p>
-    <div class="st-toolbar">
-      <p-button label="השלמת סוגי מנות וברירות מחדל" icon="pi pi-sparkles" size="small" [outlined]="true"
-        [loading]="autofilling" (onClick)="autofill()"
-        pTooltip="נותן סוג לכל מנה שעדיין אין לה, לפי הקטגוריות בתפריטים או לפי שם המנה, וקובע ברירות מחדל לסוגים שאין להם. לא משנה מה שכבר נקבע."></p-button>
-    </div>
-    <div class="st-report" *ngIf="autofillReport">
-      {{ autofillReport }}
-      <div *ngIf="unknownDishes.length" class="st-unknown">לא זוהה סוג ל-{{ unknownDishes.length }} מנות (אפשר לבחור בטופס המנה): {{ unknownDishes.join(', ') }}</div>
-    </div>
     <table class="st-defaults">
       <thead><tr><th>סוג מנה</th><th>הגשה אישית</th><th>הגשה מרכזית</th></tr></thead>
       <tbody>
@@ -173,9 +164,6 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
   saving: ServingTemplate | null = null;
   confirmDelete: ServingTemplate | null = null;
   importing = false;
-  autofilling = false;
-  autofillReport = '';
-  unknownDishes: string[] = [];
   readonly kinds: Kind[] = ['disposable', 'real'];
   readonly basisOptions = QUANTITY_BASIS_OPTIONS;
   readonly modeOptions = [{ value: 'central', label: 'הגשה מרכזית' }, { value: 'personal', label: 'הגשה אישית' }];
@@ -340,21 +328,6 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
         this.api.list().pipe(takeUntil(this.destroy$)).subscribe(list => { this.templates = list; this.refresh(); });
       },
       error: () => this.messages.add({ severity: 'error', summary: 'ברירות המחדל לא נשמרו' }),
-    });
-  }
-
-  autofill(): void {
-    this.autofilling = true;
-    this.api.autofill().pipe(takeUntil(this.destroy$)).subscribe({
-      next: stats => {
-        this.autofilling = false;
-        this.unknownDishes = stats.unknown;
-        this.autofillReport = `סוג נקבע ל-${stats.by_menu + stats.by_name} מנות (${stats.by_menu} לפי התפריטים, ${stats.by_name} לפי השם); ` +
-          `${stats.already_set} כבר היו עם סוג. ברירות מחדל חדשות: ${stats.defaults_set.length ? stats.defaults_set.join(', ') : 'אין'}.` +
-          (stats.templates_created ? ` נוספו ${stats.templates_created} ערכות מהאקסל.` : '');
-        this.ngOnInit();
-      },
-      error: () => { this.autofilling = false; this.refresh(); this.messages.add({ severity: 'error', summary: 'ההשלמה נכשלה' }); },
     });
   }
 
