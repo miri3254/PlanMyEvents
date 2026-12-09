@@ -85,7 +85,7 @@ export function warningLinks(text: string, dishes: { id: number; name: string }[
           <tbody>
             <ng-container *ngFor="let row of group.rows">
               <tr [class.eq-short]="row.shortage > 0">
-                <td>{{ row.name }} <span class="eq-kind">{{ row.is_reusable ? 'אמיתי' : 'חד פעמי' }}</span></td>
+                <td>{{ toolName(row.name) }} <span class="eq-kind">{{ row.is_reusable ? 'אמיתי' : 'חד פעמי' }}</span></td>
                 <td>{{ row.quantity }}</td>
                 <td>{{ row.available_after_reservations }}</td>
                 <td>{{ row.shortage || '—' }}</td>
@@ -120,6 +120,10 @@ export function warningLinks(text: string, dishes: { id: number; name: string }[
     .eq-why { border: 0; background: transparent; color: var(--primary); cursor: pointer; font-size: .85rem; }
     .eq-short td:nth-child(4) { color: var(--danger-dark); font-weight: 600; }
     .eq-detail td { background: var(--surface-hover); font-size: .85rem; }
+    .eq-table { width: 100%; border-collapse: collapse; background: var(--card-bg); }
+    .eq-table th, .eq-table td { padding: .5rem .7rem; border: 1px solid var(--border); text-align: right; vertical-align: middle; }
+    .eq-table th { background: var(--border); font-weight: 600; white-space: nowrap; }
+    .eq-table td:not(:first-child) { white-space: nowrap; }
   `]
 })
 export class EquipmentListComponent {
@@ -127,6 +131,11 @@ export class EquipmentListComponent {
   totalCost = 0;
   warningItems: WarningLink[] = [];
   open = new Set<CalculationRequirement>();
+
+  /** Imported tool names repeat the dishware kind ("כף יפה — חד פעמי"); the kind is shown beside the name. */
+  toolName(name: string): string {
+    return (name || '').replace(/\s*[—–-]\s*(חד פעמי|אמיתי)\s*$/, '');
+  }
   private dishList: { id: number; name: string }[] = [];
   private warningTexts: string[] = [];
 
