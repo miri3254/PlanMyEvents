@@ -275,9 +275,34 @@ class MorningSplitUpdate(BaseModel):
     is_morning_split: bool
 
 
+class EventMealCreate(BaseModel):
+    """Another meal of an existing event: its own menu, guests, date and time (user 2026-12-09)."""
+    menu_type: str
+    guest_count: Optional[int] = Field(None, ge=1)
+    date: Optional[datetime] = None
+    event_time: Optional[str] = Field(None, max_length=10)
+    name: Optional[str] = Field(None, max_length=255)
+
+
+class EventMealSummary(BaseModel):
+    id: int
+    name: str
+    menu_type: str
+    menu_name: Optional[str] = None
+    status: str
+    date: Optional[datetime] = None
+    event_time: Optional[str] = None
+    guest_count: int
+    price: float = 0.0
+    is_current: bool = False
+
+
 class EventResponse(BaseModel):
     id: int
     name: str
+    parent_event_id: Optional[int] = None
+    meals: List[EventMealSummary] = []   # every meal of the event, this one included; empty for one meal
+    meals_total_price: Optional[float] = None
     event_category: Optional[str] = None
     menu_type: str
     status: str

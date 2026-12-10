@@ -23,7 +23,7 @@ from app.schemas.event import (
     EventCreate, EventUpdate, EventStatusUpdate, EventPriceUpdate,
     EventDishCreate, EventDishUpdate, EventDishBulkRequest,
     EventTrayCreate, EventTrayUpdate, MorningSplitUpdate,
-    EventResponse, EventListResponse,
+    EventResponse, EventListResponse, EventMealCreate,
     DeliveryNoteTemplateResponse,
     EventPricePreviewRequest,
     EventPricePreviewResponse,
@@ -120,6 +120,12 @@ def get_event(event_id: int, svc: EventService = Depends(_svc)):
 @router.post("", status_code=201, response_model=EventResponse)
 def create_event(data: EventCreate, svc: EventService = Depends(_svc)):
     return svc.create_event(data)
+
+
+@router.post("/{event_id}/meals", status_code=201, response_model=EventResponse)
+def create_meal(event_id: int, data: EventMealCreate, svc: EventService = Depends(_svc)):
+    """Another meal of the same event, with its own menu and guests (user 2026-12-09)."""
+    return svc.create_meal(event_id, data)
 
 
 @router.post("/price-preview", response_model=EventPricePreviewResponse)

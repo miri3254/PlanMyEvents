@@ -4,6 +4,7 @@ import { BaseApiService } from '../core/services/base-api.service';
 import {
   ApiEvent,
   EventCreate,
+  EventMealCreate,
   EventUpdate,
   EventStatusUpdate,
   EventPriceUpdate,
@@ -61,6 +62,11 @@ export class ApiEventService extends BaseApiService {
 
   previewEventPrice(request: EventPricePreviewRequest): Observable<EventPricePreview> {
     return this.post<EventPricePreview>('/events/price-preview', request);
+  }
+
+  /** Another meal of the same event, with its own menu and guests. */
+  createMeal(eventId: number, meal: EventMealCreate): Observable<ApiEvent> {
+    return this.post<ApiEvent>(`/events/${eventId}/meals`, meal);
   }
 
   createEvent(event: EventCreate): Observable<ApiEvent> {

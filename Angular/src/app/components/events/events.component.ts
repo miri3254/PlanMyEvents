@@ -83,6 +83,9 @@ function mapApiEventToEvent(apiEvent: ApiEvent): Event {
   return {
     id: apiEvent.id,
     name: apiEvent.name,
+    parentEventId: apiEvent.parent_event_id ?? null,
+    meals: apiEvent.meals || [],
+    mealsTotalPrice: apiEvent.meals_total_price ?? null,
     eventCategory: apiEvent.event_category,
     menuType: apiEvent.menu_type,
     guestCount: apiEvent.guest_count,
@@ -2457,6 +2460,51 @@ export class EventsComponent implements OnInit, OnDestroy {
     }
     // For now, all statuses can be modified - can add logic later
     return false;
+  }
+
+  // ── another meal of the same event (user 2026-12-09: e.g. ליל שבת + שבת יום) ──
+  mealDialogVisible = false;
+  mealSaving = false;
+  mealForm: { menuType: string | null; guestCount: number | null; date: string; time: string } =
+    { menuType: null, guestCount: null, date: '', time: '' };
+
+  openMealDialog(event: Event): void {
+    const day = event.date ? new Date(event.date) : new Date();
+    this.mealForm = {
+      menuType: null,
+      guestCount: event.guestCount || null,
+      date: `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`,
+      time: '',
+    };
+    this.mealDialogVisible = true;
+  }
+
+  saveMeal(event: Event): void {
+    if (!this.mealForm.menuType) return;
+    this.mealSaving = true;
+    const time = this.mealForm.time || '12:00';
+    this.eventService.createMeal(event.id, {
+      menu_type: this.mealForm.menuType,
+      guest_count: this.mealForm.guestCount || undefined,
+      date: this.mealForm.date ? `${this.mealForm.date}T${time}:00` : undefined,
+      event_time: this.mealForm.time || undefined,
+    }).pipe(take(1), takeUntil(this.destroy$)).subscribe({
+      next: created => {
+        this.mealSaving = false;
+        this.mealDialogVisible = false;
+        this.messageService.add({ severity: 'success', summary: 'הסעודה נוספה', detail: created.name, life: 3000 });
+        this.loadEvents();
+        this.openEventDetails(mapApiEventToEvent(created));
+      },
+      error: error => {
+        this.mealSaving = false;
+        this.messageService.add({ severity: 'error', summary: 'לא ניתן להוסיף סעודה', detail: error?.error?.detail || '', life: 4000 });
+      },
+    });
+  }
+
+  openMeal(mealId: number): void {
+    this.openEventById(mealId);
   }
 
   get menuTemplateSelectItems(): { label: string; value: string; template: MenuTemplate }[] {

@@ -2543,3 +2543,19 @@
 .extra-tool-qty input { width: 5rem; }
 .extra-tool-check { display: inline-flex; gap: .3rem; align-items: center; font-size: .9rem; }
 .extra-tool-note { flex: 1; min-width: 10rem; }
+
+// Meals of one event (user 2026-12-09)
+.meals-card {
+  .meals-list { list-style: none; margin: 0 0 .5rem; padding: 0; }
+  .meals-list li { display: flex; align-items: center; gap: .6rem; padding: .45rem .3rem; border-bottom: 1px solid var(--border); }
+  .meals-list li.meal-current { background: var(--primary-tint); border-radius: var(--radius-sm); }
+  .meal-main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .meal-main small { color: var(--muted-foreground); }
+  .meal-price { font-weight: 600; white-space: nowrap; }
+  .meal-here { font-size: .8rem; color: var(--primary); padding-inline: .6rem; }
+  .meals-total { display: flex; justify-content: space-between; padding: .4rem .3rem .7rem; }
+}
+.meal-form { display: grid; gap: .8rem; }
+.meal-form label { display: grid; gap: .3rem; font-weight: 500; }
+.meal-form-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+.meal-form-row input { width: 100%; }

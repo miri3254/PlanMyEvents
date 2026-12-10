@@ -34,7 +34,7 @@ from app.schemas.event import (
     EventCreate, EventUpdate, EventStatusUpdate,
     EventDishCreate, EventDishUpdate, EventTrayCreate, EventTrayUpdate,
     EventResponse, EventDishResponse, EventTrayResponse,
-    EventOwnerResponse,
+    EventOwnerResponse, EventOwnerCreate,
     ShoppingListItem, ShoppingListResponse,
     EquipmentListItem, EquipmentListResponse,
 )
@@ -376,7 +376,76 @@ class EventService:
             } if calc_settings else None,
             "has_calculation_snapshot": has_calc_snapshot,
             "warnings": self._response_warnings(event),
+            **self._meals_response(event),
         }
+
+    # ── meals: one event, several meals, each its own event row (user 2026-12-09) ──
+
+    def _meal_root(self, event: Event) -> Event:
+        root = event
+        if event.parent_event_id:
+            parent = self.db.query(Event).filter(Event.id == event.parent_event_id, Event.is_deleted == False).first()  # noqa: E712
+            root = parent or event
+        return root
+
+    def _meal_group(self, event: Event) -> list[Event]:
+        root = self._meal_root(event)
+        children = self.db.query(Event).filter(Event.parent_event_id == root.id, Event.is_deleted == False).all()  # noqa: E712
+        meals = [root] + [c for c in children if c.id != root.id]
+        if event not in meals:
+            meals.append(event)
+        return sorted(meals, key=lambda e: ((e.date or datetime.min).date(), *self._event_time_sort_key(e)))
+
+    @staticmethod
+    def _meal_price(event: Event) -> float:
+        return float(event.final_price if event.final_price is not None else (event.calculated_price or 0.0))
+
+    def _meals_response(self, event: Event) -> dict:
+        if not event.parent_event_id and not self.db.query(Event.id).filter(
+                Event.parent_event_id == event.id, Event.is_deleted == False).first():  # noqa: E712
+            return {"parent_event_id": event.parent_event_id, "meals": [], "meals_total_price": None}
+        meals = self._meal_group(event)
+        rows = []
+        for meal in meals:
+            template = self.menu_repo.get_template_by_type(meal.menu_type)
+            rows.append({
+                "id": meal.id, "name": meal.name, "menu_type": meal.menu_type,
+                "menu_name": template.name if template else meal.menu_type,
+                "status": meal.status.value if hasattr(meal.status, "value") else str(meal.status),
+                "date": meal.date, "event_time": meal.event_time, "guest_count": meal.guest_count,
+                "price": round(self._meal_price(meal), 2), "is_current": meal.id == event.id,
+            })
+        return {"parent_event_id": event.parent_event_id, "meals": rows,
+                "meals_total_price": round(sum(r["price"] for r in rows), 2)}
+
+    _MEAL_COPY_SKIP = {"name", "menu_type", "date", "event_time", "hebrew_date", "guest_count", "owners",
+                       "selected_delivery_note_template_ids", "boxes", "driver_texts", "notes"}
+
+    def create_meal(self, event_id: int, data) -> dict:
+        """Add another meal to an event: same client, place and dishware; its own menu and guests."""
+        root = self._meal_root(self._get_or_404(event_id))
+        template = self.menu_repo.get_template_by_type(data.menu_type)
+        if not template:
+            raise AppException(404, "התפריט לא נמצא")
+        copied = {key: getattr(root, key) for key in EventCreate.model_fields
+                  if key not in self._MEAL_COPY_SKIP and hasattr(root, key)}
+        create = EventCreate(
+            **copied,
+            name=data.name or f"{root.name} – {template.name}",
+            menu_type=data.menu_type,
+            date=data.date or root.date,
+            event_time=data.event_time,
+            hebrew_date=root.hebrew_date if not data.date else None,
+            guest_count=data.guest_count or root.guest_count,
+            owners=[EventOwnerCreate(name=o.name or "", phone=o.phone, email=o.email, order=o.order or 0)
+                    for o in (root.owners or []) if (o.name or o.phone or o.email)],
+        )
+        created = self.create_event(create)
+        meal = self._get_or_404(created["id"])
+        meal.parent_event_id = root.id
+        self.db.commit()
+        logger.info(f"סעודה נוספת נוצרה: {meal.name} (ID={meal.id}) לאירוע {root.id}")
+        return self._build_response(self.repo.get_with_relations(meal.id))
 
     # ── CRUD ──────────────────────────────────────────────────────────
 

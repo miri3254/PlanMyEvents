@@ -19,6 +19,9 @@ class Event(BaseModel):
     __tablename__ = "events"
 
     name = Column(String(255), nullable=False)
+    # A second meal of the same event (user 2026-12-09: e.g. ליל שבת + שבת יום, each with its own menu,
+    # guests, price and tools). Points at the first meal; NULL for a stand-alone event or the first meal.
+    parent_event_id = Column(Integer, ForeignKey("events.id", ondelete="SET NULL"), nullable=True, index=True)
     event_category = Column(String(100), nullable=True)
     # Changed from ENUM to String(100) for dynamic menu types
     menu_type = Column(String(100), nullable=False)

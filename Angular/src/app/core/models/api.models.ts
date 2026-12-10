@@ -171,8 +171,33 @@ export interface EventStatusUpdate {
   status: EventStatus;
 }
 
+/** One meal of an event with several meals (user 2026-12-09). */
+export interface ApiEventMeal {
+  id: number;
+  name: string;
+  menu_type: string;
+  menu_name?: string;
+  status: string;
+  date?: string;
+  event_time?: string;
+  guest_count: number;
+  price: number;
+  is_current: boolean;
+}
+
+export interface EventMealCreate {
+  menu_type: string;
+  guest_count?: number;
+  date?: string;
+  event_time?: string;
+  name?: string;
+}
+
 export interface ApiEvent extends BaseEntity {
   name: string;
+  parent_event_id?: number | null;
+  meals?: ApiEventMeal[];
+  meals_total_price?: number | null;
   event_category?: string;
   menu_type: MenuType;
   date: string;
