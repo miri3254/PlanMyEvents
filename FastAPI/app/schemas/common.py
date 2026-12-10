@@ -18,6 +18,7 @@ class BulkOperationResponse(SuccessResponse):
     """Generic response for bulk writes."""
     count: int = 0
     deleted_count: int | None = None
+    warnings: list[str] = []
 
 
 class PaginatedResponse(BaseModel, Generic[T]):

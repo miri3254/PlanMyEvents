@@ -168,6 +168,7 @@ export interface Event {
   city?: string;
   isRealDishes?: boolean;  // כלים אמיתיים (לא חד"פ)
   isMorningSplit?: boolean;
+  stockDeductedAt?: string | null;
   splitExtraCharge?: number;
   // Pricing fields
   basePricePerGuest?: number;

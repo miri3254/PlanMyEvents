@@ -42,8 +42,30 @@ def test_waiter_tools_follow_dishes_and_kosher(db):
     per_event, per_waiter = svc._waiter_tools(e, ctx)
     names = [n for n, _, _ in per_event]
     assert "כף לצ'ולנט" in names and "מצקת למרק" in names  # only because those dishes exist
-    assert any("נירוסטה" in n for n, _, _ in per_waiter)  # meat event
+    assert not any("נירוסטה" in n for n, _, _ in per_waiter)  # meat event, but no schnitzel/fish dish
     assert all(q == str(ctx["waiters"]) for _, q, _ in per_waiter)
+
+
+def test_schnitzel_tray_only_with_schnitzel(db):
+    e = _event_with_dishes(db)
+    dish = Dish(name="שניצל", serving_size=1)
+    db.add(dish)
+    db.flush()
+    db.add(EventDish(event_id=e.id, dish_id=dish.id, quantity=80))
+    db.commit()
+    db.refresh(e)
+    svc = EventDocumentsService(db)
+    _, per_waiter = svc._waiter_tools(e, svc._context(e))
+    assert any("נירוסטה" in n for n, _, _ in per_waiter)
+
+
+def test_waiter_sheet_has_no_guessed_contents(db):
+    e = _event_with_dishes(db)
+    svc = EventDocumentsService(db)
+    rows = [r for group in svc.dishes(e, svc._context(e)).values() for r in group]
+    soup = next(r for r in rows if r["name"] == "מרק כתום")
+    assert "קרוטונים" not in soup["instructions"] and "הרכב" not in soup["instructions"]
+    assert soup["instructions"] == "הוראת הגשה"
 
 
 def test_spare_regular_vs_sweet(db):
@@ -103,6 +125,10 @@ def test_shopping_list_uses_product_name(db):
 
 def test_desserts_split_and_toggle(db):
     e = event(db, 70)
+    # User 2026-12-10 (item 17): no desserts until "לכלול קינוחים" is ticked.
+    assert not [r for r in EventService(db).calculations.summarize(e).product_requirements if r.source_type == "dessert"]
+    EventService(db).calculations.get_settings(e.id).desserts_enabled = True
+    db.commit()
     rows = {r.name: r.quantity for r in EventService(db).calculations.summarize(e).product_requirements if r.source_type == "dessert"}
     assert rows == {"מוס": 27, "פחזנייה": 26, "טארטלטים": 26, "מקרונים": 26}  # ceil(70 × 1.5) = 105
     EventService(db).calculations.get_settings(e.id).desserts_enabled = False  # summarize already created the row
@@ -208,7 +234,8 @@ def test_serving_instructions_include_workbook_guide(db):
     e = _event_with_dishes(db)
     rows = [r for rows in svc.dishes(e, svc._context(e)).values() for r in rows]
     cabbage = next(r for r in rows if r["name"] == "סלט כרוב")
-    assert "כרוב לבן + כרוב סגול" in cabbage["instructions"] and "קערה גלאס" in cabbage["vessels"]
+    # User 2026-12-10: no guessed "contents" line; the vessel fallback stays.
+    assert "כרוב לבן + כרוב סגול" not in cabbage["instructions"] and "קערה גלאס" in cabbage["vessels"]
     assert "קערה שקופה כפולה" in next(r for r in rows if "לנט" in r["name"])["vessels"]
 
 

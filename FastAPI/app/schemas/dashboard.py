@@ -138,6 +138,11 @@ class ProfitabilityDashboard(BaseModel):
     # Individual events
     events_profitability: List[EventProfitability] = []
 
+    # Forecast: approved upcoming events (not counted in the income above)
+    forecast_revenue: float = 0.0
+    forecast_events: int = 0
+    forecast_guests: int = 0
+
 
 class InventorySummary(BaseModel):
     """Inventory status summary."""

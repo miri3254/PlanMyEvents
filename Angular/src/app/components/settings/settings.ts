@@ -32,7 +32,7 @@ import { ApiMenuService } from '../../services/api-menu.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
 import { ApiEventService } from '../../services/api-event.service';
 import { ApiServingTemplateService } from '../../services/api-serving-template.service';
-import { DriverTextSection } from '../../core/models/api.models';
+import { DriverTextSection, StockTiming } from '../../core/models/api.models';
 import { InstructionTextComponent } from '../../shared/instruction-text/instruction-text.component';
 import { RouterLink } from '@angular/router';
 
@@ -307,6 +307,41 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   restoringKits = false;
 
+  /** Item 14 (user 2026-12-10): when an approved event takes its stock. */
+  stockTiming: StockTiming = { mode: 'next_day', hours: 0 };
+  savingStockTiming = false;
+  readonly stockTimingOptions: { label: string; value: StockTiming['mode'] }[] = [
+    { label: 'לפני תחילת האירוע', value: 'before' },
+    { label: 'בשעת תחילת האירוע (מיד)', value: 'at' },
+    { label: 'אחרי תחילת האירוע', value: 'after' },
+    { label: 'ביום שאחרי האירוע', value: 'next_day' },
+  ];
+
+  private loadStockTiming(): void {
+    this.apiEventService.getStockTiming().pipe(takeUntil(this.destroy$)).subscribe({
+      next: timing => { this.stockTiming = timing; this.cdr.markForCheck(); },
+      error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את מועד הורדת המלאי.'),
+    });
+  }
+
+  saveStockTiming(): void {
+    this.savingStockTiming = true;
+    this.apiEventService.setStockTiming({ mode: this.stockTiming.mode, hours: this.stockTiming.hours || 0 })
+      .pipe(takeUntil(this.destroy$)).subscribe({
+        next: timing => {
+          this.savingStockTiming = false;
+          this.stockTiming = timing;
+          this.notify('success', 'נשמר', timing.description || 'מועד הורדת המלאי נשמר.');
+          this.cdr.markForCheck();
+        },
+        error: (err) => {
+          this.savingStockTiming = false;
+          this.notify('error', 'שגיאה', err?.error?.detail || 'לא ניתן לשמור.');
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
   /** Settings → serving kits, advanced (user 2026-12-09): add the business's basic kits that are missing. */
   restoreBasicKits(): void {
     this.restoringKits = true;
@@ -323,6 +358,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.loadStockTiming();
     this.lookupService.lookup$
       .pipe(takeUntil(this.destroy$))
       .subscribe(data => {

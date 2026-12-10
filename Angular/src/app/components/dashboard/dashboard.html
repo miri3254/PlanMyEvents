@@ -71,9 +71,12 @@
           {{ formatPercent(Math.abs(profitability.revenue_vs_last_period)) }}
         </span>
       </div>
-      <span class="kpi-label">הכנסות</span>
+      <span class="kpi-label" pTooltip="רק אירועים שהסתיימו" tooltipPosition="top">הכנסות (אירועים שהסתיימו)</span>
       <span class="kpi-value">{{ formatCurrency(profitability.total_revenue) }}</span>
       <span class="kpi-foot">ממוצע לאירוע {{ formatCurrency(profitability.avg_revenue_per_event) }}</span>
+      <span class="kpi-foot" *ngIf="profitability.forecast_events">
+        צפי הכנסות: {{ formatCurrency(profitability.forecast_revenue || 0) }} מ־{{ profitability.forecast_events }} אירועים מאושרים
+      </span>
     </article>
 
     <article class="kpi kpi-cost">
