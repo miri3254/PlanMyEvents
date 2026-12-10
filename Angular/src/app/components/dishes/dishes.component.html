@@ -441,6 +441,9 @@
                 </p-checkbox>
               </div>
 
+              <!-- Missing unit conversion -->
+              <small class="ing-conversion-warning" *ngIf="missingConversion(ingredient) as convMsg">⚠ {{ convMsg }}</small>
+
               <!-- Price info -->
               <div class="ing-field price-info">
                 <ng-container *ngIf="getIngredientPriceInfo(ingredient) as priceInfo">

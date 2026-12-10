@@ -89,6 +89,9 @@ class ProductService:
         self._validate_drink(update_data, product)
         with self._drink_conflict():
             self.repo.update(product, update_data)
+            if update_data.keys() & {"price_per_unit", "estimated_price", "package_quantity", "unit"}:
+                from app.services.dish_service import DishService  # local: avoid an import cycle
+                DishService(self.db).recalc_costs_for_product(product_id)
             self.audit.log("product", product_id, AuditAction.UPDATED.value)
             self.db.commit()
         return self._response(self.repo.get_by_id(product_id))

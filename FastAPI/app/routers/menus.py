@@ -34,8 +34,11 @@ class MenuTemplateCreateSchema(BaseModel):
     description: Optional[str] = None
     min_guests: int = 1
     base_price_per_guest: Optional[float] = None
+    real_dishes_extra_per_guest: Optional[float] = None  # was silently dropped before
     is_tray_menu: bool = False
     kosher_type: str = "פרווה"  # בשרי/חלבי/פרווה
+    # regular / sweet / shabbat / shabbat_split — drives drinks, rolls and tablecloths
+    tablecloth_profile: Optional[str] = None
 
 
 class MenuTemplateUpdateSchema(BaseModel):
@@ -44,8 +47,10 @@ class MenuTemplateUpdateSchema(BaseModel):
     description: Optional[str] = None
     min_guests: Optional[int] = None
     base_price_per_guest: Optional[float] = None
+    real_dishes_extra_per_guest: Optional[float] = None
     is_tray_menu: Optional[bool] = None
     kosher_type: Optional[str] = None  # בשרי/חלבי/פרווה
+    tablecloth_profile: Optional[str] = None
 
 
 class MenuCategoryCreateSchema(BaseModel):

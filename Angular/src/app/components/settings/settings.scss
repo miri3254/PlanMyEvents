@@ -330,3 +330,14 @@
     }
   }
 }
+.stock-timing-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+:host ::ng-deep .stock-timing-hours {
+  width: 5rem;
+}

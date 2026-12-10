@@ -24,8 +24,11 @@ def test_rolls_are_automatic_from_menu_not_event_description(db, guests, profile
     row.menu_type = 'TEST'
     db.commit()
     service = EventCalculationService(db)
-    # Historical off switch must not prevent the now-automatic calculation.
+    # User 2026-12-10 (item 23): rolls are automatic from the menu, and the event's
+    # "לכלול לחמניות" switch turns them off.
     service.update_settings(row.id, EventCalculationSettingsUpdate(rolls_enabled=False))
+    assert not [r for r in service.summarize(row).product_requirements if r.source_type == 'rolls']
+    service.update_settings(row.id, EventCalculationSettingsUpdate(rolls_enabled=True))
     rolls = [r for r in service.summarize(row).product_requirements if r.source_type == 'rolls']
     cell, formula = FORMULAS[profile]
     assert sum(r.quantity for r in rolls) == ceil(formula(Fraction(guests)))

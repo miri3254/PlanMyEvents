@@ -1158,8 +1158,9 @@ export class DishesComponent implements OnInit, OnDestroy {
       if (product) {
         const packageQty = product.packageQuantity || 1;
         // מחיר ליחידת מוצר (מחיר אריזה / כמות באריזה)
-        const pricePerProductUnit = product.pricePerUnit ?? (
-          product.estimatedPrice == null ? null : product.estimatedPrice / packageQty
+        // same rule as the backend (cost_rules.product_unit_price): a 0 price counts as missing
+        const pricePerProductUnit = product.pricePerUnit && product.pricePerUnit > 0 ? product.pricePerUnit : (
+          product.estimatedPrice ? product.estimatedPrice / packageQty : null
         );
         if (pricePerProductUnit == null) return null;
         
@@ -1178,9 +1179,33 @@ export class DishesComponent implements OnInit, OnDestroy {
     return Math.round((total / this.editingDish.servingSize) * 100) / 100;
   }
 
+  /** Recipe line whose unit has no conversion to the product's stock unit (it is not costed or deducted). */
+  missingConversion(ingredient: DishIngredient): string | null {
+    if (!ingredient.productId || !ingredient.unit || typeof ingredient.quantity !== 'number') return null;
+    const product = this.products.find(p => p.id === ingredient.productId);
+    if (!product?.unit) return null;
+    if (this.convertUnits(ingredient.quantity, ingredient.unit, product.unit) !== null) return null;
+    return `אין המרה מ־${ingredient.unit} ל־${product.unit}. יש להגדיר אותה בהגדרות > המרות יחידות, אחרת המרכיב לא ייכנס לעלות ולא יירד מהמלאי.`;
+  }
+
+  /** Why the cost cannot be calculated yet, in plain words. */
+  private costBlocker(): string {
+    const dish = this.editingDish;
+    if (!dish?.ingredients?.length) return 'אין מרכיבים במנה';
+    if (!dish.servingSize || dish.servingSize <= 0) return 'חסר "מספיק ל־ (מספר סועדים)"';
+    for (const ing of dish.ingredients) {
+      const product = this.products.find(p => p.id === ing.productId);
+      if (!product) return 'יש מרכיב בלי מוצר מהמלאי';
+      if (typeof ing.quantity !== 'number' || !ing.unit) return `חסרה כמות או יחידה ל"${product.name}"`;
+      if (!(product.pricePerUnit && product.pricePerUnit > 0) && !product.estimatedPrice) return `חסר מחיר למוצר "${product.name}"`;
+      if (this.missingConversion(ing)) return `אין המרת יחידה ל"${product.name}" (${ing.unit} ← ${product.unit})`;
+    }
+    return 'חסרים נתונים';
+  }
+
   getCalculatedBasePriceLabel(): string {
     const price = this.calculateBasePrice();
-    if (price === null) return 'נדרשת תפוקה לסועדים וכל נתוני הרכיבים';
+    if (price === null) return `לא ניתן לחשב: ${this.costBlocker()}`;
     return `${price.toLocaleString('he-IL', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ₪`;
   }
 
@@ -1198,8 +1223,9 @@ export class DishesComponent implements OnInit, OnDestroy {
     const product = this.products.find(p => p.id === ingredient.productId);
     if (!product) return null;
     const packageQty = product.packageQuantity || 1;
-    const pricePerProductUnit = product.pricePerUnit ?? (
-      product.estimatedPrice == null ? null : product.estimatedPrice / packageQty
+    // same rule as the backend (cost_rules.product_unit_price): a 0 price counts as missing
+    const pricePerProductUnit = product.pricePerUnit && product.pricePerUnit > 0 ? product.pricePerUnit : (
+      product.estimatedPrice ? product.estimatedPrice / packageQty : null
     );
     if (pricePerProductUnit == null) return null;
     

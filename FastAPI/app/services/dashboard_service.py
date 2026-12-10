@@ -15,6 +15,7 @@ from app.models.dish import Dish, DishIngredient
 from app.models.product import Product
 from app.models.tool import Tool
 from app.core.enums import EventStatus
+from app.services.cost_rules import ingredient_cost, product_unit_price
 from app.services.event_calculation_service import EventCalculationService
 from app.core.constants import INVENTORY_OUT_OF_STOCK, INVENTORY_LOW_STOCK
 from app.utils.app_logging import logger
@@ -153,20 +154,16 @@ class DashboardService:
     # ─── Profitability Calculations ──────────────────────────────────────
 
     def _event_revenue(self, event: Event) -> float:
-        """Same rule as the event screen: final price wins; credit-card fee is not income."""
-        return EventCalculationService(self.db).revenue_before_fee(event)
+        """Same rule as the event screen: final price wins; credit-card fee is not income.
+        Older events saved without a calculated price fall back to price per guest × guests."""
+        revenue = EventCalculationService(self.db).revenue_before_fee(event)
+        if not revenue and event.base_price_per_guest and event.guest_count:
+            revenue = round(float(event.base_price_per_guest) * event.guest_count, 2)
+        return revenue
 
     def _ingredient_cost(self, ingredient: DishIngredient) -> float | None:
         """Cost of one recipe line in the product's own unit (grams → kg etc.); None if unknown."""
-        product = ingredient.product
-        if not product or not product.price_per_unit or ingredient.quantity is None or ingredient.unit is None:
-            return None
-        try:
-            quantity = self._conversions.calculate_inventory_deduction(
-                ingredient.quantity, ingredient.unit, product.unit, product.package_quantity or 1)
-        except Exception:
-            return None  # no conversion defined: unknown cost, never a wrong one
-        return quantity * product.price_per_unit
+        return ingredient_cost(ingredient, self._conversions)
 
     def _calculate_event_food_cost(self, event: Event) -> float:
         """Total food cost of an event. Same rule as EventCalculationService._calculate_production_cost:
@@ -241,8 +238,10 @@ class DashboardService:
             "profit_per_guest": round(profit_per_guest, 2),
         }
 
-    def _get_period_events(self, start_date: date, end_date: date) -> List[Event]:
-        """Get all completed/approved events in a date range."""
+    def _get_period_events(self, start_date: date, end_date: date, statuses=None) -> List[Event]:
+        """Events in a date range. Item 29 (2026-12-10): income and profit count only events that
+        took place (הסתיים); approved events are a forecast, reported separately."""
+        statuses = statuses or [EventStatus.COMPLETED]
         return (
             self._active(Event)
             .filter(
@@ -250,7 +249,7 @@ class DashboardService:
                 # whole last day counts (before, events on end_date were dropped).
                 Event.date >= datetime.combine(start_date, datetime.min.time()),
                 Event.date < datetime.combine(end_date + timedelta(days=1), datetime.min.time()),
-                Event.status.in_([EventStatus.APPROVED, EventStatus.COMPLETED])
+                Event.status.in_(statuses)
             )
             .options(
                 joinedload(Event.dishes).joinedload(EventDish.dish).joinedload(Dish.ingredients),
@@ -279,6 +278,10 @@ class DashboardService:
         
         # Calculate profitability for current period
         events_profitability = [self._calculate_event_profitability(e) for e in current_events]
+
+        # Forecast: approved events from today on (not income yet).
+        forecast_events = self._get_period_events(today, today + relativedelta(years=5), [EventStatus.APPROVED])
+        forecast_revenue = sum(self._event_revenue(e) for e in forecast_events)
         
         # Aggregate metrics
         total_revenue = sum(ep["revenue"] for ep in events_profitability)
@@ -357,6 +360,11 @@ class DashboardService:
             "expense_by_category": expense_breakdown,
             "monthly_trends": monthly_trends,
             "events_profitability": sorted(events_profitability, key=lambda x: x["event_date"] or "", reverse=True),
+
+            # Forecast (approved, upcoming) — not part of the totals above
+            "forecast_revenue": round(forecast_revenue, 2),
+            "forecast_events": len(forecast_events),
+            "forecast_guests": sum(e.guest_count or 0 for e in forecast_events),
         }
 
     def _get_expense_breakdown(self, events: List[Event]) -> List[dict]:
@@ -482,7 +490,7 @@ class DashboardService:
         
         for p in products:
             # Calculate inventory value
-            value = (p.quantity_in_stock or 0) * (p.price_per_unit or p.estimated_price or 0)
+            value = (p.quantity_in_stock or 0) * (product_unit_price(p) or 0)
             total_value += value
             
             cat_name = p.category.value if hasattr(p.category, "value") else str(p.category)
