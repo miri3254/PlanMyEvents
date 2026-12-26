@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ExcelExportService } from '../../services/excel-export.service';
@@ -8,6 +8,8 @@ import { LoadingOverlayComponent } from '../../shared/loading-overlay/loading-ov
 import { StockCountDraft } from '../../shared/stock-count-draft';
 import { ApiProductService } from '../../services/api-product.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
+import { ApiSaveCheckService } from '../../services/api-save-check.service';
+import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { Product } from '../../core/models';
 import { KOSHER_TYPES } from '../../core/models/enums';
 import { ApiProduct, ProductCreate, ProductUpdate, LookupValue } from '../../core/models/api.models';
@@ -121,6 +123,8 @@ export class ProductsComponent implements OnInit, OnDestroy {
   
   // For inline editing in table
   clonedProducts: { [s: string]: Product } = {};
+
+  private readonly saveCheck = inject(ApiSaveCheckService);
 
   constructor(
     private productService: ApiProductService,
@@ -451,6 +455,7 @@ export class ProductsComponent implements OnInit, OnDestroy {
     this.submitted = true;
 
     if (!this.product.name?.trim()) {
+      this.messageService.add({ severity: 'warn', summary: 'חסר מידע', detail: 'יש למלא שם מוצר' });
       return;
     }
 
@@ -464,6 +469,13 @@ export class ProductsComponent implements OnInit, OnDestroy {
       ? this.mapProductToUpdatePayload(this.product)
       : this.mapProductToCreatePayload(this.product);
 
+    this.saveCheck.confirmThen(this.confirmationService, [{
+      kind: 'product', item_id: this.product.id, name: this.product.name, stock: payload.quantity_in_stock
+    }], () => this.sendProduct(payload));
+  }
+
+  private sendProduct(payload: ProductCreate | ProductUpdate): void {
+    const isUpdate = !!this.product.id;
     const request$ = isUpdate && this.product.id
       ? this.productService.updateProduct(this.product.id, payload as ProductUpdate)
       : this.productService.createProduct(payload as ProductCreate);
@@ -476,8 +488,8 @@ export class ProductsComponent implements OnInit, OnDestroy {
           this.messageService.add({
             severity: 'error',
             summary: 'שגיאה',
-            detail: typeof error?.error?.detail === 'string' ? error.error.detail : 'שמירת המוצר נכשלה',
-            life: 3000
+            detail: apiErrorMessage(error, 'שמירת המוצר נכשלה'),
+            life: 7000
           });
           return EMPTY;
         })
@@ -558,6 +570,12 @@ export class ProductsComponent implements OnInit, OnDestroy {
       this.stockCount.reset();
       return;
     }
+    this.saveCheck.confirmThen(this.confirmationService,
+      changes.map(change => ({ kind: 'product' as const, item_id: change.id, stock: change.quantity })),
+      () => this.sendStockCount(changes));
+  }
+
+  private sendStockCount(changes: { id: number; quantity: number }[]): void {
     this.isSavingStock = true;
     forkJoin(changes.map(change =>
       this.productService.updateProduct(change.id, { quantity_in_stock: change.quantity }).pipe(
@@ -593,7 +611,17 @@ export class ProductsComponent implements OnInit, OnDestroy {
   onRowEditSave(product: Product): void {
     if (!product.id) return;
     const payload = this.mapProductToUpdatePayload(product);
+    const undo = () => {
+      const idx = this.filteredProducts.findIndex(item => item.id === product.id);
+      if (idx > -1) this.onRowEditCancel(product, idx);
+    };
+    this.saveCheck.confirmThen(this.confirmationService, [{
+      kind: 'product', item_id: product.id, name: product.name, stock: payload.quantity_in_stock
+    }], () => this.sendProductRow(product, payload, undo), undo);
+  }
 
+  private sendProductRow(product: Product, payload: ProductUpdate, undo: () => void): void {
+    if (!product.id) return;
     this.productService.updateProduct(product.id, payload)
       .pipe(
         takeUntil(this.destroy$),
@@ -602,13 +630,10 @@ export class ProductsComponent implements OnInit, OnDestroy {
           this.messageService.add({
             severity: 'error',
             summary: 'שגיאה',
-            detail: 'עדכון המוצר נכשל',
-            life: 3000
+            detail: apiErrorMessage(error, 'עדכון המוצר נכשל'),
+            life: 7000
           });
-          const idx = this.filteredProducts.findIndex(item => item.id === product.id);
-          if (idx > -1) {
-            this.onRowEditCancel(product, idx);
-          }
+          undo();
           return EMPTY;
         })
       )

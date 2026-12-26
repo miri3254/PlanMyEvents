@@ -7,6 +7,7 @@ import { MenusComponent } from './menus.component';
 import { ApiMenuService } from '../../services/api-menu.service';
 import { ApiDishService } from '../../services/api-dish.service';
 import { MessageService, ConfirmationService } from 'primeng/api';
+import { ApiSaveCheckService } from '../../services/api-save-check.service';
 import { MenuTemplate } from '../../models/menu.model';
 
 const makeMenuTemplate = (overrides: Partial<MenuTemplate> = {}): MenuTemplate => ({
@@ -51,6 +52,7 @@ describe('MenusComponent', () => {
         { provide: ApiMenuService, useValue: mockMenuService },
         { provide: ApiDishService, useValue: mockDishService },
         MessageService,
+        { provide: ApiSaveCheckService, useValue: { confirmThen: (_c: unknown, _checks: unknown, save: () => void) => save() } },
         ConfirmationService
       ]
     }).compileComponents();

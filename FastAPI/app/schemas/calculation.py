@@ -5,6 +5,8 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.schemas.names import RequiredName
+
 
 class EventCalculationSettingsBase(BaseModel):
     drinks_enabled: bool = True
@@ -37,7 +39,7 @@ class EventCalculationSettingsUpdate(EventCalculationSettingsBase):
         if self.roll_splits:
             total = sum(float(row.get("percent") or 0) for row in self.roll_splits)
             if round(total, 4) != 100:
-                raise ValueError("roll_splits percentages must sum to 100")
+                raise ValueError("סכום האחוזים של סוגי הלחמניות חייב להיות 100")
         return self
 
 
@@ -121,7 +123,7 @@ class DishServingSetItemResponse(DishServingSetItemBase):
 
 
 class DishServingSetCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
+    name: RequiredName
     set_type: str = Field(default="serving", pattern="^(serving|packaging)$")
     is_default: bool = False
     dishware_type: Optional[str] = Field(None, max_length=50)

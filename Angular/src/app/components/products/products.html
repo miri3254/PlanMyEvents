@@ -269,7 +269,7 @@
                             id="name"
                             [(ngModel)]="product.name"
                             placeholder="הזן שם מוצר (לדוגמה: עגבניות חממה, צלחות פלסטיק)"
-                            [class.ng-invalid]="submitted && !product.name"
+                            [class.ng-invalid]="submitted && !product.name.trim()"
                             class="field-input primary-input w-full">
                     </div>
 

@@ -3,7 +3,12 @@ Application-wide error classes and FastAPI exception handler.
 """
 
 from fastapi import Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.utils.app_logging import logger
+from app.utils.validation_messages import hebrew_detail, hebrew_http_detail
 
 
 class AppException(Exception):
@@ -34,4 +39,19 @@ async def app_exception_handler(request: Request, exc: AppException) -> JSONResp
     return JSONResponse(
         status_code=exc.status_code,
         content={"detail": exc.detail},
+    )
+
+
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """`detail` is one Hebrew text the screens can show; the technical part goes to the log."""
+    errors = exc.errors()
+    logger.info(f"422 {request.method} {request.url.path}: {[(e.get('type'), e.get('loc')) for e in errors]}")
+    return JSONResponse(status_code=422, content={"detail": hebrew_detail(errors)})
+
+
+async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": hebrew_http_detail(exc.status_code, exc.detail)},
+        headers=getattr(exc, "headers", None),
     )

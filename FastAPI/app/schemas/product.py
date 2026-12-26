@@ -8,13 +8,14 @@ from datetime import datetime
 
 from app.core.enums import KosherType, ProductCategory, UnitType
 from app.schemas.enum_checks import check_enum_value
+from app.schemas.names import RequiredName
 
 DrinkType = Literal["pepsi", "pepsi_max", "orange_flavored", "water", "soda"]
 
 
 class ProductCreate(BaseModel):
     drink_type: Optional[DrinkType] = None
-    name: str = Field(..., min_length=1, max_length=255)
+    name: RequiredName
     category: str = Field(default="מוצרים יבשים")
     unit: str = Field(default="יחידות")
     package_quantity: Optional[float] = Field(None, ge=0)
@@ -47,7 +48,7 @@ class ProductCreate(BaseModel):
 
 class ProductUpdate(BaseModel):
     drink_type: Optional[DrinkType] = None
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    name: Optional[RequiredName] = None
     category: Optional[str] = None
     unit: Optional[str] = None
     package_quantity: Optional[float] = Field(None, ge=0)

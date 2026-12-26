@@ -314,7 +314,7 @@
                         id="name" 
                         [(ngModel)]="tool.name"
                         placeholder="הזן שם כלי (לדוגמה: צלחת עמוקה לבנה)"
-                        [class.ng-invalid]="submitted && !tool.name"
+                        [class.ng-invalid]="submitted && !tool.name.trim()"
                         class="field-input primary-input p-inputtext-lg">
                 </div>
             </div>

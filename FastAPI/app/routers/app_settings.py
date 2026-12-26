@@ -1,10 +1,12 @@
 """Small app-wide settings edited in the Settings screen."""
+from typing import Literal, Optional
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.services import guest_limits, stock_timing
+from app.services import guest_limits, save_checks, stock_timing
 
 router = APIRouter(prefix="/app-settings", tags=["app-settings"])
 
@@ -38,3 +40,30 @@ def get_guest_warning(db: Session = Depends(get_db)):
 @router.put("/guest-warning")
 def set_guest_warning(payload: GuestWarningPayload, db: Session = Depends(get_db)):
     return {"limit": guest_limits.set_limit(db, payload.limit)}
+
+
+class StockWarningPayload(BaseModel):
+    limit: int = Field(..., ge=1, le=1_000_000_000)
+
+
+@router.get("/stock-warning")
+def get_stock_warning(db: Session = Depends(get_db)):
+    return {"limit": save_checks.get_stock_limit(db)}
+
+
+@router.put("/stock-warning")
+def set_stock_warning(payload: StockWarningPayload, db: Session = Depends(get_db)):
+    return {"limit": save_checks.set_stock_limit(db, payload.limit)}
+
+
+@router.get("/save-check")
+def save_check(
+    kind: Literal["product", "tool", "dish", "menu"],
+    item_id: Optional[int] = None,
+    name: Optional[str] = None,
+    stock: Optional[float] = None,
+    sub_category: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Asked by a form before saving: what looks like a mistake. Empty list = just save."""
+    return {"warnings": save_checks.save_warnings(db, kind, item_id, name, stock, sub_category)}

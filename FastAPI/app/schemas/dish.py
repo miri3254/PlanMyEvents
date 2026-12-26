@@ -8,6 +8,7 @@ from datetime import datetime
 
 from app.core.enums import UnitType
 from app.schemas.enum_checks import check_enum_value
+from app.schemas.names import RequiredName
 
 
 # ─── Ingredient ───────────────────────────────────────────────────────
@@ -105,7 +106,7 @@ def _check_dish_type(value):
 
 
 class DishCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
+    name: RequiredName
     description: Optional[str] = None
     kosher_type: str = Field(default="פרווה")
     base_price: Optional[float] = Field(None, ge=0)
@@ -128,7 +129,7 @@ class DishCreate(BaseModel):
 
 
 class DishUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    name: Optional[RequiredName] = None
     description: Optional[str] = None
     kosher_type: Optional[str] = None
     base_price: Optional[float] = Field(None, ge=0)

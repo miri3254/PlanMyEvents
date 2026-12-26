@@ -20,6 +20,7 @@ from app.schemas.receipt import (
 )
 from app.schemas.product import ProductCreate, ProductUpdate
 from app.utils.app_logging import logger
+from app.utils.validation_messages import with_reason
 
 router = APIRouter(prefix="/receipts", tags=["receipts"])
 
@@ -77,7 +78,7 @@ def scan_receipt(
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error(f"Error scanning receipt: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"שגיאה בסריקת הקבלה: {str(e)}")
+        raise HTTPException(status_code=500, detail=with_reason("שגיאה בסריקת הקבלה", e))
 
 
 @router.get("/products/inventory", response_model=list[InventoryProduct])
@@ -133,7 +134,7 @@ def bulk_update_inventory(
             elif item.is_new:
                 # Create new product
                 new_product = ProductCreate(
-                    name=item.edited_name or item.name,
+                    name=(item.edited_name or "").strip() or item.name,
                     package_quantity=None,
                     quantity_in_stock=item.quantity,
                     price_per_unit=item.unit_price,
@@ -152,4 +153,4 @@ def bulk_update_inventory(
         
     except Exception as e:
         logger.error(f"Error in bulk inventory update: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"שגיאה בעדכון המלאי: {str(e)}")
+        raise HTTPException(status_code=500, detail=with_reason("שגיאה בעדכון המלאי", e))

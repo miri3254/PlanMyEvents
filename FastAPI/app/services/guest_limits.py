@@ -13,26 +13,26 @@ CATEGORY = "guest_count_warning"
 DEFAULT_LIMIT = 1000
 
 
-def _row(db: Session):
-    return db.query(LookupData).filter(LookupData.category == CATEGORY).first()
+def _row(db: Session, category: str):
+    return db.query(LookupData).filter(LookupData.category == category).first()
 
 
-def get_limit(db: Session) -> int:
-    row = _row(db)
+def get_limit(db: Session, category: str = CATEGORY, default: int = DEFAULT_LIMIT) -> int:
+    row = _row(db, category)
     try:
-        return max(1, int(row.value)) if row else DEFAULT_LIMIT
+        return max(1, int(row.value)) if row else default
     except (TypeError, ValueError):
-        return DEFAULT_LIMIT
+        return default
 
 
-def set_limit(db: Session, limit: int) -> int:
-    row = _row(db)
+def set_limit(db: Session, limit: int, category: str = CATEGORY, default: int = DEFAULT_LIMIT) -> int:
+    row = _row(db, category)
     if row:
         row.value = str(int(limit))
     else:
-        db.add(LookupData(category=CATEGORY, value=str(int(limit)), display_order=0, is_default=0))
+        db.add(LookupData(category=category, value=str(int(limit)), display_order=0, is_default=0))
     db.commit()
-    return get_limit(db)
+    return get_limit(db, category, default)
 
 
 def warning(limit: int, guests: int | None) -> str | None:

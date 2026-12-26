@@ -31,6 +31,8 @@ import { UnitConversion } from '../../core/models';
 import { ApiMenuService } from '../../services/api-menu.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
 import { ApiEventService } from '../../services/api-event.service';
+import { ApiSaveCheckService } from '../../services/api-save-check.service';
+import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiServingTemplateService } from '../../services/api-serving-template.service';
 import { DriverTextSection, StockTiming } from '../../core/models/api.models';
 import { InstructionTextComponent } from '../../shared/instruction-text/instruction-text.component';
@@ -298,7 +300,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
     private apiLookupService: ApiLookupService,
     private apiEventService: ApiEventService,
     private servingTemplateService: ApiServingTemplateService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private saveCheckService: ApiSaveCheckService
   ) {
     this.settings = this.buildDefaultSettings();
     this.currentTheme = this.themeService.getCurrentTheme();
@@ -346,6 +349,28 @@ export class SettingsComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Item 38: above this quantity in stock a save asks first. */
+  stockWarningLimit: number | null = null;
+
+  private loadStockWarning(): void {
+    this.saveCheckService.getStockWarning().pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ limit }) => { this.stockWarningLimit = limit; this.cdr.markForCheck(); },
+      error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את סף המלאי.'),
+    });
+  }
+
+  saveStockWarning(): void {
+    if (!this.stockWarningLimit) return;
+    this.saveCheckService.setStockWarning(this.stockWarningLimit).pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ limit }) => {
+        this.stockWarningLimit = limit;
+        this.notify('success', 'נשמר', `אזהרה תופיע מעל כמות של ${limit.toLocaleString('he-IL')}.`);
+        this.cdr.markForCheck();
+      },
+      error: err => this.notify('error', 'שגיאה', apiErrorMessage(err, 'לא ניתן לשמור.')),
+    });
+  }
+
   saveStockTiming(): void {
     this.savingStockTiming = true;
     this.apiEventService.setStockTiming({ mode: this.stockTiming.mode, hours: this.stockTiming.hours || 0 })
@@ -382,6 +407,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.loadStockTiming();
     this.loadGuestWarning();
+    this.loadStockWarning();
     this.lookupService.lookup$
       .pipe(takeUntil(this.destroy$))
       .subscribe(data => {
@@ -961,7 +987,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
           this.cdr.markForCheck();
         },
         error: (err) => {
-          const msg = err.error?.detail || 'לא ניתן להוסיף המרה';
+          const msg = apiErrorMessage(err, 'לא ניתן להוסיף המרה');
           this.notify('error', 'שגיאה', msg);
         }
       });
@@ -977,7 +1003,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
           this.notify('success', 'עודכן', 'ערך ההמרה עודכן');
         },
         error: (err) => {
-          const msg = err.error?.detail || 'לא ניתן לעדכן ההמרה';
+          const msg = apiErrorMessage(err, 'לא ניתן לעדכן ההמרה');
           this.notify('error', 'שגיאה', msg);
         }
       });
@@ -993,7 +1019,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
           this.cdr.markForCheck();
         },
         error: (err) => {
-          const msg = err.error?.detail || 'לא ניתן למחוק המרה';
+          const msg = apiErrorMessage(err, 'לא ניתן למחוק המרה');
           this.notify('error', 'שגיאה', msg);
         }
       });

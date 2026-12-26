@@ -87,7 +87,7 @@ def _category_rows(db: Session, category: str) -> list[LookupData]:
 def _validate_editable_category(category: str) -> None:
     # Menu types are managed through the menus screen, not as free lookup data.
     if category not in LOOKUP_CATEGORIES or category == "menu_types":
-        raise HTTPException(status_code=400, detail="Lookup category is not editable")
+        raise HTTPException(status_code=400, detail="את הרשימה הזאת אי אפשר לערוך")
 
 
 def _materialize_defaults(db: Session, category: str) -> list[LookupData]:
@@ -128,11 +128,11 @@ def add_lookup_value(
     _validate_editable_category(category)
     value = payload.value.strip()
     if not value:
-        raise HTTPException(status_code=422, detail="Lookup value cannot be empty")
+        raise HTTPException(status_code=422, detail="יש להזין ערך")
 
     rows = _materialize_defaults(db, category)
     if any(row.value == value for row in rows):
-        raise HTTPException(status_code=409, detail="Lookup value already exists")
+        raise HTTPException(status_code=409, detail="הערך כבר קיים ברשימה")
 
     db.add(
         LookupData(
@@ -156,13 +156,13 @@ def update_lookup_value(
     _validate_editable_category(category)
     rows = _materialize_defaults(db, category)
     if index < 0 or index >= len(rows):
-        raise HTTPException(status_code=404, detail="Lookup value not found")
+        raise HTTPException(status_code=404, detail="הערך לא נמצא ברשימה")
 
     value = payload.value.strip()
     if not value:
-        raise HTTPException(status_code=422, detail="Lookup value cannot be empty")
+        raise HTTPException(status_code=422, detail="יש להזין ערך")
     if any(row.value == value and position != index for position, row in enumerate(rows)):
-        raise HTTPException(status_code=409, detail="Lookup value already exists")
+        raise HTTPException(status_code=409, detail="הערך כבר קיים ברשימה")
 
     rows[index].value = value
     db.commit()
@@ -174,7 +174,7 @@ def delete_lookup_value(category: str, index: int, db: Session = Depends(get_db)
     _validate_editable_category(category)
     rows = _materialize_defaults(db, category)
     if index < 0 or index >= len(rows):
-        raise HTTPException(status_code=404, detail="Lookup value not found")
+        raise HTTPException(status_code=404, detail="הערך לא נמצא ברשימה")
 
     db.delete(rows[index])
     db.flush()

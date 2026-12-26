@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.services.cost_rules import product_unit_price
 from app.services import guest_limits, stock_timing
+from app.services.contact_checks import check_contacts, known_contacts
 from app.services.kosher_rules import is_dish_allowed_in_menu, kosher_conflict_message
 from app.repositories.event_repo import EventRepository
 from app.repositories.dish_repo import DishRepository
@@ -131,7 +132,7 @@ class EventService:
             }
             missing = [note_id for note_id in normalized_ids if note_id not in found_ids]
             if missing:
-                raise AppException(400, f"Delivery note templates not found: {missing}")
+                raise AppException(400, "אחת מהערות המשלוח שנבחרו כבר לא קיימת. יש לרענן את המסך ולבחור שוב.")
 
         self.db.query(EventDeliveryNote).filter(EventDeliveryNote.event_id == event_id).delete()
         for template_id in normalized_ids:
@@ -515,7 +516,7 @@ class EventService:
                   if key not in self._MEAL_COPY_SKIP and hasattr(root, key)}
         create = EventCreate(
             **copied,
-            name=data.name or f"{root.name} – {template.name}",
+            name=(data.name or "").strip() or f"{root.name} – {template.name}",
             menu_type=data.menu_type,
             date=data.date or root.date,
             event_time=data.event_time,
@@ -524,7 +525,7 @@ class EventService:
             owners=[EventOwnerCreate(name=o.name or "", phone=o.phone, email=o.email, order=o.order or 0)
                     for o in (root.owners or []) if (o.name or o.phone or o.email)],
         )
-        created = self.create_event(create)
+        created = self.create_event(create, known=known_contacts(root))
         meal = self._get_or_404(created["id"])
         meal.parent_event_id = root.id
         self.db.commit()
@@ -548,7 +549,8 @@ class EventService:
         events = self.repo.get_in_range(start, end)
         return [self._build_response(e) for e in events]
 
-    def create_event(self, data: EventCreate) -> dict:
+    def create_event(self, data: EventCreate, known: set[str] = frozenset()) -> dict:
+        check_contacts(data, known)
         menu_type_val = data.menu_type
         self._require_menu(menu_type_val)
         data.event_time = self._valid_time(data.event_time)
@@ -597,6 +599,7 @@ class EventService:
 
     def update_event(self, event_id: int, data: EventUpdate) -> dict:
         event = self._get_or_404(event_id)
+        check_contacts(data, known_contacts(event))
         update_data = data.model_dump(exclude_unset=True, exclude={"owners", "selected_delivery_note_template_ids", "boxes", "driver_texts"})
         old_date = event.date
         # Only a changed value is checked, so an older event with a bad one can still be edited.

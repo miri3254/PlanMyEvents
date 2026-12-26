@@ -8,10 +8,11 @@ from datetime import datetime
 
 from app.core.enums import ToolCategory, ToolSubCategory
 from app.schemas.enum_checks import check_enum_value
+from app.schemas.names import RequiredName
 
 
 class ToolCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
+    name: RequiredName
     brand: Optional[str] = None
     category: str = Field(default="כלי הגשה")
     sub_category: str = Field(default="אמיתי")
@@ -36,7 +37,7 @@ class ToolCreate(BaseModel):
 
 
 class ToolUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    name: Optional[RequiredName] = None
     brand: Optional[str] = None
     category: Optional[str] = None
     sub_category: Optional[str] = None
