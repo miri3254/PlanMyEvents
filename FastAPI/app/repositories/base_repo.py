@@ -7,6 +7,8 @@ from typing import TypeVar, Generic, Type, Optional, List
 
 from sqlalchemy.orm import Session
 from app.db.base import BaseModel
+from app.utils.errors import AppException
+from app.utils.validation_messages import FIELD_LABELS
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -53,7 +55,16 @@ class BaseRepository(Generic[T]):
         self.db.flush()
         return entity
 
+    def _reject_empty(self, data: dict) -> None:
+        """An explicit null for a value the table must have used to end in a server error."""
+        columns = self.model.__table__.columns
+        for key, value in data.items():
+            if value is None and key in columns and not columns[key].nullable:
+                label = FIELD_LABELS.get(key)
+                raise AppException(422, f"יש למלא {label}." if label else "חסר מידע חובה.")
+
     def update(self, entity: T, data: dict) -> T:
+        self._reject_empty(data)
         for key, value in data.items():
             if hasattr(entity, key):
                 setattr(entity, key, value)

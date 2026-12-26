@@ -14,6 +14,7 @@ from app.models.product import Product
 from app.core.enums import AuditAction, UnitType
 from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse
 from app.services.usage_service import UsageService, bulk_delete_message, ensure_unused
+from app.services.cost_rules import package_price
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
 
@@ -88,6 +89,7 @@ class ProductService:
         product = self._get_or_404(product_id)
         update_data = data.model_dump(exclude_unset=True)
         self._validate_drink(update_data, product)
+        self._use_typed_price(update_data, product)
         with self._drink_conflict():
             old_kosher = product.kosher_type
             self.repo.update(product, update_data)
@@ -102,6 +104,22 @@ class ProductService:
             self.audit.log("product", product_id, AuditAction.UPDATED.value)
             self.db.commit()
         return self._response(self.repo.get_by_id(product_id))
+
+    @staticmethod
+    def _use_typed_price(data: dict, product: Product) -> None:
+        """The form has one price: of a package (estimated_price). An older price per unit used to win
+        over it silently, so a new price or package size typed there now replaces the old unit price."""
+        if not product.price_per_unit or data.get("price_per_unit", product.price_per_unit) != product.price_per_unit:
+            return
+        shown = package_price(product)
+        price = data.get("estimated_price", shown)
+        package = data.get("package_quantity", product.package_quantity)
+        if price is None:  # the price was erased
+            data["price_per_unit"] = None
+            return
+        if abs(price - (shown or 0)) > 0.005 or (package or 1) != (product.package_quantity or 1):
+            data["price_per_unit"] = None
+            data["estimated_price"] = price
 
     def delete_product(self, product_id: int) -> dict:
         product = self._get_or_404(product_id)

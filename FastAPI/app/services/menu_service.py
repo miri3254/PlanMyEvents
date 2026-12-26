@@ -13,6 +13,7 @@ from app.models.dish import Dish
 from app.core.constants import GUEST_COUNT_RULES
 from app.services.usage_service import UsageService, ensure_unused
 from app.utils.errors import AppException
+from app.utils.validation_messages import FIELD_LABELS
 from app.services.kosher_rules import allowed_dish_kosher, is_dish_allowed_in_menu, kosher_conflict_message
 from app.utils.app_logging import logger
 from app.services.tablecloth_rules import LEGACY_PROFILES, RULES as PROFILE_RULES
@@ -282,8 +283,42 @@ class MenuService:
                 if row.get(key) and not self.db.query(Tool).filter(Tool.id == row[key], Tool.is_deleted == False).first():
                     raise AppException(422, "כלי עריכה מקושר אינו קיים במלאי")
 
+    def _ensure_free_name(self, name: str | None, template_id: int | None = None) -> None:
+        """Events point at their menu by its name, so two menus with one name cannot be told apart."""
+        key = " ".join((name or "").split())
+        if not key:
+            return
+        for other in self.db.query(MenuTemplate).filter(
+                MenuTemplate.is_deleted == False, MenuTemplate.id != (template_id or 0)):  # noqa: E712
+            if key == " ".join((other.name or "").split()):
+                raise AppException(409, f"כבר קיים תפריט בשם '{key}'. יש לבחור שם אחר.")
+            if key == " ".join(str(other.menu_type or "").split()):
+                raise AppException(409, f"'{key}' הוא השם הקודם של התפריט '{other.name}', "
+                                        f"ואירועים קיימים עדיין רשומים עליו. יש לבחור שם אחר.")
+
+    def _free_deleted_name(self, name: str) -> None:
+        """A deleted menu kept its unique key, so its name could never be used again."""
+        for old in self.db.query(MenuTemplate).filter(MenuTemplate.is_deleted == True, MenuTemplate.menu_type == name):  # noqa: E712
+            old.menu_type = f"{name[:70]} (נמחק {old.id})"
+        self.db.flush()
+
+    @staticmethod
+    def _reject_empty(model, data: dict) -> None:
+        for key, value in data.items():
+            column = model.__table__.columns.get(key)
+            if value is None and column is not None and not column.nullable:
+                raise AppException(422, f"יש למלא {FIELD_LABELS.get(key, 'את כל פרטי החובה')}.")
+
+    def _ensure_parent(self, data: dict) -> None:
+        """A category must belong to a menu, or to a meal inside one."""
+        for key, model, message in (("template_id", MenuTemplate, "התפריט לא נמצא"), ("sub_meal_id", MenuSubMeal, "הסעודה לא נמצאה")):
+            if data.get(key) and not self.db.query(model).filter(model.id == data[key], model.is_deleted == False).first():  # noqa: E712
+                raise AppException(404, message)
+
     def create_template(self, data: dict) -> dict:
         self._validate_table_setting_tools(data)
+        self._ensure_free_name(data.get("name"))
+        self._free_deleted_name(data.get("name", ""))
         # menu_type is derived from name (internal, not exposed to UI)
         data['menu_type'] = data.get('name', '')
         chosen = data.get('tablecloth_profile')
@@ -312,6 +347,9 @@ class MenuService:
         )
         if not t:
             raise AppException(404, "תבנית תפריט לא נמצאה")
+        self._reject_empty(MenuTemplate, data)
+        if data.get("name") and data["name"] != t.name:
+            self._ensure_free_name(data["name"], template_id)
         # Keep menu_type stable when the display name changes. Existing events
         # may still reference this key; lookups also accept the current name.
         for key, value in data.items():
@@ -381,6 +419,7 @@ class MenuService:
         sm = self.db.query(MenuSubMeal).filter(MenuSubMeal.id == sub_meal_id).first()
         if not sm:
             raise AppException(404, "תת-סעודה לא נמצאה")
+        self._reject_empty(MenuSubMeal, data)
         for key, value in data.items():
             setattr(sm, key, value)
         self.db.commit()
@@ -401,6 +440,7 @@ class MenuService:
     # ── Category CRUD ─────────────────────────────────────────────────
 
     def create_category(self, data: dict) -> dict:
+        self._ensure_parent(data)
         cat = MenuCategory(**data)
         self.db.add(cat)
         self.db.commit()
@@ -423,6 +463,8 @@ class MenuService:
         cat = self.db.query(MenuCategory).filter(MenuCategory.id == category_id).first()
         if not cat:
             raise AppException(404, "קטגוריה לא נמצאה")
+        self._reject_empty(MenuCategory, data)
+        self._ensure_parent(data)
         for key, value in data.items():
             setattr(cat, key, value)
         self.db.commit()
@@ -464,6 +506,10 @@ class MenuService:
             raise AppException(400, kosher_conflict_message(dish.name, dish.kosher_type, template.name, template.kosher_type))
 
     def add_dish_mapping(self, data: dict) -> dict:
+        if not self.db.query(Dish).filter(Dish.id == data.get("dish_id"), Dish.is_deleted == False).first():  # noqa: E712
+            raise AppException(404, "המנה לא נמצאה")
+        if not self.db.query(MenuCategory).filter(MenuCategory.id == data.get("category_id")).first():
+            raise AppException(404, "הקטגוריה לא נמצאה")
         self._ensure_kosher_match(data.get("dish_id"), data.get("category_id"))
         mapping = DishMenuMapping(**data)
         self.db.add(mapping)

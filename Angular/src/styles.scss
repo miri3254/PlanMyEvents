@@ -1287,3 +1287,10 @@ a {
     border-color: var(--p-yellow-500, #eab308);
   }
 }
+
+/* "ביטול" in a question is quiet, so it is not taken for the action itself. */
+.p-confirmdialog .p-confirmdialog-reject-button.p-button {
+  background: var(--card-bg);
+  border-color: var(--border);
+  color: var(--foreground);
+}

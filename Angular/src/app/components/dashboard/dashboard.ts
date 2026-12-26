@@ -289,8 +289,14 @@ export class DashboardComponent implements OnInit {
     return (this.profitability?.monthly_trends || []).some(t => t.total_revenue || t.total_cost || t.gross_profit);
   }
 
+  get hasRevenue(): boolean {
+    return (this.profitability?.total_revenue || 0) > 0;
+  }
+
+  /** Below zero first, then empty, then low. */
   get lowStockItems() {
-    const items = [...(this.inventory?.out_of_stock_items || []), ...(this.inventory?.low_stock_items || [])];
+    const out = [...(this.inventory?.out_of_stock_items || [])].sort((a, b) => (a.quantity_in_stock ?? 0) - (b.quantity_in_stock ?? 0));
+    const items = [...out, ...(this.inventory?.low_stock_items || [])];
     return items.slice(0, 4);
   }
 

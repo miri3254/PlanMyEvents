@@ -163,6 +163,8 @@
               <i [class]="getKosherIcon(dish.kosherType)"></i>
               {{ dish.kosherType }}
             </span>
+            <i *ngIf="dish.kosherWarning" class="pi pi-exclamation-triangle text-orange-400" [pTooltip]="dish.kosherWarning"
+              tabindex="0" [attr.aria-label]="dish.kosherWarning"></i>
           </td>
 
           <!-- Base Price -->

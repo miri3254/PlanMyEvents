@@ -23,6 +23,13 @@ def product_unit_price(product) -> Optional[float]:
     return None
 
 
+def package_price(product) -> Optional[float]:
+    """The price the product form shows and edits: of one package, as the calculations use it."""
+    if product.price_per_unit and product.price_per_unit > 0:
+        return round(float(product.price_per_unit) * float(product.package_quantity or 1), 2)
+    return product.estimated_price
+
+
 def ingredient_cost(ingredient, conversions) -> Optional[float]:
     """Cost of one recipe line; None when the price or the unit conversion is unknown."""
     product = ingredient.product

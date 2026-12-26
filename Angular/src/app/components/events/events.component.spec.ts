@@ -146,6 +146,19 @@ describe('EventsComponent', () => {
     expect(component.filteredEvents.length).toBe(3);
   });
 
+  it('lists the nearest event first and past events last', () => {
+    const at = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString(); };
+    (component as any).events = [[1, 30], [2, -2], [3, 0], [4, 5], [5, -40]].map(([id, days]) => ({ id, name: `${id}`, date: at(days), status: 'טיוטה' }));
+    component.setFilter('all');
+    expect(component.filteredEvents.map(e => e.id)).toEqual([3, 4, 1, 2, 5]);
+  });
+
+  it('sends an erased hour and address as empty', () => {
+    component.openCreateForm(new Date(2026, 11, 20));
+    component.eventForm.venueName = '  ';
+    expect((component as any).buildDeliveryPayload().venue_name).toBeNull();
+  });
+
   it('should start in list-first page layout', () => {
     expect(component.pageLayout).toBe('list-first');
   });
@@ -204,7 +217,7 @@ describe('EventsComponent', () => {
 
     it('keeps an owner that has only a phone', () => {
       component.eventForm.owners = [{ name: '', phone: '050-1234567', email: '' }, { name: '', phone: '', email: '' }];
-      expect((component as any).buildOwnersPayload()).toEqual([{ name: '', phone: '050-1234567', email: undefined, order: 0 }]);
+      expect((component as any).buildOwnersPayload()).toEqual([{ name: '', phone: '050-1234567', email: null, order: 0 }]);
     });
 
     it('prefills seating halves for non-tray menus, follows guests until edited, clears for tray menus', () => {

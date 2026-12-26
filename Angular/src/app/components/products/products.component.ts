@@ -260,28 +260,41 @@ export class ProductsComponent implements OnInit, OnDestroy {
       unit: product.unit || 'יחידות',
       package_quantity: product.packageQuantity,
       estimated_price: product.estimatedPrice,
-      supplier: product.supplier?.trim() || undefined,
-      brand: product.brand?.trim() || undefined,
+      supplier: product.supplier?.trim() || null,
+      brand: product.brand?.trim() || null,
       kosher_type: product.kosherType,
       quantity_in_stock: product.quantityInStock,
       min_stock_level: product.minStockLevel,
       price_per_unit: product.pricePerUnit,
-      barcode: product.barcode?.trim() || undefined,
-      notes: product.notes?.trim() || undefined,
-      description: product.description?.trim() || undefined
+      barcode: product.barcode?.trim() || null,
+      notes: product.notes?.trim() || null,
+      description: product.description?.trim() || null
     };
   }
 
   private mapProductToUpdatePayload(product: Product): ProductUpdate {
     const payload: ProductUpdate = this.mapProductToCreatePayload(product);
     // Stock below zero is not a value the form can set; leave it as it is instead of failing the save.
-    if ((product.quantityInStock ?? 0) < 0) delete payload.quantity_in_stock;
+    // An unchanged quantity is not sent either: an event may have taken stock while the form was open.
+    const loaded = (this.clonedProducts[product.id!] ?? this.products.find(p => p.id === product.id))?.quantityInStock;
+    if ((product.quantityInStock ?? 0) < 0 || product.quantityInStock === loaded) delete payload.quantity_in_stock;
     return payload;
   }
 
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  onlyMissingPrice = false;
+
+  get missingPriceCount(): number {
+    return this.products.filter(product => !product.estimatedPrice).length;
+  }
+
+  toggleMissingPrice(): void {
+    this.onlyMissingPrice = !this.onlyMissingPrice;
+    this.applyFilters();
   }
 
   applyFilters(): void {
@@ -295,7 +308,7 @@ export class ProductsComponent implements OnInit, OnDestroy {
       const matchesStatus = !this.filterInventoryStatus || 
         product.inventoryStatus === this.filterInventoryStatus;
       
-      return matchesSearch && matchesStatus;
+      return matchesSearch && matchesStatus && (!this.onlyMissingPrice || !product.estimatedPrice);
     });
 
     // Then apply sorting if a sort field is set
@@ -344,6 +357,7 @@ export class ProductsComponent implements OnInit, OnDestroy {
   }
 
   clearFilters(): void {
+    this.onlyMissingPrice = false;
     this.searchValue = '';
     this.filterInventoryStatus = '';
     this.applyFilters();

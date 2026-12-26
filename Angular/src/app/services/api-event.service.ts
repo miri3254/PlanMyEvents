@@ -35,7 +35,7 @@ export class ApiEventService extends BaseApiService {
   // ========================================
 
   getEvents(params?: EventsQueryParams): Observable<ApiResponse<ApiEvent>> {
-    return this.get<ApiResponse<ApiEvent>>('/events', params);
+    return this.getAllPages<ApiEvent>('/events', params);
   }
 
   getEvent(eventId: number): Observable<ApiEvent> {
@@ -119,8 +119,9 @@ export class ApiEventService extends BaseApiService {
     return this.patch<ApiEvent>(`/events/${eventId}/price`, data);
   }
 
-  deleteEvent(eventId: number): Observable<void> {
-    return this.delete<void>(`/events/${eventId}`);
+  /** `restoreStock` returns what already went down for the event. */
+  deleteEvent(eventId: number, restoreStock = false): Observable<void> {
+    return this.delete<void>(`/events/${eventId}${restoreStock ? '?restore_stock=true' : ''}`);
   }
 
   // ========================================
@@ -182,8 +183,16 @@ export class ApiEventService extends BaseApiService {
   // PDF למלצרים
   // ========================================
 
+  /** Ink-saving print, chosen in the event's documents list. */
+  plainPrint = false;
+
+  private pdfQuery(allMeals = false): string {
+    const query = [allMeals ? 'all_meals=true' : '', this.plainPrint ? 'plain=true' : ''].filter(Boolean).join('&');
+    return query ? `?${query}` : '';
+  }
+
   printWaiterInstructions(eventId: number, allMeals = false): void {
-    const url = `${environment.apiUrl}/events/${eventId}/waiter-pdf${allMeals ? '?all_meals=true' : ''}`;
+    const url = `${environment.apiUrl}/events/${eventId}/waiter-pdf${this.pdfQuery(allMeals)}`;
     window.open(url, '_blank');
   }
 
@@ -196,7 +205,7 @@ export class ApiEventService extends BaseApiService {
   // ========================================
 
   printCateringPdf(eventId: number, allMeals = false): void {
-    const url = `${environment.apiUrl}/events/${eventId}/catering-pdf${allMeals ? '?all_meals=true' : ''}`;
+    const url = `${environment.apiUrl}/events/${eventId}/catering-pdf${this.pdfQuery(allMeals)}`;
     window.open(url, '_blank');
   }
 
@@ -246,11 +255,11 @@ export class ApiEventService extends BaseApiService {
   }
 
   printReturnSheetPdf(eventId: number): void {
-    window.open(`${environment.apiUrl}/events/${eventId}/return-sheet/pdf`, '_blank');
+    window.open(`${environment.apiUrl}/events/${eventId}/return-sheet/pdf${this.pdfQuery()}`, '_blank');
   }
 
   printDeliverySheetPdf(eventId: number): void {
-    const url = `${environment.apiUrl}/events/${eventId}/delivery-sheet/pdf`;
+    const url = `${environment.apiUrl}/events/${eventId}/delivery-sheet/pdf${this.pdfQuery()}`;
     window.open(url, '_blank');
   }
 }

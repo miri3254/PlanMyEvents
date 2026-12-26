@@ -9,6 +9,7 @@ import re
 from datetime import datetime, time, timedelta
 from functools import cached_property
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.services.cost_rules import product_unit_price
@@ -68,6 +69,7 @@ class EventService:
         self.calculations = EventCalculationService(db)
         # User decisions 2026-11-23: rule breaches are warnings, not blocks.
         self._op_warnings: dict[int, list[str]] = {}
+        self._main_event_ids: set[int] | None = None  # filled only while building a list
         self._approved_changed: set[int] = set()
         self._template_cache: dict[str, object] = {}
 
@@ -171,13 +173,14 @@ class EventService:
             close = stock_timing.completion_due_at(event, timing)
             if due is None or now < due:
                 continue
-            if event.stock_deducted_at is None:
-                self._deduct_inventory(event)
+            # Stock given back by hand stays back until "הורד מלאי" is pressed.
+            held = bool((event.stock_plan or {}).get("held"))
+            if event.stock_deducted_at is None and not held and self._deduct_inventory(event):
                 self.audit.log("event", event.id, AuditAction.UPDATED.value,
                                {"stock_deducted": True, "automatic": True, "rule": timing})
                 changed += 1
-            if close is not None and now >= close:
-                event.status = EventStatus.COMPLETED
+            if close is not None and now >= close and self._claim(
+                    event, Event.status == EventStatus.APPROVED, status=EventStatus.COMPLETED):
                 self.calculations.release_reservations(event.id)
                 self.audit.log(
                     "event",
@@ -193,7 +196,29 @@ class EventService:
         if changed:
             self.db.commit()
             logger.info(f"Stock timing: {changed} automatic stock/status changes")
+        elif events:
+            self.db.rollback()  # nothing to save; let go of the write lock a lost claim may hold
         return changed
+
+    def _claim(self, event: Event, condition, **values) -> bool:
+        """Change the event only if it is still in the expected state. The dashboard asks five things at
+        once, and each request used to deduct the same event's stock (2026-12-26); the database lets one win."""
+        self.db.flush()
+        won = self.db.query(Event).filter(Event.id == event.id, condition).update(values, synchronize_session=False)
+        self.db.refresh(event, ["status", "stock_deducted_at", "stock_plan"])
+        return bool(won)
+
+    def _move_stock(self, model, item_id: int, delta: float):
+        """Add to the stock in the database itself, never from a value read earlier."""
+        self.db.flush()
+        amount = func.coalesce(model.quantity_in_stock, 0) + delta
+        if model is Product:
+            amount = func.round(amount, 4)
+        self.db.query(model).filter(model.id == item_id).update({"quantity_in_stock": amount}, synchronize_session=False)
+        item = self.db.query(model).filter(model.id == item_id).first()
+        if item:
+            self.db.refresh(item, ["quantity_in_stock"])
+        return item
 
     @staticmethod
     def _sync_date_with_time(event: Event) -> None:
@@ -227,7 +252,17 @@ class EventService:
             if message:
                 warnings.append(message)
             warnings.extend(self._quota_warnings(event))
+            warnings.extend(self._kosher_warnings(event))
         return warnings
+
+    def _kosher_warnings(self, event: Event) -> list[str]:
+        """A dish whose kosher type was changed after it was chosen no longer fits the menu."""
+        template = self._template_for(str(event.menu_type)) if event.menu_type else None
+        if not template:
+            return []
+        names = sorted({row.dish.name for row in [*event.dishes, *event.tray_selections]
+                        if row.dish and not is_dish_allowed_in_menu(template.kosher_type, row.dish.kosher_type)})
+        return [f"כשרות: באירוע {template.kosher_type} יש מנות שלא מתאימות לתפריט: {', '.join(names)}."] if names else []
 
     @cached_property
     def _guest_limit(self) -> int:
@@ -485,14 +520,28 @@ class EventService:
     def _meal_price(event: Event) -> float:
         return float(event.final_price if event.final_price is not None else (event.calculated_price or 0.0))
 
+    def _has_more_meals(self, event_id: int) -> bool:
+        if self._main_event_ids is not None:
+            return event_id in self._main_event_ids
+        return self.db.query(Event.id).filter(
+            Event.parent_event_id == event_id, Event.is_deleted == False).first() is not None  # noqa: E712
+
+    def _list_response(self, events: list[Event]) -> list[dict]:
+        """Many events: find which of them have more meals once, not once per event."""
+        self._main_event_ids = {row[0] for row in self.db.query(Event.parent_event_id).filter(
+            Event.parent_event_id.isnot(None), Event.is_deleted == False).distinct()}  # noqa: E712
+        try:
+            return [self._build_response(e) for e in events]
+        finally:
+            self._main_event_ids = None
+
     def _meals_response(self, event: Event) -> dict:
-        if not event.parent_event_id and not self.db.query(Event.id).filter(
-                Event.parent_event_id == event.id, Event.is_deleted == False).first():  # noqa: E712
+        if not event.parent_event_id and not self._has_more_meals(event.id):
             return {"parent_event_id": event.parent_event_id, "meals": [], "meals_total_price": None}
         meals = self._meal_group(event)
         rows = []
         for meal in meals:
-            template = self.menu_repo.get_template_by_type(meal.menu_type)
+            template = self._template_for(str(meal.menu_type))
             rows.append({
                 "id": meal.id, "name": meal.name, "menu_type": meal.menu_type,
                 "menu_name": template.name if template else meal.menu_type,
@@ -537,7 +586,7 @@ class EventService:
     def get_events(self, **kwargs) -> tuple[list[dict], int]:
         self.complete_past_approved_events()
         events, total = self.repo.get_list(**kwargs)
-        return [self._build_response(e) for e in events], total
+        return self._list_response(events), total
 
     def get_event(self, event_id: int) -> dict:
         self.complete_past_approved_events()
@@ -547,7 +596,7 @@ class EventService:
     def get_events_in_range(self, start: datetime, end: datetime) -> list[dict]:
         self.complete_past_approved_events()
         events = self.repo.get_in_range(start, end)
-        return [self._build_response(e) for e in events]
+        return self._list_response(events)
 
     def create_event(self, data: EventCreate, known: set[str] = frozenset()) -> dict:
         check_contacts(data, known)
@@ -602,6 +651,10 @@ class EventService:
         check_contacts(data, known_contacts(event))
         update_data = data.model_dump(exclude_unset=True, exclude={"owners", "selected_delivery_note_template_ids", "boxes", "driver_texts"})
         old_date = event.date
+        # The status has its own request, with its own rules (stock, reservations, price freeze).
+        wanted_status = update_data.pop("status", None)
+        if wanted_status is not None and not (wanted_status == getattr(event.status, "value", event.status)):
+            raise AppException(422, "הסטטוס לא משתנה בעדכון הפרטים. יש לשנות אותו בשדה הסטטוס של האירוע.")
         # Only a changed value is checked, so an older event with a bad one can still be edited.
         if update_data.get("menu_type") and update_data["menu_type"] != str(event.menu_type):
             self._require_menu(update_data["menu_type"])
@@ -617,6 +670,11 @@ class EventService:
             f for f in frozen_fields
             if f in update_data and update_data[f] != (str(event.menu_type) if f == "menu_type" else getattr(event, f, None))
         ]
+        old_time = event.event_time
+        if self._is_status(event, EventStatus.COMPLETED):
+            new_day = update_data.get("date") or event.date
+            if new_day.date() != event.date.date() or update_data.get("event_time", event.event_time) != event.event_time:
+                raise AppException(400, "לא ניתן לשנות תאריך או שעה של אירוע שהסתיים (המלאי כבר ירד).")
         if changed_frozen:
             self._ensure_editable(event)
         menu_changed = "menu_type" in changed_frozen
@@ -625,7 +683,12 @@ class EventService:
 
         self.repo.update(event, update_data)
         if "date" in update_data or "event_time" in update_data:
+            if old_time and not event.event_time and "date" not in update_data:
+                # The hour was erased: the date must not keep it (the form saves a date without an hour as noon).
+                event.date = datetime.combine(event.date.date(), time(12))
             self._sync_date_with_time(event)
+            if self._is_status(event, EventStatus.APPROVED) and event.date != old_date:
+                self._move_reservations(event, old_date)
 
         if "guest_count" in changed_frozen:
             self._rescale_dish_units(event, old_guests)
@@ -669,6 +732,17 @@ class EventService:
         self.audit.log("event", event_id, AuditAction.UPDATED.value)
         self.db.commit()
         return self._build_response(self.repo.get_with_relations(event_id))
+
+    def _move_reservations(self, event: Event, old_date: datetime | None) -> None:
+        """An approved event moved: its real tools are reserved on the new day, and what is short there is said."""
+        self.calculations.move_reservations(event)
+        if old_date and old_date.date() == event.date.date():
+            return
+        short = [f"{r.name} (חסר {math.ceil(r.shortage)})" for r in self.calculations.summarize(event).tool_requirements
+                 if r.is_reusable and (r.shortage or 0) > 0]
+        if short:
+            self._op_warnings.setdefault(event.id, []).append(
+                f"בתאריך החדש ({event.date:%d/%m/%Y}) חסרים כלים: {', '.join(short)}.")
 
     def preview_pricing(self, data) -> dict:
         """Event form summary bar: what saving these values would cost. Nothing is written."""
@@ -955,6 +1029,7 @@ class EventService:
         """Approval freezes what the event will take (recipe as it is now), so editing a recipe
         later does not change an approved event's deduction."""
         self.db.flush()
+        held = bool((event.stock_plan or {}).get("held"))
         bucket = self._op_warnings.setdefault(event.id, [])
         before = len(bucket)
         products = self._stock_movements(event, "עודכן")
@@ -964,6 +1039,7 @@ class EventService:
             "tools": {str(k): int(v) for k, v in tools.items()},
             "warnings": bucket[before:],  # e.g. no unit conversion: shown again when stock is taken
             "frozen_at": datetime.now().isoformat(timespec="seconds"),
+            **({"held": True} if held else {}),
         }
 
     def _planned_movements(self, event: Event, key: str | None = None) -> tuple[dict[int, float], dict[int, int]]:
@@ -975,69 +1051,77 @@ class EventService:
                     {int(k): int(v) for k, v in (source.get("tools") or {}).items()})
         return self._stock_movements(event, "עודכן" if key != "deducted" else "הוחזר"), self._tool_movements(event)
 
-    def _deduct_inventory(self, event: Event):
-        """Deduct the event's stock use. Idempotent: an event whose stock was already
-        deducted (stock_deducted_at) is never deducted twice."""
-        if event.stock_deducted_at is not None:
+    def _deduct_inventory(self, event: Event) -> bool:
+        """Deduct the event's stock use. Idempotent, also between simultaneous requests: only the
+        one that marks the event (stock_deducted_at) deducts. False when it was already deducted."""
+        if event.stock_deducted_at is not None or not self._claim(
+                event, Event.stock_deducted_at.is_(None), stock_deducted_at=datetime.now()):
             logger.warning(f"Event {event.id}: stock already deducted at {event.stock_deducted_at}; skipped")
-            return
+            return False
         products, tools = self._planned_movements(event)
         bucket = self._op_warnings.setdefault(event.id, [])
         bucket.extend(w for w in (event.stock_plan or {}).get("warnings") or [] if w not in bucket)
         for product_id, amount in products.items():
-            product = self.db.query(Product).filter(Product.id == product_id).first()
+            # Q055: stock may go negative (shows what is missing); warn, don't floor at 0.
+            product = self._move_stock(Product, product_id, -amount)
             if product:
-                old_stock = product.quantity_in_stock
-                # Q055: stock may go negative (shows what is missing); warn, don't floor at 0.
-                product.quantity_in_stock = round((product.quantity_in_stock or 0) - amount, 4)
                 if product.quantity_in_stock < 0:
                     logger.warning(f"Negative stock after event {event.id}: {product.name} = {product.quantity_in_stock}")
                 logger.info(
                     f"Inventory deduction for event {event.id}: "
-                    f"Product {product_id} ({product.name}): {old_stock} → {product.quantity_in_stock} "
+                    f"Product {product_id} ({product.name}): now {product.quantity_in_stock} "
                     f"(deducted {amount} {product.unit.value if hasattr(product.unit, 'value') else product.unit})"
                 )
         for tool_id, amount in tools.items():
-            tool = self.db.query(Tool).filter(Tool.id == tool_id).first()
+            tool = self._move_stock(Tool, tool_id, -amount)  # like products (Q055): may go below 0
             if tool:
-                # Like products (Q055): may go below 0 to show what is missing.
-                tool.quantity_in_stock = (tool.quantity_in_stock or 0) - amount
                 logger.info(f"Inventory deduction for event {event.id}: disposable tool {tool_id} ({tool.name}) -{amount}")
-        event.stock_deducted_at = datetime.now()
         # New dict: SQLAlchemy JSON columns only notice reassignment.
-        event.stock_plan = {**(event.stock_plan or {}), "deducted": {
+        plan = {**(event.stock_plan or {}), "deducted": {
             "products": {str(k): round(v, 6) for k, v in products.items()},
             "tools": {str(k): int(v) for k, v in tools.items()},
             "at": event.stock_deducted_at.isoformat(timespec="seconds"),
         }}
+        plan.pop("held", None)
+        event.stock_plan = plan
         self.db.flush()
+        return True
 
     def _restore_inventory(self, event: Event) -> tuple[dict, dict]:
         """Give back exactly what was deducted (the 'deducted' record), once."""
+        if not self._claim(event, Event.stock_deducted_at.isnot(None), stock_deducted_at=None):
+            return {}, {}
         products, tools = self._planned_movements(event, "deducted")
         for product_id, amount in products.items():
-            product = self.db.query(Product).filter(Product.id == product_id).first()
-            if product:
-                product.quantity_in_stock = round((product.quantity_in_stock or 0.0) + amount, 4)
+            self._move_stock(Product, product_id, amount)
         for tool_id, amount in tools.items():
-            tool = self.db.query(Tool).filter(Tool.id == tool_id).first()
-            if tool:
-                tool.quantity_in_stock = (tool.quantity_in_stock or 0) + amount
-        event.stock_deducted_at = None
+            self._move_stock(Tool, tool_id, amount)
         plan = dict(event.stock_plan or {})
         plan.pop("deducted", None)
         event.stock_plan = plan or None
         self.db.flush()
         return products, tools
 
-    def delete_event(self, event_id: int) -> dict:
+    def delete_event(self, event_id: int, restore_stock: bool = False) -> dict:
+        """Frees the event's tools for other events. Stock it already took comes back only when asked.
+        Its other meals stay: the earliest one becomes the main event."""
         event = self._get_or_404(event_id)
         event_date = event.date
+        message = "האירוע נמחק בהצלחה"
+        if restore_stock and event.stock_deducted_at is not None:
+            self._restore_inventory(event)
+            message += ", והמלאי שלו הוחזר"
+        self.calculations.release_reservations(event_id)
+        meals = [m for m in self._meal_group(event) if m.id != event_id] if not event.parent_event_id else []
+        if meals:
+            for meal in meals:
+                meal.parent_event_id = None if meal is meals[0] else meals[0].id
+            message += f". הסעודות האחרות נשארו, והאירוע הראשי הוא עכשיו '{meals[0].name}'"
         self.repo.soft_delete(event)
         self._recalculate_day_sequences(event_date)
-        self.audit.log("event", event_id, AuditAction.DELETED.value)
+        self.audit.log("event", event_id, AuditAction.DELETED.value, {"restored_stock": bool(restore_stock)})
         self.db.commit()
-        return {"success": True, "message": "האירוע נמחק בהצלחה"}
+        return {"success": True, "message": message}
 
     # ── dishes ────────────────────────────────────────────────────────
 
@@ -1169,6 +1253,7 @@ class EventService:
         dish = self.db.query(Dish).filter(Dish.id == data.dish_id).first()
         if not dish:
             raise AppException(404, "מנה לא נמצאה")
+        self._ensure_kosher_match(event, dish)
 
         # Get tray price from category
         from app.models.menu import MenuCategory
@@ -1219,22 +1304,32 @@ class EventService:
         Warnings only — the caterer may still approve (renting, buying later)."""
         event = self._get_or_404(event_id)
         summary = self.calculations.summarize(event, use_snapshot=False)
+        # Food and disposables that other approved events will still take are not free for this one.
+        promised_products, promised_tools = self._promised_stock(event)
         tool_shortages = []
         for row in summary.tool_requirements:
-            if not row.tool_id or (row.shortage or 0) <= 0:
+            if not row.tool_id:
+                continue
+            available = max(0, (row.available_after_reservations or 0) - (0 if row.is_reusable else promised_tools.get(row.tool_id, 0)))
+            shortage = max(0, row.quantity - available)
+            if shortage <= 0:
                 continue
             tool_shortages.append({
-                "name": row.name, "needed": row.quantity, "available": row.available_after_reservations,
-                "shortage": row.shortage, "kind": "אמיתי (משוריין לתאריך)" if row.is_reusable else "חד פעמי",
+                "name": row.name, "needed": row.quantity, "available": available,
+                "shortage": shortage, "kind": "אמיתי (משוריין לתאריך)" if row.is_reusable else "חד פעמי",
             })
-        food_shortages = [
-            {"name": item["name"], "needed": item["quantity"], "available": item["quantity_in_stock"],
-             "shortage": item["need_to_buy_quantity"], "unit": item["unit"]}
-            for item in self.get_shopping_list(event_id)["items"] if (item.get("need_to_buy_quantity") or 0) > 0
-        ]
+        food_shortages = []
+        for item in self.get_shopping_list(event_id)["items"]:
+            available = max(0.0, (item.get("quantity_in_stock") or 0) - promised_products.get(item.get("product_id"), 0))
+            shortage = round(item["quantity"] - available, 4)
+            if shortage > 0:
+                food_shortages.append({"name": item["name"], "needed": item["quantity"], "available": round(available, 4),
+                                       "shortage": shortage, "unit": item["unit"]})
         timing = stock_timing.get_timing(self.db)
         now = datetime.now()
         messages = []
+        if not event.dishes and not event.tray_selections:
+            messages.append("לא נבחרו מנות לאירוע.")
         start = stock_timing.event_start(event)
         due = stock_timing.deduction_due_at(event, timing)
         close = stock_timing.completion_due_at(event, timing)
@@ -1256,17 +1351,36 @@ class EventService:
             "has_issues": bool(tool_shortages or food_shortages or messages or quota_warnings),
         }
 
+    def _promised_stock(self, event: Event) -> tuple[dict[int, float], dict[int, int]]:
+        """What other approved events are going to take and have not taken yet."""
+        products: dict[int, float] = {}
+        tools: dict[int, int] = {}
+        others = self.db.query(Event).filter(
+            Event.is_deleted == False, Event.status == EventStatus.APPROVED,  # noqa: E712
+            Event.stock_deducted_at.is_(None), Event.id != event.id).all()
+        for other in others:
+            other_products, other_tools = self._planned_movements(other)
+            for key, amount in other_products.items():
+                products[key] = products.get(key, 0) + amount
+            for key, amount in other_tools.items():
+                tools[key] = tools.get(key, 0) + amount
+        return products, tools
+
     def restore_stock(self, event_id: int) -> dict:
         """Return stock taken by the event — once, and only what was taken."""
         event = self._get_or_404(event_id)
         if event.stock_deducted_at is None:
             raise AppException(400, "לא ירד מלאי לאירוע הזה, או שהמלאי כבר הוחזר.")
         restorations, tool_restorations = self._restore_inventory(event)
+        message = "המלאי הוחזר"
+        if self._is_status(event, EventStatus.APPROVED):
+            event.stock_plan = {**(event.stock_plan or {}), "held": True}
+            message = "המלאי הוחזר. הוא לא יירד שוב לבד; כשמוכנים, לוחצים 'הורד מלאי'."
         self.audit.log("event", event_id, AuditAction.UPDATED.value,
                        {"restored_stock": {str(k): v for k, v in restorations.items()},
                         "restored_tools": {str(k): v for k, v in tool_restorations.items()}})
         self.db.commit()
-        return {"success": True, "message": "המלאי הוחזר"}
+        return {"success": True, "message": message}
 
     def deduct_stock(self, event_id: int) -> dict:
         """'הורד מלאי שוב': take the stock of an approved/completed event whose stock is not taken."""
@@ -1277,7 +1391,8 @@ class EventService:
             raise AppException(400, "המלאי של האירוע כבר ירד.")
         # Manual "הורד מלאי" (usually after a restore and a recipe fix): use the dishes and recipes as they are now.
         self._freeze_stock_plan(event)
-        self._deduct_inventory(event)
+        if not self._deduct_inventory(event):
+            raise AppException(400, "המלאי של האירוע כבר ירד.")
         self.audit.log("event", event_id, AuditAction.UPDATED.value, {"stock_deducted": True, "manual": True})
         self.db.commit()
         return {"success": True, "message": "המלאי ירד"}

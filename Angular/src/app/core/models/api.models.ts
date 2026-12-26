@@ -36,8 +36,8 @@ export interface BaseEntity {
 
 export interface EventOwnerCreate {
   name: string; // may be '' (owner with phone/email only, user 2026-11-30)
-  phone?: string;
-  email?: string;
+  phone?: string | null;
+  email?: string | null;
   order?: number;
 }
 
@@ -90,7 +90,7 @@ export interface DeliveryNoteTemplate extends BaseEntity {
 export interface EventBoxCreate {
   box_type: string;
   quantity: number;
-  notes?: string;
+  notes?: string | null;
 }
 
 export interface ApiEventBox extends BaseEntity {
@@ -115,33 +115,33 @@ export interface EventCreate {
   event_category?: string;
   menu_type: MenuType;
   date: string;                  // ISO format datetime
-  event_time?: string;           // שעת האירוע
+  event_time?: string | null;           // שעת האירוע
   hebrew_date?: string;
   guest_count: number;
-  address?: string;
-  city?: string;
+  address?: string | null;
+  city?: string | null;
   is_real_dishes?: boolean;      // כלים אמיתיים (לא חד"פ)
   is_morning_split?: boolean;    // פיצול בוקר (שבת)
   notes?: string;
   status?: EventStatus;
   owners?: EventOwnerCreate[];
-  venue_name?: string;
+  venue_name?: string | null;
   floor?: number;
   has_elevator?: boolean;
-  access_code?: string;
-  onsite_contact_name?: string;
-  onsite_contact_phone?: string;
-  hall_owner_name?: string;
-  hall_owner_phone?: string;
+  access_code?: string | null;
+  onsite_contact_name?: string | null;
+  onsite_contact_phone?: string | null;
+  hall_owner_name?: string | null;
+  hall_owner_phone?: string | null;
   seating_sides?: SeatingSide[];        // מקומות וצורת סידור בכל צד באולם
   has_nearby_parking?: boolean;
   has_back_entrance?: boolean;
   requires_carts?: boolean;
-  access_notes?: string;
+  access_notes?: string | null;
   dishware_type?: string;
-  delivery_contents_notes?: string;
-  last_minute_items?: string;
-  equipment_dropoff_location?: string;
+  delivery_contents_notes?: string | null;
+  last_minute_items?: string | null;
+  equipment_dropoff_location?: string | null;
   check_refrigerator?: boolean;
   check_freezer?: boolean;
   check_hot_plate?: boolean;
@@ -152,7 +152,7 @@ export interface EventCreate {
   count_boxes?: boolean;
   check_drinks?: boolean;
   check_rolls?: boolean;
-  delivery_special_notes?: string;
+  delivery_special_notes?: string | null;
   selected_delivery_note_template_ids?: number[];
   boxes?: EventBoxCreate[];
   /** Driver sheet text edited for this event: {key: html | null}; null = follow the Settings default. */
@@ -323,16 +323,16 @@ export interface ApiEventTraySelection extends BaseEntity {
 
 export interface DishCreate {
   name: string;
-  description?: string;
+  description?: string | null;
   kosher_type?: KosherType;
-  base_price?: number;
-  client_price?: number;
+  base_price?: number | null;
+  client_price?: number | null;
   serving_size?: number | null;   // guests; null = unknown
   yield_quantity?: number | null; // e.g. 2
   yield_unit?: string | null;     // e.g. "גסטרונום" (lookup dish_yield_units)
   notes?: string | null;          // internal recipe notes
-  serving_description?: string;
-  waiter_notes?: string;
+  serving_description?: string | null;
+  waiter_notes?: string | null;
   dish_type?: string | null;      // סוג מנה (המוציא / סלט / ...) – ברירת מחדל לצירוף כלים
   is_active?: boolean;
 }
@@ -362,6 +362,7 @@ export interface ApiDish extends BaseEntity {
   yield_unit?: string | null;
   notes?: string | null;
   serving_description?: string;
+  kosher_warning?: string | null;  // the recipe holds both meat and dairy products
   waiter_notes?: string;
   dish_type?: string | null;
   is_active: boolean;
@@ -412,11 +413,11 @@ export interface ProductCreate {
   estimated_price?: number;
   quantity_in_stock?: number;
   min_stock_level?: number;
-  supplier?: string;
-  brand?: string;
-  barcode?: string;
-  notes?: string;
-  description?: string;
+  supplier?: string | null;
+  brand?: string | null;
+  barcode?: string | null;
+  notes?: string | null;
+  description?: string | null;
   kosher_type?: KosherType;
 }
 
@@ -447,15 +448,15 @@ export interface ApiProduct extends BaseEntity {
 
 export interface ToolCreate {
   name: string;
-  brand?: string;
+  brand?: string | null;
   category: string;
-  sub_category?: string;
+  sub_category?: string | null;
   quantity_in_stock?: number;
   min_stock_level?: number;
   price_per_unit?: number;
   package_quantity?: number;
   package_price?: number | null;
-  description?: string;
+  description?: string | null;
   color?: string;
   size?: string;
 }

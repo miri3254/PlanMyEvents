@@ -902,3 +902,9 @@
 .merge-hint { margin: .25rem 0 .5rem; color: var(--muted-foreground); font-size: .85rem; }
 .merge-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 :host ::ng-deep .merge-select { min-width: 18rem; }
+
+::ng-deep .stock-count-cell .stock-count-diff {
+  display: block;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}

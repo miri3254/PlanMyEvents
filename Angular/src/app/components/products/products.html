@@ -97,6 +97,13 @@
                             <span class="stat-number">{{ summary.count }}</span>
                         </div>
                         
+                        <button type="button" class="filter-stat-card missing-price" *ngIf="missingPriceCount"
+                            [class.active]="onlyMissingPrice" [attr.aria-pressed]="onlyMissingPrice" (click)="toggleMissingPrice()">
+                            <i class="pi pi-tag"></i>
+                            <span class="filter-label">חסר מחיר</span>
+                            <span class="stat-number">{{ missingPriceCount }}</span>
+                        </button>
+
                         <p-button 
                             label="ניקוי סינונים"
                             icon="pi pi-filter-slash"
@@ -185,7 +192,8 @@
                     </td>
                     <td>{{product.packageQuantity}}</td>
                     <td>
-                        <span>₪{{product.estimatedPrice}}</span>
+                        <span *ngIf="product.estimatedPrice; else noPrice">₪{{ product.estimatedPrice | number:'1.0-2' }}</span>
+                        <ng-template #noPrice><span class="no-price">חסר מחיר</span></ng-template>
                     </td>
                     <td>
                         <div *ngIf="stockCount.active; else stockView" class="stock-count-cell"
@@ -198,6 +206,7 @@
                                 inputStyleClass="stock-count-input">
                             </p-inputNumber>
                             <span class="stock-count-unit">{{product.unit}}</span>
+                            <small class="stock-count-diff" *ngIf="stockCount.isChanged(product.id)">{{ stockCount.difference(product.id) }}</small>
                         </div>
                         <ng-template #stockView>
                             <span class="font-bold" [class.text-danger]="product.quantityInStock <= product.minStockLevel">

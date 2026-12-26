@@ -2,7 +2,7 @@
 Dashboard service — comprehensive profitability analytics and business intelligence.
 """
 
-from datetime import datetime, timedelta, date, timezone
+from datetime import datetime, timedelta, date
 from dateutil.relativedelta import relativedelta
 from typing import List, Optional, Tuple
 from collections import defaultdict
@@ -95,7 +95,7 @@ class DashboardService:
     def get_upcoming_events(self, days: int = 30) -> list[dict]:
         self._sync_event_statuses()
 
-        today = datetime.now(timezone.utc).date()
+        today = date.today()  # the local day: after midnight UTC is still yesterday
         end = today + timedelta(days=days)
 
         events = (
@@ -488,6 +488,7 @@ class DashboardService:
         healthy_count = 0
         negative_count = 0
         category_values = defaultdict(float)
+        category_counts = defaultdict(int)
         
         for p in products:
             # A product below zero is a counting gap, not negative money: worth 0, counted apart (item 30).
@@ -498,6 +499,7 @@ class DashboardService:
             
             cat_name = p.category.value if hasattr(p.category, "value") else str(p.category)
             category_values[cat_name] += value
+            category_counts[cat_name] += 1
             
             # Check stock status
             if p.quantity_in_stock <= 0:
@@ -505,6 +507,7 @@ class DashboardService:
                     "id": p.id,
                     "name": p.name,
                     "category": cat_name,
+                    "quantity_in_stock": p.quantity_in_stock,
                     "min_stock_level": p.min_stock_level,
                 })
             elif p.quantity_in_stock <= p.min_stock_level:
@@ -525,7 +528,7 @@ class DashboardService:
                 "category": cat,
                 "amount": round(val, 2),
                 "percentage": round((val / total_value * 100) if total_value > 0 else 0, 1),
-                "item_count": 0,
+                "item_count": category_counts[cat],
                 "color": CATEGORY_COLORS[i % len(CATEGORY_COLORS)]
             })
         

@@ -33,11 +33,11 @@ class MenuTemplateCreateSchema(BaseModel):
     table_setting_items: Optional[list[TableSettingItemSchema]] = None
     name: RequiredName
     description: Optional[str] = None
-    min_guests: int = 1
-    base_price_per_guest: Optional[float] = None
-    real_dishes_extra_per_guest: Optional[float] = None  # was silently dropped before
+    min_guests: int = Field(1, ge=0)
+    base_price_per_guest: Optional[float] = Field(None, ge=0)
+    real_dishes_extra_per_guest: Optional[float] = Field(None, ge=0)  # was silently dropped before
     is_tray_menu: bool = False
-    kosher_type: str = "פרווה"  # בשרי/חלבי/פרווה
+    kosher_type: Literal["פרווה", "בשרי", "חלבי"] = "פרווה"
     # regular / sweet / shabbat / shabbat_split — drives drinks, rolls and tablecloths
     tablecloth_profile: Optional[str] = None
 
@@ -46,11 +46,11 @@ class MenuTemplateUpdateSchema(BaseModel):
     table_setting_items: Optional[list[TableSettingItemSchema]] = None
     name: Optional[RequiredName] = None
     description: Optional[str] = None
-    min_guests: Optional[int] = None
-    base_price_per_guest: Optional[float] = None
-    real_dishes_extra_per_guest: Optional[float] = None
+    min_guests: Optional[int] = Field(None, ge=0)
+    base_price_per_guest: Optional[float] = Field(None, ge=0)
+    real_dishes_extra_per_guest: Optional[float] = Field(None, ge=0)
     is_tray_menu: Optional[bool] = None
-    kosher_type: Optional[str] = None  # בשרי/חלבי/פרווה
+    kosher_type: Optional[Literal["פרווה", "בשרי", "חלבי"]] = None
     tablecloth_profile: Optional[str] = None
 
 
@@ -61,10 +61,10 @@ class MenuCategoryCreateSchema(BaseModel):
     name_hebrew: RequiredName
     description: Optional[str] = None
     display_order: int = 0
-    quota: Optional[int] = None
+    quota: Optional[int] = Field(None, ge=0)
     quota_description: Optional[str] = None
     is_required: bool = True
-    tray_quantity: Optional[int] = None
+    tray_quantity: Optional[int] = Field(None, ge=0)
     tray_price: Optional[float] = Field(None, ge=0)
     tray_cost: Optional[float] = Field(None, ge=0)
 
@@ -76,10 +76,10 @@ class MenuCategoryUpdateSchema(BaseModel):
     name_hebrew: Optional[RequiredName] = None
     description: Optional[str] = None
     display_order: Optional[int] = None
-    quota: Optional[int] = None
+    quota: Optional[int] = Field(None, ge=0)
     quota_description: Optional[str] = None
     is_required: Optional[bool] = None
-    tray_quantity: Optional[int] = None
+    tray_quantity: Optional[int] = Field(None, ge=0)
     tray_price: Optional[float] = Field(None, ge=0)
     tray_cost: Optional[float] = Field(None, ge=0)
 
@@ -89,14 +89,14 @@ class DishMappingCreateSchema(BaseModel):
     dish_id: int
     category_id: int
     is_upgrade: bool = False
-    extra_charge: Optional[float] = None
+    extra_charge: Optional[float] = Field(None, ge=0)
     display_order: int = 0
 
 
 class DishMappingUpdateSchema(BaseModel):
     default_serving_mode: Optional[Literal["personal", "central"]] = None
     is_upgrade: Optional[bool] = None
-    extra_charge: Optional[float] = None
+    extra_charge: Optional[float] = Field(None, ge=0)
     display_order: Optional[int] = None
 
 
@@ -105,14 +105,14 @@ class SubMealCreateSchema(BaseModel):
     name: RequiredName
     display_order: int = 0
     is_splittable: bool = False
-    split_extra_charge: Optional[float] = None
+    split_extra_charge: Optional[float] = Field(None, ge=0)
 
 
 class SubMealUpdateSchema(BaseModel):
     name: Optional[RequiredName] = None
     display_order: Optional[int] = None
     is_splittable: Optional[bool] = None
-    split_extra_charge: Optional[float] = None
+    split_extra_charge: Optional[float] = Field(None, ge=0)
 
 
 # ── Templates ─────────────────────────────────────────────────────────

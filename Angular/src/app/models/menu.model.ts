@@ -71,10 +71,10 @@ export interface DishMenuMapping {
 export interface MenuTemplateCreate {
   table_setting_items?: TableSettingItem[];
   name: string;
-  description?: string;
+  description?: string | null;
   min_guests?: number;
-  base_price_per_guest?: number;
-  real_dishes_extra_per_guest?: number;  // תוספת כלים אמיתיים
+  base_price_per_guest?: number | null;
+  real_dishes_extra_per_guest?: number | null;  // תוספת כלים אמיתיים
   is_tray_menu?: boolean;
   kosher_type?: string;  // בשרי/חלבי/פרווה
   tablecloth_profile?: TableclothProfile;  // drives drinks, rolls and tablecloths

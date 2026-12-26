@@ -2468,6 +2468,13 @@
 
   ::ng-deep .ov-primary { margin-top: 1rem; }
 
+  .ov-plain-print {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    margin-bottom: 0.5rem;
+    font-size: 0.85rem;
+  }
   .ov-docs {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2589,4 +2596,12 @@
   .month-controls {
     flex-wrap: wrap;
   }
+}
+
+.confirm-stock {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.75rem;
+  cursor: pointer;
 }

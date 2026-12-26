@@ -26,6 +26,14 @@ export class StockCountDraft {
     return value !== null && value !== undefined && value !== this.original[id];
   }
 
+  /** "הפרש: +5 (רשום 100)", so a wrong count stands out before saving. */
+  difference(id: number | undefined): string {
+    if (!this.isChanged(id)) return '';
+    const recorded = this.original[id!];
+    const diff = Number(((this.values[id!] as number) - recorded).toFixed(3));
+    return `הפרש: \u200E${diff > 0 ? '+' : ''}${diff}\u200F (רשום \u200E${recorded}\u200F)`;
+  }
+
   /** Changed rows with a valid (non-empty, non-negative) quantity. */
   changes(): { id: number; quantity: number }[] {
     return Object.keys(this.original)

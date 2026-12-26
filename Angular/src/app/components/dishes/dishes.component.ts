@@ -476,6 +476,7 @@ export class DishesComponent implements OnInit, OnDestroy {
       notes: apiDish.notes ?? null,
       servingDescription: apiDish.serving_description || '',
       waiterNotes: apiDish.waiter_notes || '',
+      kosherWarning: apiDish.kosher_warning ?? null,
       dishType: apiDish.dish_type ?? null,
       isActive: apiDish.is_active,
       createdDate: apiDish.created_at ? new Date(apiDish.created_at) : undefined,
@@ -540,16 +541,16 @@ export class DishesComponent implements OnInit, OnDestroy {
   private mapDishToCreatePayload(dish: Dish): DishCreate {
     return {
       name: dish.name.trim(),
-      description: dish.description?.trim() || undefined,
+      description: dish.description?.trim() || null,
       kosher_type: dish.kosherType as KosherType,
-      base_price: dish.basePrice || undefined,
-      client_price: dish.clientPrice || undefined,
+      base_price: dish.basePrice || null,
+      client_price: dish.clientPrice || null,
       serving_size: dish.servingSize ?? null,
       yield_quantity: dish.yieldQuantity ?? null,
       yield_unit: dish.yieldUnit || null,
       notes: dish.notes?.trim() || null,
-      serving_description: dish.servingDescription?.trim() || undefined,
-      waiter_notes: dish.waiterNotes?.trim() || undefined,
+      serving_description: dish.servingDescription?.trim() || null,
+      waiter_notes: dish.waiterNotes?.trim() || null,
       dish_type: dish.dishType || null,
       is_active: dish.isActive
     };
@@ -1079,7 +1080,8 @@ export class DishesComponent implements OnInit, OnDestroy {
           return EMPTY;
         })
       )
-      .subscribe(() => {
+      .subscribe(dishId => {
+        this.warnMixedKosher(dishId);
         this.messageService.add({ severity: 'success', summary: 'הצלחה', detail: isUpdate ? 'המנה עודכנה בהצלחה' : 'המנה נוצרה בהצלחה' });
         this.isDialogOpen = false;
         this.editingDish = null;
@@ -1089,6 +1091,15 @@ export class DishesComponent implements OnInit, OnDestroy {
         this.selectedCategoryIds = new Set();
         this.loadDishes();
       });
+  }
+
+  /** The server reports a recipe that holds both meat and dairy products. */
+  private warnMixedKosher(dishId: number): void {
+    this.dishService.getDish(dishId).pipe(takeUntil(this.destroy$), catchError(() => EMPTY)).subscribe(dish => {
+      if (dish.kosher_warning) {
+        this.messageService.add({ severity: 'warn', summary: dish.name, detail: dish.kosher_warning, life: 9000 });
+      }
+    });
   }
 
   confirmDelete(id: number): void {

@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List, Any
 from datetime import datetime
 
-from app.core.enums import UnitType
+from app.core.enums import KosherType, UnitType
 from app.schemas.enum_checks import check_enum_value
 from app.schemas.names import RequiredName
 
@@ -128,6 +128,12 @@ class DishCreate(BaseModel):
         return _check_dish_type(value)
 
 
+    @field_validator("kosher_type")
+    @classmethod
+    def _check_kosher(cls, v):
+        return check_enum_value(v, KosherType, "כשרות")
+
+
 class DishUpdate(BaseModel):
     name: Optional[RequiredName] = None
     description: Optional[str] = None
@@ -151,6 +157,12 @@ class DishUpdate(BaseModel):
         return _check_dish_type(value)
 
 
+    @field_validator("kosher_type")
+    @classmethod
+    def _check_kosher(cls, v):
+        return check_enum_value(v, KosherType, "כשרות")
+
+
 class DishActiveUpdate(BaseModel):
     is_active: bool
 
@@ -172,6 +184,7 @@ class DishResponse(BaseModel):
     is_active: bool = True
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    kosher_warning: Optional[str] = None
 
     ingredients: List[DishIngredientResponse] = []
     serving_dishes: List[ServingDishResponse] = []
@@ -183,6 +196,7 @@ class DishResponse(BaseModel):
     def from_model(dish, product_map: dict | None = None, tool_map: dict | None = None) -> "DishResponse":
         """Build a full response from an ORM dish with eager-loaded relationships."""
         from app.schemas.product import ProductResponse
+        from app.services.kosher_rules import mixed_kosher_warning
         from app.schemas.tool import ToolResponse
 
         ingredients = []
@@ -260,6 +274,7 @@ class DishResponse(BaseModel):
             is_active=dish.is_active,
             created_at=dish.created_at,
             updated_at=dish.updated_at,
+            kosher_warning=mixed_kosher_warning(i.product.kosher_type for i in dish.ingredients if i.product),
             ingredients=ingredients,
             serving_dishes=serving,
             menu_mappings=mappings_info,

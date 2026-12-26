@@ -23,4 +23,12 @@ describe('StockCountDraft', () => {
     expect(draft.active).toBeFalse();
     expect(draft.changes()).toEqual([]);
   });
+
+  it('shows how far the count is from the recorded stock', () => {
+    const draft = new StockCountDraft();
+    draft.start([{ id: 1, quantityInStock: 100 }]);
+    expect(draft.difference(1)).toBe('');
+    draft.values[1] = 95.5;
+    expect(draft.difference(1).replace(/[\u200E\u200F]/g, '')).toBe('הפרש: -4.5 (רשום 100)');
+  });
 });

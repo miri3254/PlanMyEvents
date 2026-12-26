@@ -96,8 +96,9 @@ def _yes(value) -> str:
 
 
 class EventDocumentsService:
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, plain: bool = False):
         self.db = db
+        self.plain = plain  # ink-saving print: no coloured background
         self.calc = EventCalculationService(db)
 
     @staticmethod
@@ -189,8 +190,8 @@ class EventDocumentsService:
                 "name": dish.name + (f" ({', '.join(flags)})" if flags else ""),
                 "quantity": f"{_fmt(ed.quantity)} יחידות" + (f"\n(יחידה = {_fmt(serving_size)} סועדים)" if serving_size != 1 else ""),
                 "mode": {"personal": "אישי", "central": "מרכזי"}.get(mode or "", ""),
-                # No serving set linked: fall back to the workbook's vessel + utensil text.
-                "vessels": "\n".join(vessels) or workbook_serving, "cutlery": "\n".join(cutlery),
+                # No tool linked at all: fall back to the workbook's vessel + utensil text.
+                "vessels": "\n".join(vessels) or ("" if tools else workbook_serving), "cutlery": "\n".join(cutlery),
                 "instructions": "\n".join(p for p in [dish.serving_description, dish.waiter_notes] if p),
                 "addons": "\n".join(addons.get(dish.id, [])),
                 "notes": ed.notes or "",
@@ -281,7 +282,20 @@ class EventDocumentsService:
         for index, meal in enumerate(meals):
             f += self._meal_break(meal, index, len(meals)) + self._serving_flowables(meal)
         f.append(B.paragraph("בהצלחה!", "label"))
-        return B.build(f, footer_text=f"{meals[0].name} – הוראות הגשה")
+        return B.build(f, footer_text=f"{meals[0].name} – הוראות הגשה", plain=self.plain)
+
+    @staticmethod
+    def _setting_text(event: Event, ctx: dict) -> str:
+        """The menu's own table setting when it was edited there; otherwise the caterer's standard text."""
+        items = ctx["template"].table_setting_items if ctx["template"] else None
+        if items is None:
+            return SETTING_SWEET if ctx["is_sweet"] else SETTING_REGULAR
+        def text(basis: str) -> str:
+            return " + ".join(item["name"] if float(item.get("quantity") or 0) == 1 else f"{_fmt(item.get('quantity'))} {item['name']}"
+                              for item in items if float(item.get("quantity") or 0) > 0
+                              and (item.get("quantity_basis") or "place_setting") == basis)
+        lines = [f"{label}: {text(basis)}" for basis, label in (("place_setting", "לכל מקום"), ("serving_group", "לכל 8 מקומות")) if text(basis)]
+        return "; ".join(lines) or "בתפריט הזה לא הוגדרו כלי עריכה."
 
     def _serving_flowables(self, event: Event) -> list:
         ctx = self._context(event)
@@ -289,7 +303,7 @@ class EventDocumentsService:
         f += [B.section("פרטי האירוע והאולם"), B.gap(4), B.info_grid(self._header_pairs(event, ctx)), B.gap()]
         f += [B.section("חלוקת מקומות בכל צד"), B.gap(4), *self._seating(event), B.gap()]
         setting = [B.section("הוראות עריכה"), B.gap(4),
-                   B.paragraph(SETTING_SWEET if ctx["is_sweet"] else SETTING_REGULAR),
+                   B.paragraph(self._setting_text(event, ctx)),
                    B.paragraph(SETTING_EXTRA, "note"), B.paragraph(SETTING_TABLES, "small"), B.paragraph(CENTRAL_RULE, "small"),
                    B.paragraph(WORKBOOK_HAMOTZI, "small")]
         setting_tools = self._reqs(ctx, "tool", ("table_setting", "event_tool_set"))
@@ -298,7 +312,7 @@ class EventDocumentsService:
             setting.append(B.paragraph("כלי ההגשה של המנות רשומים ליד כל מנה ואינם כלולים כאן.", "small"))
         f += [*setting, B.gap()]
         for category, rows in self.dishes(event, ctx).items():
-            f += [B.titled(category, B.table(
+            f += [*B.titled(category, B.table(
                 ["מנה והוראות הגשה", "כמות", "הגשה", "כלי הגשה", "סכו\"ם", "תוספות", "הערות"],
                 [(B.rtl(r["name"], B.styles()["label"], 140) if not r["instructions"] else
                   [B.rtl(r["name"], B.styles()["label"], 140), B.rtl(r["instructions"], B.styles()["small"], 140)],
@@ -356,14 +370,14 @@ class EventDocumentsService:
         rows = [(n, q, u) for n, q, u in cloths + products]
         if not rows:
             return []
-        return [B.titled("מוצרים נלווים לאירוע (מפות, שתייה, לחמניות וכו')", B.table(["פריט", "כמות", "יחידה"], rows, [9, 3, 3])), B.gap()]
+        return [*B.titled("מוצרים נלווים לאירוע (מפות, שתייה, לחמניות וכו')", B.table(["פריט", "כמות", "יחידה"], rows, [9, 3, 3])), B.gap()]
 
     def packing_list_pdf(self, event: Event, all_meals: bool = False) -> BytesIO:
         meals = self.meals(event) if all_meals else [event]
         f = self._shared_tools(meals) if len(meals) > 1 else []
         for index, meal in enumerate(meals):
             f += self._meal_break(meal, index, len(meals)) + self._packing_flowables(meal)
-        return B.build(f, footer_text=f"{meals[0].name} – רשימת אריזה")
+        return B.build(f, footer_text=f"{meals[0].name} – רשימת אריזה", plain=self.plain)
 
     def _packing_flowables(self, event: Event) -> list:
         ctx = self._context(event)
@@ -372,7 +386,7 @@ class EventDocumentsService:
 
         def part(title: str, rows: list, headers=("פריט", "כמות", "יחידה / הערה")):
             if rows:
-                f.extend([B.titled(title, B.table(list(headers), rows, [8.5, 3, 4], checkbox=True, checkbox_label="נארז")), B.gap()])
+                f.extend([*B.titled(title, B.table(list(headers), rows, [8.5, 3, 4], checkbox=True, checkbox_label="נארז")), B.gap()])
 
         food = []
         for category, rows in self.dishes(event, ctx).items():
@@ -432,7 +446,7 @@ class EventDocumentsService:
             f += [B.block(B.section("בדיקות מיוחדות לאירוע הזה"), B.gap(3), B.checklist(special + notes)), B.gap()]
         f += [B.section("אישור מסירה"), B.gap(4), B.paragraph("שם המאשר במקום: ____________________   שעת מסירה: __________"),
               B.paragraph("המוביל הודיע לבעלי הקייטרינג שהמשלוח נמסר: כן / לא")]
-        return B.build(f, footer_text=f"{event.name} – מוביל הלוך")
+        return B.build(f, footer_text=f"{event.name} – מוביל הלוך", plain=self.plain)
 
     def return_sheet_pdf(self, event: Event) -> BytesIO:
         ctx = self._context(event)
@@ -448,4 +462,4 @@ class EventDocumentsService:
         f += [B.block(B.section(driver_title("driver_return")), B.gap(3), *self._driver_text(event, "driver_return")), B.gap()]
         f += [B.paragraph("חסר / הערות: ______________________________________________"),
               B.paragraph("שם המוביל: ________________   שעת החזרה: __________")]
-        return B.build(f, footer_text=f"{event.name} – מוביל חזור")
+        return B.build(f, footer_text=f"{event.name} – מוביל חזור", plain=self.plain)
