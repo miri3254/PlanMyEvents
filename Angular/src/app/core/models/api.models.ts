@@ -747,7 +747,7 @@ export interface EventCalculationSettings {
     rows?: { shape: string; quantity: number | null; mode: 'add' | 'replace'; name?: string }[];
     rectangle?: number; square?: number; extra?: { name: string; quantity: number | null }[];
   } | null;
-  desserts_enabled?: boolean;           // קינוחים 1.5 לסועד בין 4 סוגים
+  desserts_enabled?: boolean;           // קינוחים; הבחירה והמחיר ב-EventCalculationSummary.desserts
   other_drinks?: OtherDrink[] | null;   // שתייה אחרת
   dish_order_quantities?: Record<string, number | null> | null; // כמות להזמנה ידנית (פשטידות בשולחן מתוק)
   credit_card_enabled: boolean;
@@ -796,7 +796,54 @@ export interface CalculationRequirement {
   packages_to_buy?: number;
 }
 
+/** Settings → קינוחים */
+export type DessertPricingMode = 'included' | 'per_guest' | 'per_unit' | 'per_event';
+
+export interface DessertItem {
+  id: number | null;                 // null = new
+  name: string;
+  product_id?: number | null;        // null = a product of the same name
+  units_per_guest?: number | null;   // null = an equal part of the common total
+  client_price: number;
+  is_default: boolean;
+}
+
+export interface DessertConfig {
+  per_guest: number;
+  pricing_mode: DessertPricingMode;
+  price: number;
+  items: DessertItem[];
+  updated_drafts?: number;
+}
+
+export interface EventDessertOption {
+  id: number;
+  name: string;
+  selected: boolean;
+  quantity: number;
+  manual: boolean;
+  client_price: number;
+}
+
+export interface EventDessertsSummary {
+  enabled: boolean;
+  per_guest: number;
+  pricing_mode: DessertPricingMode;
+  pricing_label: string;
+  total_quantity: number;
+  client_charge: number;
+  charge_formula: string;
+  options: EventDessertOption[];
+}
+
+export interface EventDessertsUpdate {
+  enabled: boolean;
+  selected_ids?: number[] | null;    // left out = keep the event's choice; null = the default desserts
+  quantities?: Record<number, number | null>;
+}
+
 export interface EventCalculationSummary {
+  desserts?: EventDessertsSummary | null;
   event_id: number;
   event_name: string;
   settings?: EventCalculationSettings;

@@ -48,6 +48,7 @@ from app.utils.errors import AppException
 from app.utils.app_logging import logger
 from app.services.event_calculation_service import EventCalculationService
 from app.services.document_text_service import DocumentTextService
+from app.services.dessert_service import DessertService
 
 
 class EventService:
@@ -749,6 +750,9 @@ class EventService:
             for ed in event.dishes:
                 ed.is_draft = False
             self._snapshot_prices(event)
+            calc_settings = self.calculations.get_settings(event.id, create=False)
+            if calc_settings and calc_settings.desserts_enabled:
+                DessertService(self.db).freeze(event.id)  # later changes in Settings don't touch this event
             self.calculations.snapshot_event(event)
             self._freeze_stock_plan(event)
 
@@ -762,6 +766,9 @@ class EventService:
         # dish price snapshots and tool reservations; they are rebuilt on re-approval.
         if new_status == EventStatus.DRAFT.value and current == EventStatus.APPROVED.value:
             self._clear_approval_snapshot(event)
+            DessertService(self.db).unfreeze(event.id)
+            if self.calculations.get_settings(event.id).desserts_enabled:
+                self._recalc_total(event)  # a draft follows the desserts of Settings again
         
         # Inventory deduction on COMPLETED (only if was APPROVED and not taken yet)
         if new_status == EventStatus.COMPLETED.value and current == EventStatus.APPROVED.value:
@@ -1336,9 +1343,17 @@ class EventService:
             parts.append({"label": "פיצול בוקר", "per_guest": event.split_extra_charge, "quantity": guests,
                           "amount": event.split_extra_charge * guests})
 
+        calculation_settings = self.calculations.get_settings(event.id, create=False) if event.id else None
+        # Desserts, priced as chosen in Settings (user 2026-12-26)
+        desserts = DessertService(self.db).charge(event.id, calculation_settings, guests)
+        if desserts and desserts["amount"]:
+            part = {"label": "קינוחים", "amount": desserts["amount"]}
+            if desserts["per_guest"]:
+                part.update(per_guest=desserts["per_guest"], quantity=guests)
+            parts.append(part)
+
         # Credit-card clearing is a client charge. It is calculated once on the
         # explicit credit amount, or on the event base total when "all price" is selected.
-        calculation_settings = self.calculations.get_settings(event.id, create=False) if event.id else None
         if calculation_settings and calculation_settings.credit_card_enabled:
             credit_base = calculation_settings.credit_card_amount
             if credit_base is None:
@@ -1372,6 +1387,46 @@ class EventService:
 
         if event.id in self._approved_changed:
             self._refresh_approved_snapshot(event)
+
+    # ── desserts (user 2026-12-26) ────────────────────────────────────
+
+    def set_desserts(self, event_id: int, data):
+        """The event's desserts: on/off, which ones, and typed quantities. Returns the calculation summary."""
+        event = self._get_or_404(event_id)
+        self._ensure_editable(event)
+        settings = self.calculations.get_settings(event.id)
+        if data.enabled and not settings.desserts_enabled:
+            self.calculations.enable_desserts(event.id)
+        settings.desserts_enabled = data.enabled
+        service = DessertService(self.db)
+        stored = service.choice(event.id)
+        service.set_choice(
+            event.id,
+            data.selected_ids if "selected_ids" in data.model_fields_set else stored.get("selected"),
+            data.quantities if "quantities" in data.model_fields_set
+            else {int(key): value for key, value in (stored.get("quantities") or {}).items()},
+            data.enabled)
+        old_total = event.calculated_price or 0
+        self._recalc_total(event)  # an approved event is re-frozen here
+        self.db.commit()
+        summary = self.calculations.summarize(event, use_snapshot=False)
+        if self._is_status(event, EventStatus.APPROVED):
+            new_total = event.calculated_price or 0
+            changed = round(new_total, 2) != round(old_total, 2)
+            summary.warnings = [
+                f"האירוע מאושר: הסכום עודכן מ־₪{old_total:,.0f} ל־₪{new_total:,.0f} והכמויות חושבו מחדש." if changed
+                else "האירוע מאושר: הכמויות עודכנו, המחיר לא השתנה.", *summary.warnings]
+        return summary
+
+    def save_dessert_config(self, data) -> dict:
+        """Settings: the new rules reach every draft with desserts; approved events keep theirs."""
+        service = DessertService(self.db)
+        config = service.save_config(data)
+        drafts = service.draft_events_with_desserts()
+        for event in drafts:
+            self._recalc_total(event)
+        self.db.commit()
+        return {**config, "updated_drafts": len(drafts)}
 
     # ── shopping list ─────────────────────────────────────────────────
 

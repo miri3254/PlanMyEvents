@@ -6,7 +6,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.schemas.calculation import DessertConfigPayload, DessertConfigResponse
 from app.services import guest_limits, save_checks, stock_timing
+from app.services.dessert_service import DessertService
+from app.services.event_service import EventService
 
 router = APIRouter(prefix="/app-settings", tags=["app-settings"])
 
@@ -54,6 +57,16 @@ def get_stock_warning(db: Session = Depends(get_db)):
 @router.put("/stock-warning")
 def set_stock_warning(payload: StockWarningPayload, db: Session = Depends(get_db)):
     return {"limit": save_checks.set_stock_limit(db, payload.limit)}
+
+
+@router.get("/desserts", response_model=DessertConfigResponse)
+def get_desserts(db: Session = Depends(get_db)):
+    return DessertService(db).get_config()
+
+
+@router.put("/desserts", response_model=DessertConfigResponse)
+def set_desserts(payload: DessertConfigPayload, db: Session = Depends(get_db)):
+    return EventService(db).save_dessert_config(payload)
 
 
 @router.get("/save-check")

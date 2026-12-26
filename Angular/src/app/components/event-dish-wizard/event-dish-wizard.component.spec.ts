@@ -9,6 +9,7 @@ import { ApiEventService } from '../../services/api-event.service';
 import { ApiMenuService } from '../../services/api-menu.service';
 import { ApiToolService } from '../../services/api-tool.service';
 import { ApiDishService } from '../../services/api-dish.service';
+import { ApiDessertService } from '../../services/api-dessert.service';
 import { MessageService } from 'primeng/api';
 
 const makeStep = (overrides: Partial<WizardStep> = {}): WizardStep => ({
@@ -87,6 +88,7 @@ describe('EventDishWizardComponent', () => {
         },
         { provide: ApiEventService, useValue: mockEventService },
         { provide: ApiMenuService, useValue: mockMenuService },
+        { provide: ApiDessertService, useValue: { updateEventDesserts: () => of({}) } },
         { provide: ApiDishService, useValue: mockDishService },
         { provide: ApiToolService, useValue: {getAllTools: () => of([])} },
         MessageService
@@ -237,5 +239,16 @@ describe('EventDishWizardComponent', () => {
     component.setPieQuantity(7, '30');
     expect(mockEventService.updateCalculationSettings).toHaveBeenCalled();
     expect(component.pieQuantity(7)).toBe(30);
+  });
+
+  it('sends only the ticked desserts and the typed quantities', () => {
+    const desserts = TestBed.inject(ApiDessertService);
+    const save = spyOn(desserts, 'updateEventDesserts').and.returnValue(of({ settings: {}, desserts: null } as any));
+    component.event = { status: 'טיוטה' } as any;
+    component.eventId = 7;
+    const option = (id: number, selected: boolean) => ({ id, name: `d${id}`, selected, quantity: 20, manual: false, client_price: 0 });
+    component.calcSummary = { desserts: { enabled: true, options: [option(1, true), option(2, true), option(3, false)] } } as any;
+    component.setDessertQuantity(component.calcSummary!.desserts!.options[1], '35');
+    expect(save).toHaveBeenCalledWith(7, { enabled: true, selected_ids: [1, 2], quantities: { 2: 35 } });
   });
 });

@@ -16,6 +16,7 @@ from app.services.event_calculation_service import EventCalculationService
 from app.schemas.calculation import (
     EventCalculationSettingsUpdate,
     EventCalculationSummary,
+    EventDessertsUpdate,
     EventDishServingSelectionsRequest,
     EventManualToolRowsRequest,
 )
@@ -272,6 +273,11 @@ def update_calculation_settings(
     if approved:
         summary.warnings = ["האירוע מאושר: הכמויות והשריונים עודכנו, המחירים נשארו כפי שאושרו.", *summary.warnings]
     return summary
+
+
+@router.put("/{event_id}/calculations/desserts", response_model=EventCalculationSummary)
+def update_event_desserts(event_id: int, data: EventDessertsUpdate, db: Session = Depends(get_db)):
+    return EventService(db).set_desserts(event_id, data)
 
 
 @router.get("/{event_id}/calculations/dish-serving-selections")

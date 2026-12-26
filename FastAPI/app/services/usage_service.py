@@ -18,6 +18,7 @@ from app.models.calculation import (
 from app.models.dish import Dish, DishIngredient, ServingDish
 from app.models.event import Event, EventDish, EventTraySelection
 from app.models.menu import MenuCategory, MenuTemplate
+from app.services.dessert_service import DessertService
 from app.utils.errors import ConflictError
 
 OPEN_STATUSES = (EventStatus.DRAFT, EventStatus.APPROVED)
@@ -63,7 +64,9 @@ class UsageService:
             if any(isinstance(row, dict) and row.get("product_id") == product_id for row in settings.roll_splits or []):
                 rolls.append(settings.event_id)
         events = self._open_events().filter(Event.id.in_(rolls)).all() if rolls else []
-        return [p for p in (self._part(self._dish_names(ids), "מנה", "מנות"), self._event_part(events)) if p]
+        desserts = [i["name"] for i in DessertService(self.db).get_config()["items"] if i.get("product_id") == product_id]
+        return [p for p in (self._part(self._dish_names(ids), "מנה", "מנות"), self._event_part(events),
+                            self._part(desserts, "קינוח בהגדרות", "קינוחים בהגדרות")) if p]
 
     def dish(self, dish_id: int) -> list[str]:
         events = self._open_events().filter(or_(
