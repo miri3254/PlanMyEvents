@@ -40,7 +40,7 @@
       <p *ngIf="!calcSummary">טוען...</p>
       <ng-container *ngIf="calcSummary">
         <h3>קינוחים (1.5 לסועד, מחולק בין 4 סוגים)</h3>
-        <label><input type="checkbox" [ngModel]="calcSummary.settings?.desserts_enabled ?? true" (ngModelChange)="setDessertsEnabled($event)" [disabled]="!editable || calcSaving"> לכלול קינוחים באירוע</label>
+        <label><input type="checkbox" [ngModel]="calcSummary.settings?.desserts_enabled ?? false" (ngModelChange)="setDessertsEnabled($event)" [disabled]="!editable || calcSaving"> לכלול קינוחים באירוע</label>
         <div class="extras-row" *ngFor="let row of calcRows('dessert')"><span>{{ row.name }}: {{ row.quantity }} {{ row.unit }}</span></div>
       </ng-container>
     </div>

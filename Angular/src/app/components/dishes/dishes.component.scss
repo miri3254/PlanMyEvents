@@ -1437,3 +1437,13 @@
 .link-btn:disabled { opacity: .5; cursor: default; }
 .serving-advanced { margin: .75rem 0 1rem; }
 .serving-advanced > summary { cursor: pointer; color: var(--muted-foreground); font-weight: 600; margin-bottom: .5rem; }
+
+.ing-conversion-warning {
+  display: block;
+  width: 100%;
+  color: #b45309;
+  background: #fff7ed;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 0.8rem;
+}

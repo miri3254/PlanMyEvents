@@ -2559,3 +2559,11 @@
 .meal-form label { display: grid; gap: .3rem; font-weight: 500; }
 .meal-form-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
 .meal-form-row input { width: 100%; }
+
+.ov-stock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}

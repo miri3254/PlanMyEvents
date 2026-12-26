@@ -106,7 +106,8 @@ def test_dashboard_period_includes_events_on_last_day(db):
     dish = Dish(name="מנה", serving_size=1, base_price=1)
     db.add(dish)
     db.flush()
-    make_event(db, dish)  # today 20:00
+    make_event(db, dish, status=EventStatus.COMPLETED)  # today 20:00
+    make_event(db, dish)  # approved: a forecast, not income (user 2026-12-10, item 29)
     events = DashboardService(db)._get_period_events(date.today() - timedelta(days=30), date.today())
     assert len(events) == 1
 

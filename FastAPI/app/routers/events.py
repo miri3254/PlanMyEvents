@@ -224,6 +224,16 @@ def restore_stock(event_id: int, svc: EventService = Depends(_svc)):
     return svc.restore_stock(event_id)
 
 
+@router.post("/{event_id}/deduct-stock", response_model=SuccessResponse)
+def deduct_stock(event_id: int, svc: EventService = Depends(_svc)):
+    return svc.deduct_stock(event_id)
+
+
+@router.get("/{event_id}/approval-check")
+def approval_check(event_id: int, svc: EventService = Depends(_svc)):
+    return svc.approval_check(event_id)
+
+
 # Event-wide calculations
 
 def _calculation_event(event_id: int, db: Session) -> Event:

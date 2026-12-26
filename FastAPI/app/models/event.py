@@ -53,6 +53,8 @@ class Event(BaseModel):
     final_price = Column(Float, nullable=True)  # מחיר סופי (ניתן לעריכה)
     # Set when completion deducted stock; cleared by restore-stock. Guards double deduct/restore.
     stock_deducted_at = Column(DateTime, nullable=True)
+    # Frozen at approval: {"products": {id: amount}, "tools": {id: units}, "deducted": {...}}
+    stock_plan = Column(JSON, nullable=True)
     discount_percent = Column(Float, nullable=True, default=0.0)  # אחוז הנחה
     discount_amount = Column(Float, nullable=True, default=0.0)  # סכום ההנחה
     total_price = Column(Float, default=0.0, nullable=False)  # deprecated - use calculated_price

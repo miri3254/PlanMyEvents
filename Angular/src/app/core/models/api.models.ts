@@ -212,6 +212,7 @@ export interface ApiEvent extends BaseEntity {
   is_real_dishes?: boolean;  // כלים אמיתיים
   is_morning_split?: boolean;
   split_extra_charge?: number;
+  stock_deducted_at?: string | null;  // set while the event's stock is taken
   // Pricing fields
   base_price_per_guest?: number;
   real_dishes_extra_per_guest?: number;  // תוספת כלים אמיתיים
@@ -274,7 +275,7 @@ export interface EventDishCreate {
   dish_id: number;
   sub_meal_id?: number;
   category_id?: number;
-  quantity: number;
+  quantity?: number;  // missing → server computes ceil(guests / serving size)
   is_upgrade?: boolean;
   is_gift?: boolean;
   extra_charge?: number;
@@ -632,6 +633,11 @@ export interface ProfitabilityDashboard {
   expense_by_category: ExpenseBreakdown[];
   monthly_trends: MonthlyProfitSummary[];
   events_profitability: EventProfitability[];
+
+  // Forecast: approved upcoming events, not part of the income above
+  forecast_revenue?: number;
+  forecast_events?: number;
+  forecast_guests?: number;
 }
 
 export interface InventorySummary {
@@ -909,4 +915,22 @@ export interface ToolsQueryParams {
 export interface WorkbookPreset {
   key: string; name: string; factor: number; divisor: number; unit: string | null;
   sheet: string; cell: string; group: string; audience_fraction: number;
+}
+
+/** GET /events/{id}/approval-check */
+export interface EventApprovalCheck {
+  event_id: number;
+  tool_shortages: { name: string; needed: number; available: number; shortage: number; kind: string }[];
+  food_shortages: { name: string; needed: number; available: number; shortage: number; unit: string }[];
+  timing_messages: string[];
+  dishes_without_recipe: string[];
+  stock_rule: string;
+  has_issues: boolean;
+}
+
+/** When stock is taken for an approved event (Settings). */
+export interface StockTiming {
+  mode: 'next_day' | 'before' | 'at' | 'after';
+  hours: number;
+  description?: string;
 }

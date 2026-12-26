@@ -6,6 +6,9 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List, Any
 from datetime import datetime
 
+from app.core.enums import UnitType
+from app.schemas.enum_checks import check_enum_value
+
 
 # ─── Ingredient ───────────────────────────────────────────────────────
 
@@ -18,6 +21,11 @@ class DishIngredientCreate(BaseModel):
     is_serving_component: bool = False
     note: Optional[str] = None
 
+    @field_validator("unit")
+    @classmethod
+    def _check_unit(cls, value):
+        return check_enum_value(value, UnitType, "יחידת מידה")
+
 
 class DishIngredientUpdate(BaseModel):
     product_id: Optional[int] = None
@@ -26,6 +34,11 @@ class DishIngredientUpdate(BaseModel):
     unit: Optional[str] = Field(None, max_length=50)
     is_serving_component: Optional[bool] = None
     note: Optional[str] = None
+
+    @field_validator("unit")
+    @classmethod
+    def _check_unit(cls, value):
+        return check_enum_value(value, UnitType, "יחידת מידה")
 
 
 class DishIngredientResponse(BaseModel):
@@ -128,6 +141,8 @@ class DishUpdate(BaseModel):
     waiter_notes: Optional[str] = None
     dish_type: Optional[str] = None
     is_active: Optional[bool] = None
+    # When sent, replaces the whole recipe. Omit to keep the current ingredients.
+    ingredients: Optional[List[DishIngredientCreate]] = None
 
     @field_validator("dish_type")
     @classmethod

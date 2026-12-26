@@ -400,6 +400,18 @@
           class="w-full">
         </p-select>
       </div>
+
+      <div class="form-field">
+        <label>סוג חישוב כמויות</label>
+        <p-select
+          [(ngModel)]="menuForm.calcProfile"
+          [options]="calcProfileOptions"
+          optionLabel="label"
+          optionValue="value"
+          class="w-full">
+        </p-select>
+        <small class="field-help">קובע איך מחושבים שתייה, לחמניות ומפות באירועים על התפריט. אירועים מאושרים שומרים את החישוב שאושר.</small>
+      </div>
       <div class="form-field">
         <label>שם התפריט *</label>
         <input pInputText [(ngModel)]="menuForm.name" placeholder="שם התפריט" class="w-full" />

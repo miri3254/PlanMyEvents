@@ -1,7 +1,7 @@
 import { RouterLink } from '@angular/router';
 import { ApiToolService } from '../../services/api-tool.service';
 import { ApiTool } from '../../core/models/api.models';
-import { TableSettingItem } from '../../models/menu.model';
+import { TableSettingItem, TableclothProfile } from '../../models/menu.model';
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -44,6 +44,7 @@ interface MenuFormModel {
   realDishesExtraPerGuest: number | null;  // תוספת כלים אמיתיים לסועד
   isTrayMenu: boolean;
   kosherType: string;  // בשרי/חלבי/פרווה
+  calcProfile: TableclothProfile;
 }
 
 @Component({
@@ -104,6 +105,14 @@ export class MenusComponent implements OnInit, OnDestroy {
   dishEditMap: Record<number, { is_upgrade: boolean; extra_charge: number | null; default_serving_mode: "personal" | "central" | null }> = {};
 
   // Kosher type options for menu form
+  // How drinks, rolls and tablecloths are calculated for events on this menu
+  calcProfileOptions: { label: string; value: TableclothProfile }[] = [
+    { label: 'אירוע רגיל', value: 'regular' },
+    { label: 'שבת', value: 'shabbat' },
+    { label: 'שבת מפוצלת (שתי סעודות)', value: 'shabbat_split' },
+    { label: 'שולחן מתוק', value: 'sweet' }
+  ];
+
   kosherTypeOptions = [
     { label: 'בשרי', value: 'בשרי' },
     { label: 'חלבי', value: 'חלבי' },
@@ -218,7 +227,8 @@ export class MenusComponent implements OnInit, OnDestroy {
       basePricePerGuest: menu.base_price_per_guest ?? null,
       realDishesExtraPerGuest: menu.real_dishes_extra_per_guest ?? null,
       isTrayMenu: menu.is_tray_menu,
-      kosherType: menu.kosher_type || 'פרווה'
+      kosherType: menu.kosher_type || 'פרווה',
+      calcProfile: menu.tablecloth_profile || 'regular'
     };
     this.menuFormVisible = true;
   }
@@ -242,7 +252,8 @@ export class MenusComponent implements OnInit, OnDestroy {
         base_price_per_guest: this.menuForm.basePricePerGuest ?? undefined,
         real_dishes_extra_per_guest: this.menuForm.realDishesExtraPerGuest ?? undefined,
         is_tray_menu: this.menuForm.isTrayMenu,
-        kosher_type: this.menuForm.kosherType
+        kosher_type: this.menuForm.kosherType,
+        tablecloth_profile: this.menuForm.calcProfile
       };
 
       this.menuService.createMenuTemplate(payload)
@@ -277,7 +288,8 @@ export class MenusComponent implements OnInit, OnDestroy {
         base_price_per_guest: this.menuForm.basePricePerGuest ?? undefined,
         real_dishes_extra_per_guest: this.menuForm.realDishesExtraPerGuest ?? undefined,
         is_tray_menu: this.menuForm.isTrayMenu,
-        kosher_type: this.menuForm.kosherType
+        kosher_type: this.menuForm.kosherType,
+        tablecloth_profile: this.menuForm.calcProfile
       };
 
       this.menuService.updateMenuTemplate(this.menuForm.id, payload)
@@ -710,7 +722,8 @@ export class MenusComponent implements OnInit, OnDestroy {
       basePricePerGuest: null,
       realDishesExtraPerGuest: null,
       isTrayMenu: false,
-      kosherType: 'פרווה'
+      kosherType: 'פרווה',
+      calcProfile: 'regular'
     };
   }
 

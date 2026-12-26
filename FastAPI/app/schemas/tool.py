@@ -2,9 +2,12 @@
 Tool schemas.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 from datetime import datetime
+
+from app.core.enums import ToolCategory, ToolSubCategory
+from app.schemas.enum_checks import check_enum_value
 
 
 class ToolCreate(BaseModel):
@@ -21,6 +24,16 @@ class ToolCreate(BaseModel):
     color: Optional[str] = None
     size: Optional[str] = None
 
+    @field_validator("category")
+    @classmethod
+    def _check_category(cls, v):
+        return check_enum_value(v, ToolCategory, "קטגוריית כלי")
+
+    @field_validator("sub_category")
+    @classmethod
+    def _check_sub_category(cls, v):
+        return check_enum_value(v, ToolSubCategory, "סוג כלי")
+
 
 class ToolUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
@@ -35,6 +48,16 @@ class ToolUpdate(BaseModel):
     description: Optional[str] = None
     color: Optional[str] = None
     size: Optional[str] = None
+
+    @field_validator("category")
+    @classmethod
+    def _check_category(cls, v):
+        return check_enum_value(v, ToolCategory, "קטגוריית כלי")
+
+    @field_validator("sub_category")
+    @classmethod
+    def _check_sub_category(cls, v):
+        return check_enum_value(v, ToolSubCategory, "סוג כלי")
 
 
 class ToolResponse(BaseModel):

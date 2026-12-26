@@ -2,9 +2,12 @@
 Product schemas.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional, Literal
 from datetime import datetime
+
+from app.core.enums import KosherType, ProductCategory, UnitType
+from app.schemas.enum_checks import check_enum_value
 
 DrinkType = Literal["pepsi", "pepsi_max", "orange_flavored", "water", "soda"]
 
@@ -26,6 +29,21 @@ class ProductCreate(BaseModel):
     description: Optional[str] = None
     kosher_type: str = Field(default="פרווה")
 
+    @field_validator("category")
+    @classmethod
+    def _check_category(cls, v):
+        return check_enum_value(v, ProductCategory, "קטגוריה")
+
+    @field_validator("unit")
+    @classmethod
+    def _check_unit(cls, v):
+        return check_enum_value(v, UnitType, "יחידת מידה")
+
+    @field_validator("kosher_type")
+    @classmethod
+    def _check_kosher(cls, v):
+        return check_enum_value(v, KosherType, "כשרות")
+
 
 class ProductUpdate(BaseModel):
     drink_type: Optional[DrinkType] = None
@@ -43,6 +61,21 @@ class ProductUpdate(BaseModel):
     notes: Optional[str] = None
     description: Optional[str] = None
     kosher_type: Optional[str] = None
+
+    @field_validator("category")
+    @classmethod
+    def _check_category(cls, v):
+        return check_enum_value(v, ProductCategory, "קטגוריה")
+
+    @field_validator("unit")
+    @classmethod
+    def _check_unit(cls, v):
+        return check_enum_value(v, UnitType, "יחידת מידה")
+
+    @field_validator("kosher_type")
+    @classmethod
+    def _check_kosher(cls, v):
+        return check_enum_value(v, KosherType, "כשרות")
 
 
 class ProductResponse(BaseModel):

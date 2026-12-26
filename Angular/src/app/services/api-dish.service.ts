@@ -1,6 +1,6 @@
 import { WorkbookPreset } from '../core/models/api.models';
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, EMPTY, expand, reduce, map } from 'rxjs';
 import { BaseApiService } from '../core/services/base-api.service';
 import {
   ApiDish,
@@ -24,8 +24,19 @@ export class ApiDishService extends BaseApiService {
   // Dishes CRUD
   // ========================================
 
+  // limit >= 200 without skip means "everything": the API caps a page at 200,
+  // so follow the pages and return one combined response.
   getDishes(params?: DishesQueryParams): Observable<ApiResponse<ApiDish>> {
-    return this.get<ApiResponse<ApiDish>>('/dishes', params);
+    const limit = Number((params as any)?.limit ?? 0);
+    if (limit < 200 || (params as any)?.skip) {
+      return this.get<ApiResponse<ApiDish>>('/dishes', params);
+    }
+    const page = (skip: number) => this.get<ApiResponse<ApiDish>>('/dishes', { ...(params as any), limit: 200, skip });
+    return page(0).pipe(
+      expand(p => p.skip + p.items.length < p.total && p.items.length > 0 ? page(p.skip + p.items.length) : EMPTY),
+      reduce((acc: ApiResponse<ApiDish> | null, p) => acc ? { ...acc, items: [...acc.items, ...p.items], limit: acc.items.length + p.items.length } : p, null),
+      map(r => r as ApiResponse<ApiDish>)
+    );
   }
 
   getDish(dishId: number): Observable<ApiDish> {

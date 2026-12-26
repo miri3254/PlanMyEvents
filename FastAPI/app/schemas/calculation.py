@@ -18,7 +18,7 @@ class EventCalculationSettingsBase(BaseModel):
     table_overrides: Optional[list[dict[str, Any]]] = None
     event_tool_set_items: Optional[list[dict[str, Any]]] = None
     tablecloth_split: Optional[dict[str, Any]] = None  # {"rectangle": n, "square": m, "extra": [{"name", "quantity"}]}
-    desserts_enabled: bool = True
+    desserts_enabled: bool = False
     other_drinks: Optional[list[dict[str, Any]]] = None  # [{"name", "quantity", "notes"}]
     dish_order_quantities: Optional[dict[str, Optional[float]]] = None  # {"<dish_id>": quantity}
     credit_card_enabled: bool = False

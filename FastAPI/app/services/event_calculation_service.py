@@ -27,6 +27,7 @@ from app.models.dish import Dish
 from app.models.event import Event, EventDish, EventTraySelection
 from app.models.product import Product
 from app.core.enums import UnitType
+from app.services.cost_rules import product_unit_price
 from app.services.drink_rules import DRINK_TYPES, drink_quantity
 from app.services.tablecloth_rules import calculate_tablecloths, LEGACY_PROFILES
 from app.services.roll_rules import calculate_rolls
@@ -80,6 +81,8 @@ class EventCalculationService:
             settings = EventCalculationSettings(
                 event_id=event_id,
                 drink_types={key: True for key in DRINK_TYPES},
+                # User 2026-12-10: desserts are added only when "קינוחים לאירוע" is ticked.
+                desserts_enabled=False,
             )
             self.db.add(settings)
             self.db.flush()
@@ -162,7 +165,7 @@ class EventCalculationService:
 
         product_requirements.extend(self._calculate_drinks(event, settings, trace, warnings))
         product_requirements.extend(self._calculate_crackers(event, warnings))
-        product_requirements.extend(self._calculate_desserts(event, settings, trace))
+        product_requirements.extend(self._calculate_desserts(event, settings, trace, warnings))
         product_requirements.extend(self._calculate_other_drinks(settings))
         product_requirements.extend(self._calculate_rolls(event, settings, trace, warnings))
         product_requirements.extend(self._calculate_dish_rules(event, settings, trace, warnings))
@@ -405,6 +408,8 @@ class EventCalculationService:
         return requirements
 
     def _calculate_rolls(self, event, settings, trace, warnings) -> list[CalculationRequirement]:
+        if settings and settings.rolls_enabled is False:
+            return []  # item 23 (2026-12-10): "לכלול לחמניות" is off for this event
         profile, template = self._menu_calculation_profile(event)
         raw, total, cell, formula = calculate_rolls(event.guest_count, profile)
         details = {'profile': profile, 'source_sheet': 'חישוב לחמניות', 'source_cell': cell,
@@ -492,6 +497,9 @@ class EventCalculationService:
             warnings.append(f"מפות: הורדו מהסוג העיקרי ({shape_label}) יותר מהסה\"כ לפי החישוב ({quantity}).")
             counts[shape] = 0
         base_name = tool.name if tool else "מפות"
+        # A disposable tablecloth is used up: costed and deducted like other disposables, never
+        # reserved. Real (cloth) tablecloths come back and are reserved for the date.
+        reusable = not (tool and tool.sub_category == ToolSubCategory.DISPOSABLE)
         result = []
         for key, count in counts.items():
             if count <= 0 and key != shape:
@@ -504,7 +512,7 @@ class EventCalculationService:
                 formula_label=formula if is_main and count == quantity else (
                     f"{formula}; אחרי שינוי סוגי שולחנות: {count}" if is_main else "סוג שולחן נוסף – הוזן ידנית"),
                 details={**details, "split_shape": key} if is_main else {"split_shape": key, "extra": True},
-                category="מפות", is_reusable=True,
+                category="מפות", is_reusable=reusable,
             ))
         result += [
             CalculationRequirement(
@@ -572,7 +580,7 @@ class EventCalculationService:
         trace.append({"type": "event_tool_set", "guests": guests, "items": settings.event_tool_set_items})
         return result
 
-    def _calculate_desserts(self, event, settings, trace) -> list[CalculationRequirement]:
+    def _calculate_desserts(self, event, settings, trace, warnings=None) -> list[CalculationRequirement]:
         """Caterer list (user decision 2026-11-24, all menus): ceil(guests × 1.5) desserts split as equally
         as possible between the 4 types, remainder to the first ones (70 → 105 = 27/26/26/26).
         Stock may shift the split by hand; shortages show as need-to-buy, never block."""
@@ -589,6 +597,11 @@ class EventCalculationService:
             formula = f"עיגול למעלה(סועדים × 1.5) = {total}; חלוקה שווה בין {len(DESSERT_TYPES)} סוגים"
             rows.append(self._product_req("dessert", name, qty, "יחידות", formula, qty))
         trace.append({"type": "desserts", "guests": guests, "total": total, "types": DESSERT_TYPES})
+        # Item 17: a dessert takes stock only through a product of the same name.
+        names = {p.name for p in self.db.query(Product.name).filter(Product.name.in_(DESSERT_TYPES), Product.is_deleted == False).all()}
+        missing = [n for n in DESSERT_TYPES if n not in names]
+        if missing and warnings is not None:
+            warnings.append(f"קינוחים בלי מוצר במלאי באותו שם (לא ירד מלאי ולא מחושבת עלות): {', '.join(missing)}")
         return rows
 
     def _calculate_other_drinks(self, settings) -> list[CalculationRequirement]:
@@ -1039,7 +1052,7 @@ class EventCalculationService:
                 row.available_in_stock = product.quantity_in_stock or 0
                 row.need_to_buy_quantity = max(0, row.quantity - row.available_in_stock)
                 row.packages_to_buy = math.ceil(row.need_to_buy_quantity / product.package_quantity) if product.package_quantity and row.need_to_buy_quantity > 0 else math.ceil(row.need_to_buy_quantity)
-                row.estimated_price = round((product.price_per_unit or 0) * row.need_to_buy_quantity, 2)
+                row.estimated_price = round((product_unit_price(product) or 0) * row.need_to_buy_quantity, 2)
             else:
                 row.available_in_stock = 0
                 row.need_to_buy_quantity = row.quantity
@@ -1060,7 +1073,7 @@ class EventCalculationService:
                 else:
                     existing.packages_to_buy = math.ceil(existing.need_to_buy_quantity)
                 if product:
-                    existing.estimated_price = round((product.price_per_unit or 0) * existing.need_to_buy_quantity, 2)
+                    existing.estimated_price = round((product_unit_price(product) or 0) * existing.need_to_buy_quantity, 2)
         return list(grouped.values())
 
     def _refresh_product_stock(self, rows: list[dict[str, Any]], live: bool = True) -> list[CalculationRequirement]:
@@ -1078,7 +1091,7 @@ class EventCalculationService:
             row.packages_to_buy = (math.ceil(row.need_to_buy_quantity / product.package_quantity)
                                    if product.package_quantity and row.need_to_buy_quantity > 0
                                    else math.ceil(row.need_to_buy_quantity))
-            row.estimated_price = round((product.price_per_unit or 0) * row.need_to_buy_quantity, 2)
+            row.estimated_price = round((product_unit_price(product) or 0) * row.need_to_buy_quantity, 2)
         return result
 
     def _refresh_tool_stock(self, event: Event, rows: list[dict[str, Any]], live: bool = True) -> list[CalculationRequirement]:

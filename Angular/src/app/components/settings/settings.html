@@ -25,6 +25,30 @@
   </div>
 
   <div class="settings-sections">
+    <p-card styleClass="mb-4" id="stock-timing">
+      <ng-template pTemplate="header">
+        <div class="flex align-items-center p-3">
+          <i class="pi pi-box mr-2 text-primary"></i>
+          <span class="font-bold text-lg">מתי יורד המלאי של אירוע מאושר</span>
+        </div>
+      </ng-template>
+      <p class="text-600 mb-3">
+        אירוע מאושר מוריד את המלאי שלו (מוצרים וכלים חד פעמיים) בזמן שנבחר כאן, ונסגר כ"הסתיים" אחרי שהאירוע התחיל.
+        הזמן נמדד משעת תחילת האירוע. אם האירוע חוזר לטיוטה או מבוטל, מה שכבר ירד חוזר למלאי.
+      </p>
+      <div class="stock-timing-row">
+        <p-select [options]="stockTimingOptions" [(ngModel)]="stockTiming.mode" optionLabel="label" optionValue="value"
+          styleClass="stock-timing-mode"></p-select>
+        <ng-container *ngIf="stockTiming.mode === 'before' || stockTiming.mode === 'after'">
+          <p-inputNumber [(ngModel)]="stockTiming.hours" [min]="0" [max]="336" [maxFractionDigits]="1"
+            inputStyleClass="stock-timing-hours"></p-inputNumber>
+          <span>שעות</span>
+        </ng-container>
+        <p-button label="שמירה" icon="pi pi-save" [disabled]="savingStockTiming" (onClick)="saveStockTiming()"></p-button>
+      </div>
+      <small class="text-600" *ngIf="stockTiming.description">כרגע: {{ stockTiming.description }}.</small>
+    </p-card>
+
     <p-card styleClass="mb-4">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">

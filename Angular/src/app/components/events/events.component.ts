@@ -100,6 +100,7 @@ function mapApiEventToEvent(apiEvent: ApiEvent): Event {
     city: apiEvent.city,
     isRealDishes: apiEvent.is_real_dishes,
     isMorningSplit: apiEvent.is_morning_split,
+    stockDeductedAt: apiEvent.stock_deducted_at ?? null,
     splitExtraCharge: apiEvent.split_extra_charge,
     // Pricing fields
     basePricePerGuest: apiEvent.base_price_per_guest,
@@ -1608,14 +1609,51 @@ export class EventsComponent implements OnInit, OnDestroy {
       messages.push(this.statusChangeMessage(original.status, this.eventForm.status));
     }
     if (!messages.length) return true;
-    this.confirmationService.confirm({
+    const ask = (extra: string[]) => this.confirmationService.confirm({
       header: 'אישור שינוי',
-      message: messages.join('<br>'),
+      message: [...messages, ...extra].join('<br>'),
       acceptLabel: 'המשך',
       rejectLabel: 'ביטול',
       accept: () => { this.sensitiveChangesConfirmed = true; retry(); },
     });
+    if (this.eventForm.status === 'מאושר' && original.status !== 'מאושר') {
+      this.approvalCheckLines(original.id).subscribe(ask);
+    } else {
+      ask([]);
+    }
     return false;
+  }
+
+  /** Items 3, 4, 15 (user 2026-12-10): before approving, show what is missing and whether stock
+   *  is taken right away. Warnings only — the caterer decides. */
+  private approvalCheckLines(eventId: number): Observable<string[]> {
+    const esc = (t: unknown) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+    const num = (n: number) => Number((n ?? 0).toFixed(2)).toString();
+    return this.eventService.getApprovalCheck(eventId).pipe(
+      map(check => {
+        const lines: string[] = [];
+        for (const m of check.timing_messages) lines.push(`<b>⚠ ${esc(m)}</b>`);
+        if (check.tool_shortages.length) {
+          lines.push('<b>חסרים כלים לתאריך:</b>');
+          for (const t of check.tool_shortages) {
+            lines.push(`• ${esc(t.name)} (${esc(t.kind)}): צריך ${num(t.needed)}, זמין ${num(t.available)}, חסר ${num(t.shortage)}`);
+          }
+        }
+        if (check.food_shortages.length) {
+          lines.push('<b>חסר במלאי (לקנייה):</b>');
+          for (const f of check.food_shortages.slice(0, 15)) {
+            lines.push(`• ${esc(f.name)}: חסר ${num(f.shortage)} ${esc(f.unit)}`);
+          }
+          if (check.food_shortages.length > 15) lines.push(`ועוד ${check.food_shortages.length - 15} פריטים (ברשימת הקניות).`);
+        }
+        if (check.dishes_without_recipe.length) {
+          lines.push(`מנות בלי מתכון (לא נבדקו ולא יורידו מלאי): ${check.dishes_without_recipe.map(esc).join(', ')}`);
+        }
+        if (check.stock_rule) lines.push(`<small>${esc(check.stock_rule)}.</small>`);
+        return lines.length ? ['', ...lines] : [];
+      }),
+      catchError(() => of(['', 'לא הצלחתי לבדוק חוסרים לפני האישור.']))
+    );
   }
 
   private statusChangeMessage(from: string, to: string): string {
@@ -1741,19 +1779,73 @@ export class EventsComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.confirmationService.confirm({
+    const ask = (extra: string[]) => this.confirmationService.confirm({
       header: 'אישור עדכון',
-      message: `האם לעדכן את סטטוס האירוע ל"${this.selectedStatus}"?`,
+      message: [`האם לעדכן את סטטוס האירוע ל"${this.selectedStatus}"?`, ...extra].join('<br>'),
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'עדכן',
       rejectLabel: 'בטל',
-      accept: () => this.persistStatusChange()
+      accept: () => this.persistStatusChange(),
+      reject: () => { this.selectedStatus = this.selectedEvent?.status ?? null; }
     });
+    if (this.selectedStatus === 'מאושר') {
+      this.approvalCheckLines(this.selectedEvent.id).subscribe(ask);
+    } else {
+      ask([]);
+    }
   }
 
   onStatusQuickUpdate(): void {
     if (this.statusLocked) return;
+    if (this.selectedStatus === 'מאושר' || this.selectedStatus === 'הסתיים') {
+      this.confirmStatusChange();  // approval check / stock is taken: always ask
+      return;
+    }
     this.persistStatusChange();
+  }
+
+  /** Item 18: give back / take again an event's stock (e.g. after fixing a recipe). */
+  stockBusy = false;
+
+  canRestoreStock(event: Event | null): boolean {
+    return !!event?.stockDeductedAt;
+  }
+
+  canDeductStock(event: Event | null): boolean {
+    return !!event && !event.stockDeductedAt && (event.status === 'מאושר' || event.status === 'הסתיים');
+  }
+
+  confirmStockAction(kind: 'restore' | 'deduct'): void {
+    const event = this.selectedEvent;
+    if (!event) return;
+    this.confirmationService.confirm({
+      header: kind === 'restore' ? 'החזרת מלאי' : 'הורדת מלאי',
+      message: kind === 'restore'
+        ? 'כל מה שירד מהמלאי בשביל האירוע הזה יחזור למלאי. אפשר להוריד שוב אחר כך.'
+        : 'המלאי של האירוע יירד עכשיו, לפי המנות והמתכונים כפי שהם כרגע.',
+      icon: 'pi pi-box',
+      acceptLabel: kind === 'restore' ? 'החזר מלאי' : 'הורד מלאי',
+      rejectLabel: 'ביטול',
+      accept: () => {
+        this.stockBusy = true;
+        const call$ = kind === 'restore' ? this.eventService.restoreStock(event.id) : this.eventService.deductStock(event.id);
+        call$.pipe(
+          take(1),
+          switchMap(res => this.eventService.getEvent(event.id).pipe(map(api => ({ res, updated: mapApiEventToEvent(api) }))))
+        ).subscribe({
+          next: ({ res, updated }) => {
+            this.stockBusy = false;
+            this.selectedEvent = updated;
+            this.upsertEventLocally(updated);
+            this.messageService.add({ severity: 'success', summary: res.message, detail: updated.name });
+          },
+          error: (error: any) => {
+            this.stockBusy = false;
+            this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: this.extractErrorMessage(error) });
+          }
+        });
+      }
+    });
   }
 
   isStatusChanged(): boolean {

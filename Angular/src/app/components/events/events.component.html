@@ -548,6 +548,15 @@
               </ng-template>
             </p-select>
             <small class="status-hint" *ngIf="statusLocked">אירוע שהסתיים או בוטל לא מאפשר שינוי סטטוס.</small>
+            <div class="ov-stock" *ngIf="canRestoreStock(selectedEvent) || canDeductStock(selectedEvent)">
+              <small class="status-hint" *ngIf="selectedEvent.stockDeductedAt">
+                <i class="pi pi-box"></i> המלאי של האירוע ירד ב־{{ selectedEvent.stockDeductedAt | date:'dd/MM/yyyy HH:mm' }}
+              </small>
+              <p-button *ngIf="canRestoreStock(selectedEvent)" label="החזר מלאי" icon="pi pi-replay" size="small"
+                [outlined]="true" [disabled]="stockBusy" (onClick)="confirmStockAction('restore')"></p-button>
+              <p-button *ngIf="canDeductStock(selectedEvent)" label="הורד מלאי" icon="pi pi-minus-circle" size="small"
+                [outlined]="true" [disabled]="stockBusy" (onClick)="confirmStockAction('deduct')"></p-button>
+            </div>
 
             <p-button label="הוספת מנות או כלים" icon="pi pi-plus-circle" styleClass="w-full ov-primary"
               (onClick)="navigateToAddDishes(selectedEvent)"></p-button>
@@ -606,7 +615,10 @@
               <label>מקדם מע״מ <input type="number" min="1" max="2" step="0.01" [(ngModel)]="settings.credit_card_vat_multiplier"></label>
               <small>העמלה: 2.2% + מע״מ מסכום העסקה, עד 3 תשלומים. היא מתווספת למחיר ומחושבת מחדש אחרי שמירה.</small>
             </ng-container>
-            <div class="calculation-subsettings">
+            <label class="calc-toggle">
+              <input type="checkbox" [(ngModel)]="settings.rolls_enabled"> לכלול לחמניות באירוע
+            </label>
+            <div class="calculation-subsettings" *ngIf="settings.rolls_enabled !== false">
               <strong>חלוקת לחמניות (סה״כ 100%)</strong>
               <div class="roll-split-summary">
                 סה״כ לחמניות: {{ getRollTotal() | number:'1.0-0' }} · יתרה: {{ getRollSplitRemaining() | number:'1.0-0' }}

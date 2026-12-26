@@ -19,7 +19,9 @@ import {
   ShoppingListResponse,
   EquipmentListResponse,
   EventCalculationSettings,
-  EventCalculationSummary
+  EventCalculationSummary,
+  EventApprovalCheck,
+  StockTiming
 } from '../core/models/api.models';
 import { environment } from '../../environments/environment';
 
@@ -75,6 +77,27 @@ export class ApiEventService extends BaseApiService {
 
   updateEvent(eventId: number, event: EventUpdate): Observable<ApiEvent> {
     return this.put<ApiEvent>(`/events/${eventId}`, event);
+  }
+
+  /** Warnings before approving: tool/food shortages, stock taken right away (user 2026-12-10). */
+  getApprovalCheck(eventId: number): Observable<EventApprovalCheck> {
+    return this.get<EventApprovalCheck>(`/events/${eventId}/approval-check`);
+  }
+
+  restoreStock(eventId: number): Observable<{ success: boolean; message: string }> {
+    return this.post<{ success: boolean; message: string }>(`/events/${eventId}/restore-stock`, {});
+  }
+
+  deductStock(eventId: number): Observable<{ success: boolean; message: string }> {
+    return this.post<{ success: boolean; message: string }>(`/events/${eventId}/deduct-stock`, {});
+  }
+
+  getStockTiming(): Observable<StockTiming> {
+    return this.get<StockTiming>('/app-settings/stock-deduction');
+  }
+
+  setStockTiming(timing: Pick<StockTiming, 'mode' | 'hours'>): Observable<StockTiming> {
+    return this.put<StockTiming>('/app-settings/stock-deduction', timing);
   }
 
   updateEventStatus(eventId: number, status: EventStatusUpdate): Observable<ApiEvent> {

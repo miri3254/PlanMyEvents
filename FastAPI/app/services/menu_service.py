@@ -14,7 +14,7 @@ from app.core.constants import GUEST_COUNT_RULES
 from app.utils.errors import AppException
 from app.services.kosher_rules import allowed_dish_kosher, is_dish_allowed_in_menu, kosher_conflict_message
 from app.utils.app_logging import logger
-from app.services.tablecloth_rules import LEGACY_PROFILES
+from app.services.tablecloth_rules import LEGACY_PROFILES, RULES as PROFILE_RULES
 
 
 class MenuService:
@@ -131,6 +131,7 @@ class MenuService:
             "table_setting_items": t.table_setting_items if t.table_setting_items is not None else default_table_setting_items(t.tablecloth_profile),
             "min_guests": t.min_guests,
             "base_price_per_guest": t.base_price_per_guest,
+            "real_dishes_extra_per_guest": t.real_dishes_extra_per_guest or 0.0,
             "is_tray_menu": t.is_tray_menu,
             "kosher_type": getattr(t, 'kosher_type', 'פרווה') or 'פרווה',
             "sub_meals": sub_meals,
@@ -280,7 +281,10 @@ class MenuService:
         self._validate_table_setting_tools(data)
         # menu_type is derived from name (internal, not exposed to UI)
         data['menu_type'] = data.get('name', '')
-        data['tablecloth_profile'] = LEGACY_PROFILES.get(data['menu_type'].strip(), 'regular')
+        chosen = data.get('tablecloth_profile')
+        if chosen and chosen not in PROFILE_RULES:
+            raise AppException(422, "סוג חישוב תפריט לא מוכר")
+        data['tablecloth_profile'] = chosen or LEGACY_PROFILES.get(data['menu_type'].strip(), 'regular')
         template = MenuTemplate(**data)
         self.db.add(template)
         self.db.commit()
@@ -290,8 +294,12 @@ class MenuService:
 
     def update_template(self, template_id: int, data: dict) -> dict:
         self._validate_table_setting_tools(data)
-        # Calculation rules are automatic, not an editable user setting.
-        data.pop('tablecloth_profile', None)
+        # The calculation profile (regular / sweet / shabbat / shabbat_split) is chosen in the menu
+        # dialog. Approved events keep their calculation snapshot; drafts recalculate.
+        if data.get('tablecloth_profile') is None:
+            data.pop('tablecloth_profile', None)
+        elif data['tablecloth_profile'] not in PROFILE_RULES:
+            raise AppException(422, "סוג חישוב תפריט לא מוכר")
         t = (
             self.db.query(MenuTemplate)
             .filter(MenuTemplate.id == template_id, MenuTemplate.is_deleted == False)  # noqa: E712

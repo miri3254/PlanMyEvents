@@ -177,7 +177,10 @@ class EventDocumentsService:
             vessels = [f"{t['name']} ×{_fmt(t['quantity'])}" for t in tools if t.get("name") and not _is_waiter_cutlery(t["name"])]
             cutlery = [f"{t['name']} ×{_fmt(t['quantity'])}" for t in tools if t.get("name") and _is_waiter_cutlery(t["name"])]
             serving_size = dish.serving_size or 1
-            contents, workbook_serving = self._workbook_line(dish.name, mode)
+            # Only the vessel/utensil fallback is taken from the workbook guide. Its "contents" line
+            # was guessed from words in the dish name and printed wrong text (e.g. croutons for a
+            # tomato soup), so the waiter sees only what was typed on the dish itself.
+            _contents, workbook_serving = self._workbook_line(dish.name, mode)
             flags = [label for flag, label in ((ed.is_gift, "מתנה"), (ed.is_upgrade, "שדרוג")) if flag]
             rows.append({
                 "order": order, "category": f"{sub_meal} – {category}" if sub_meal else category,
@@ -186,7 +189,7 @@ class EventDocumentsService:
                 "mode": {"personal": "אישי", "central": "מרכזי"}.get(mode or "", ""),
                 # No serving set linked: fall back to the workbook's vessel + utensil text.
                 "vessels": "\n".join(vessels) or workbook_serving, "cutlery": "\n".join(cutlery),
-                "instructions": "\n".join(p for p in [dish.serving_description, dish.waiter_notes, contents] if p),
+                "instructions": "\n".join(p for p in [dish.serving_description, dish.waiter_notes] if p),
                 "addons": "\n".join(addons.get(dish.id, [])),
                 "notes": ed.notes or "",
             })
@@ -236,7 +239,8 @@ class EventDocumentsService:
             per_event.append("מצקת למרק")
         per_waiter = list(PER_WAITER_TOOLS)
         kosher = (ctx["template"].kosher_type if ctx["template"] else "") or ""
-        if kosher in ("בשרי", "חלבי"):
+        # Only when a schnitzel or fish dish is actually served.
+        if kosher in ("בשרי", "חלבי") and any(t in names for t in ("שניצל", "דג", "סלמון", "סלומון", "אמנון", "מושט")):
             per_waiter.append(f"מגש נירוסטה לחלוקת שניצל/דג (אירוע {kosher})")
         return [(n, "1", "") for n in per_event], [(n, _fmt(ctx["waiters"]), f"1 לכל מלצר × {ctx['waiters']}") for n in per_waiter]
 
@@ -308,7 +312,7 @@ class EventDocumentsService:
         per_event, per_waiter = self._waiter_tools(event, ctx)
         part("כלי מלצר – 1 לאירוע", per_event)
         part("כלי מלצר – לכל מלצר", per_waiter)
-        part("תוספות", [(n, "", "") for n in EXTRAS])
+        part("תוספות", [(n, "", "לפי הצורך") for n in EXTRAS])
         part("פריטים שהוספו ידנית", [self._row(r) for r in self._reqs(ctx, "tool", ("manual",))])
         return B.build(f, footer_text=f"{event.name} – רשימת אריזה")
 

@@ -77,6 +77,7 @@ export interface MenuTemplateCreate {
   real_dishes_extra_per_guest?: number;  // תוספת כלים אמיתיים
   is_tray_menu?: boolean;
   kosher_type?: string;  // בשרי/חלבי/פרווה
+  tablecloth_profile?: TableclothProfile;  // drives drinks, rolls and tablecloths
 }
 
 export interface MenuTemplateUpdate extends Partial<MenuTemplateCreate> {}

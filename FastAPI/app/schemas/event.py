@@ -2,12 +2,23 @@
 Event schemas.
 """
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Any, Optional, List, Literal
 from datetime import datetime
 
 
 # ─── Owner ────────────────────────────────────────────────────────────
+
+# Item 35 (2026-12-10): one value set for events.dishware_type — the Hebrew labels the form uses.
+DISHWARE_ALIASES = {"disposable": "חד פעמי", "real": "כלים אמיתיים", "mixed": "משולב"}
+
+
+def normalize_dishware(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    return DISHWARE_ALIASES.get(text.lower(), text) or None
+
 
 class EventOwnerCreate(BaseModel):
     # User 2026-11-30: an owner may be saved without a name (e.g. phone only).
@@ -77,7 +88,8 @@ class EventDishCreate(BaseModel):
     dish_id: int
     sub_meal_id: Optional[int] = None
     category_id: Optional[int] = None
-    quantity: int = Field(default=1, ge=1)
+    # Units of the dish. Missing → the server computes ceil(guests / serving_size) (item 21, 2026-12-10).
+    quantity: Optional[int] = Field(default=None, ge=1)
     is_upgrade: bool = False
     is_gift: bool = False
     extra_charge: Optional[float] = None
@@ -192,6 +204,11 @@ class EventCreate(BaseModel):
     access_notes: Optional[str] = None
     seating_sides: Optional[list[dict[str, Any]]] = None  # [{side, places, arrangement}]
     dishware_type: Optional[str] = Field(None, max_length=50)
+
+    @field_validator("dishware_type", mode="before")
+    @classmethod
+    def _normalize_dishware(cls, value):
+        return normalize_dishware(value)
     delivery_contents_notes: Optional[str] = None
     last_minute_items: Optional[str] = None
     equipment_dropoff_location: Optional[str] = None
@@ -242,6 +259,11 @@ class EventUpdate(BaseModel):
     access_notes: Optional[str] = None
     seating_sides: Optional[list[dict[str, Any]]] = None  # [{side, places, arrangement}]
     dishware_type: Optional[str] = None
+
+    @field_validator("dishware_type", mode="before")
+    @classmethod
+    def _normalize_dishware(cls, value):
+        return normalize_dishware(value)
     delivery_contents_notes: Optional[str] = None
     last_minute_items: Optional[str] = None
     equipment_dropoff_location: Optional[str] = None
@@ -317,6 +339,7 @@ class EventResponse(BaseModel):
     is_real_dishes: bool = False  # כלים אמיתיים
     is_morning_split: bool = False
     split_extra_charge: Optional[float] = None
+    stock_deducted_at: Optional[datetime] = None  # set while the event's stock is taken
     
     # Pricing fields
     base_price_per_guest: Optional[float] = None

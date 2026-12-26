@@ -496,11 +496,10 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
   addFreeDish(dish: ApiDish): void {
     if (!this.editable || this.alreadySelected(dish.id) || this.savingDishIds.has(dish.id)) return;
     this.savingDishIds.add(dish.id);
-    // Q007: an extra/upgrade dish is sized like a regular dish (guests ÷ serving size).
-    const quantity = Math.ceil((this.event?.guest_count || 1) / (dish.serving_size || 1));
-    this.eventService.addDishToEvent(this.eventId, {dish_id: dish.id, quantity, is_upgrade: true,
+    // Q007: an extra/upgrade dish is sized like a regular dish; the server computes guests ÷ serving size.
+    this.eventService.addDishToEvent(this.eventId, {dish_id: dish.id, is_upgrade: true,
       extra_charge: dish.client_price || 0}).pipe(takeUntil(this.destroy$)).subscribe({next: event => {
-        this.event = event; this.savingDishIds.delete(dish.id);
+        this.event = event; this.savingDishIds.delete(dish.id); this.showWarnings(event.warnings);
       }, error: err => {this.savingDishIds.delete(dish.id); this.messageService.add({severity: 'error', summary: 'המנה לא נוספה', detail: typeof err?.error?.detail === 'string' ? err.error.detail : undefined});}});
   }
 
@@ -625,6 +624,16 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
       });
   }
 
+  private shownWarnings = new Set<string>();
+
+  private showWarnings(warnings: string[] | undefined): void {
+    for (const detail of warnings || []) {
+      if (this.shownWarnings.has(detail)) continue;
+      this.shownWarnings.add(detail);
+      this.messageService.add({ severity: 'warn', summary: 'שימי לב', detail, life: 8000 });
+    }
+  }
+
   toggleDish(step: WizardStep, dish: DishMenuMapping, isUpgrade: boolean): void {
     if (this.savingDishIds.has(dish.dish_id)) return;
 
@@ -638,15 +647,18 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
   }
 
   private addDish(step: WizardStep, dish: DishMenuMapping, isUpgrade: boolean): void {
-    const guestCount = this.event?.guest_count || 1;
-    const servingSize = dish.dish_serving_size || 1;
-    const quantity = Math.ceil(guestCount / servingSize);
-
+    // Item 22 (2026-12-10): one dish, one place in the event — a second category would merge rows.
+    const elsewhere = this.event?.dishes?.find(d => d.dish_id === dish.dish_id && d.category_id !== step.categoryId);
+    if (elsewhere) {
+      this.messageService.add({ severity: 'warn', summary: 'המנה כבר נבחרה',
+        detail: `המנה "${dish.dish_name || ''}" כבר נבחרה בקטגוריה אחרת באירוע. אפשר להסיר אותה שם ולבחור כאן.` });
+      return;
+    }
+    // Item 21: the server computes the units (guests ÷ serving size) and warns when serving size is missing.
     const payload: EventDishCreate = {
       dish_id: dish.dish_id,
       sub_meal_id: step.subMealId ?? undefined,
       category_id: step.categoryId,
-      quantity,
       is_upgrade: isUpgrade,
       extra_charge: isUpgrade ? (dish.extra_charge ?? 0) : undefined
     };
@@ -658,6 +670,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
         this.event = updated;
         step.selectedDishIds.add(dish.dish_id);
         this.savingDishIds.delete(dish.dish_id);
+        this.showWarnings(updated.warnings);
       },
       error: err => {
         this.savingDishIds.delete(dish.dish_id);

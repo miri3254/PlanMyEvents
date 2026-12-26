@@ -17,6 +17,8 @@ from app.schemas.dish import (
 )
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
+from app.services.cost_rules import dish_cost_per_guest
+from app.services.unit_conversion_service import UnitConversionService
 
 
 class DishService:
@@ -33,6 +35,24 @@ class DishService:
 
     def _response(self, dish: Dish) -> dict:
         return DishResponse.from_model(dish).model_dump()
+
+    def _recalc_cost(self, dish: Dish) -> None:
+        """Cost per guest from the recipe (backend rule). Unknown lines keep the stored value."""
+        self.db.flush()
+        self.db.refresh(dish)
+        cost = dish_cost_per_guest(dish, UnitConversionService(self.db))
+        if cost is not None:
+            dish.base_price = cost
+
+    def recalc_costs_for_product(self, product_id: int) -> int:
+        """After a product price change: refresh every dish that uses the product."""
+        dish_ids = {row.dish_id for row in self.db.query(DishIngredient.dish_id)
+                    .filter(DishIngredient.product_id == product_id).all()}
+        for dish_id in dish_ids:
+            dish = self.repo.get_with_relations(dish_id)
+            if dish:
+                self._recalc_cost(dish)
+        return len(dish_ids)
 
     def _sync_kosher_type(self, dish: Dish) -> None:
         """Derive a dish's kosher type from its linked products."""
@@ -72,6 +92,7 @@ class DishService:
                 self.repo.add_ingredient(ing)
 
         self._sync_kosher_type(db_dish)
+        self._recalc_cost(db_dish)
 
         if data.serving_dishes:
             for sd_data in data.serving_dishes:
@@ -88,7 +109,19 @@ class DishService:
     def update_dish(self, dish_id: int, data: DishUpdate) -> dict:
         dish = self._get_or_404(dish_id)
         update_data = data.model_dump(exclude_unset=True)
+        new_ingredients = update_data.pop("ingredients", None)
         self.repo.update(dish, update_data)
+        if new_ingredients is not None:
+            # ingredients sent with the dish replace the recipe (they were silently ignored before)
+            for old in list(dish.ingredients):
+                self.repo.delete_ingredient(old)
+            self.db.flush()
+            for ing_data in data.ingredients or []:
+                self.repo.add_ingredient(DishIngredient(dish_id=dish_id, **ing_data.model_dump()))
+            self.db.flush()
+            self.db.refresh(dish)
+            self._sync_kosher_type(dish)
+        self._recalc_cost(dish)
         self.audit.log("dish", dish_id, AuditAction.UPDATED.value)
         self.db.commit()
         return self._response(self.repo.get_with_relations(dish_id))
@@ -108,6 +141,7 @@ class DishService:
         self.repo.add_ingredient(ing)
         self.db.flush()
         self._sync_kosher_type(self._get_or_404(dish_id))
+        self._recalc_cost(self._get_or_404(dish_id))
         self.db.commit()
         return self._response(self.repo.get_with_relations(dish_id))
 
@@ -121,6 +155,7 @@ class DishService:
                 setattr(ing, k, v)
         self.db.flush()
         self._sync_kosher_type(self._get_or_404(dish_id))
+        self._recalc_cost(self._get_or_404(dish_id))
         self.db.commit()
         return self._response(self.repo.get_with_relations(dish_id))
 
@@ -132,6 +167,7 @@ class DishService:
         self.repo.delete_ingredient(ing)
         self.db.flush()
         self._sync_kosher_type(self._get_or_404(dish_id))
+        self._recalc_cost(self._get_or_404(dish_id))
         self.db.commit()
         return {"success": True, "message": "המרכיב הוסר בהצלחה"}
 

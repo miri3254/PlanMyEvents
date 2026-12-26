@@ -43,12 +43,13 @@ def test_template_rule_survives_rename_and_category_does_not_control_it(db):
     def quantity():
         return next(r.quantity for r in service.summarize(row).tool_requirements if r.source_type == 'tablecloths')
     assert quantity() == 11
-    MenuService(db).update_template(menu.id, {'name': 'שם חדש', 'tablecloth_profile': 'sweet'})
-    assert quantity() == 11  # user edits cannot override the automatic rule
+    MenuService(db).update_template(menu.id, {'name': 'שם חדש'})
+    assert quantity() == 11  # renaming the menu does not change its rule
     row.event_category = 'שבת'
-    assert quantity() == 11
-    row.menu_type = 'unknown menu'
-    assert quantity() == 11
+    assert quantity() == 11  # the event's category does not control it either
+    # User 2026-12-10 (item 10): the menu dialog chooses the calculation type explicitly.
+    MenuService(db).update_template(menu.id, {'tablecloth_profile': 'sweet'})
+    assert quantity() == 6
 
 
 @pytest.mark.parametrize('name,profile,total', [('שולחן מתוק','sweet',6), ('שבת','shabbat',21), ('אירוע בשרי','regular',11)])
