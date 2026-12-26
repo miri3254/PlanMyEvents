@@ -18,6 +18,8 @@ from typing import Optional, List, Dict, Any
 import os
 import math
 
+from app.utils.rtl_text import rtl_paragraph
+
 WAITER_TABLE_BORDER = HexColor("#d5dbe8")
 WAITER_TABLE_HEADER = HexColor("#e9edf7")
 WAITER_TABLE_TEXT = HexColor("#15192d")
@@ -998,7 +1000,7 @@ def generate_shopping_pdf(
         return f"{number:.3f}".rstrip("0").rstrip(".")
 
     def p(text: Any, style: ParagraphStyle = cell_style) -> Paragraph:
-        return Paragraph(_bidi(str(text or "")), style)
+        return rtl_paragraph(str(text or ""), style)
 
     def name_cell(item: Any, name_key: str = "name") -> list:
         cell = [p(value(item, name_key, ""), cell_style)]
@@ -1042,10 +1044,10 @@ def generate_shopping_pdf(
         return table
 
     elements = []
-    elements.append(Paragraph(_bidi("רשימת קניות לאירוע"), title_style))
-    elements.append(Paragraph(_bidi(event_name), title_style))
+    elements.append(rtl_paragraph("רשימת קניות לאירוע", title_style))
+    elements.append(rtl_paragraph(event_name, title_style))
     detail_text = f"תאריך: {event_date}   |   מספר סועדים: {guest_count}"
-    elements.append(Paragraph(_bidi(detail_text), subtitle_style))
+    elements.append(rtl_paragraph(detail_text, subtitle_style))
     if event_sequence_label:
         sequence_style = ParagraphStyle(
             "ShoppingSolidSequence",
@@ -1053,7 +1055,7 @@ def generate_shopping_pdf(
             fontName="HebrewBold",
             textColor=_event_sequence_text_color(event_sequence_color),
         )
-        elements.append(Paragraph(_bidi(event_sequence_label), sequence_style))
+        elements.append(rtl_paragraph(event_sequence_label, sequence_style))
 
     detail_rows = [[
         p("סטטוס", header_style),

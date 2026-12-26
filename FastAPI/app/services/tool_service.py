@@ -11,6 +11,7 @@ from app.repositories.audit_repo import AuditRepository
 from app.models.tool import Tool
 from app.core.enums import AuditAction
 from app.schemas.tool import ToolCreate, ToolUpdate, ToolResponse
+from app.services.usage_service import UsageService, bulk_delete_message, ensure_unused
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
 
@@ -73,6 +74,7 @@ class ToolService:
 
     def delete_tool(self, tool_id: int) -> dict:
         tool = self._get_or_404(tool_id)
+        ensure_unused(tool.name, UsageService(self.db).tool(tool_id), "להחליף אותו שם קודם, או לאחד אותו עם כלי אחר.")
         self.repo.soft_delete(tool)
         self.audit.log("tool", tool_id, AuditAction.DELETED.value)
         self.db.commit()
@@ -149,17 +151,20 @@ class ToolService:
     # ── BULK ──────────────────────────────────────────────────────────
 
     def bulk_delete(self, ids: list[int]) -> dict:
-        deleted = 0
+        deleted, blocked = 0, []
+        usage = UsageService(self.db)
         for tool_id in ids:
             tool = self.repo.get_by_id(tool_id)
-            if tool:
+            if tool and usage.tool(tool_id):
+                blocked.append(tool.name)
+            elif tool:
                 self.repo.soft_delete(tool)
                 self.audit.log("tool", tool_id, AuditAction.DELETED.value)
                 deleted += 1
         self.db.commit()
         return {
             "success": True,
-            "message": f"Deleted {deleted} tools",
+            "message": bulk_delete_message(deleted, blocked),
             "count": deleted,
             "deleted_count": deleted,
         }

@@ -9,6 +9,7 @@ import { StockCountDraft } from '../../shared/stock-count-draft';
 import { ApiProductService } from '../../services/api-product.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
 import { Product } from '../../core/models';
+import { KOSHER_TYPES } from '../../core/models/enums';
 import { ApiProduct, ProductCreate, ProductUpdate, LookupValue } from '../../core/models/api.models';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
@@ -268,7 +269,10 @@ export class ProductsComponent implements OnInit, OnDestroy {
   }
 
   private mapProductToUpdatePayload(product: Product): ProductUpdate {
-    return this.mapProductToCreatePayload(product);
+    const payload: ProductUpdate = this.mapProductToCreatePayload(product);
+    // Stock below zero is not a value the form can set; leave it as it is instead of failing the save.
+    if ((product.quantityInStock ?? 0) < 0) delete payload.quantity_in_stock;
+    return payload;
   }
 
   ngOnDestroy(): void {
@@ -369,8 +373,8 @@ export class ProductsComponent implements OnInit, OnDestroy {
               this.messageService.add({
                 severity: 'error',
                 summary: 'שגיאה',
-                detail: 'מחיקת המוצר נכשלה',
-                life: 3000
+                detail: typeof error?.error?.detail === 'string' ? error.error.detail : 'מחיקת המוצר נכשלה',
+                life: 9000
               });
               return EMPTY;
             })
@@ -414,24 +418,28 @@ export class ProductsComponent implements OnInit, OnDestroy {
               this.messageService.add({
                 severity: 'error',
                 summary: 'שגיאה',
-                detail: 'מחיקת המוצרים נכשלה',
-                life: 3000
+                detail: typeof error?.error?.detail === 'string' ? error.error.detail : 'מחיקת המוצרים נכשלה',
+                life: 9000
               });
               return EMPTY;
             })
           )
-          .subscribe(() => {
+          .subscribe(result => {
             this.selectedProducts = [];
-            this.messageService.add({
-              severity: 'success',
-              summary: 'הצלחה',
-              detail: 'המוצרים נמחקו בהצלחה',
-              life: 3000
-            });
+            this.messageService.add(this.deleteResultMessage(result, ids.length, 'המוצרים נמחקו בהצלחה'));
             this.loadProducts();
           });
       }
     });
+  }
+
+  /** Items in use stay: the server says which ones (item 11). */
+  private deleteResultMessage(result: unknown, asked: number, allDeleted: string) {
+    const bulk = result as { deleted_count?: number; message?: string } | null;
+    const partial = asked > 1 && (bulk?.deleted_count ?? asked) < asked;
+    return partial
+      ? { severity: 'warn', summary: 'חלק מהפריטים לא נמחקו', detail: bulk?.message, life: 9000 }
+      : { severity: 'success', summary: 'הצלחה', detail: allDeleted, life: 3000 };
   }
 
   hideDialog(): void {
@@ -679,6 +687,8 @@ export class ProductsComponent implements OnInit, OnDestroy {
     return 'במלאי';
   }
 
+  readonly kosherOptions = KOSHER_TYPES.map(value => ({ label: value, value }));
+
   private getEmptyProduct(): Product {
     return {
       id: 0,
@@ -692,7 +702,8 @@ export class ProductsComponent implements OnInit, OnDestroy {
       unit: 'יחידות',
       quantityInStock: 0,
       minStockLevel: 0,
-      pricePerUnit: 0
+      pricePerUnit: 0,
+      kosherType: 'פרווה'
     };
   }
 

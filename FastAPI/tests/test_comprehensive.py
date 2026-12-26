@@ -36,6 +36,9 @@ def client():
     Base.metadata.create_all(bind=engine_test)
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as c:
+        # Events must point at an existing menu (2026-12-26).
+        for name, profile in (("שבת", "shabbat"), ("חתונה", "regular"), ("בר מצווה", "regular")):
+            assert c.post("/api/menus", json={"name": name, "menu_type": name, "tablecloth_profile": profile}).status_code in (200, 201)
         yield c
     Base.metadata.drop_all(bind=engine_test)
     app.dependency_overrides.clear()

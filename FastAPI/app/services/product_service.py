@@ -13,6 +13,7 @@ from app.repositories.audit_repo import AuditRepository
 from app.models.product import Product
 from app.core.enums import AuditAction, UnitType
 from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse
+from app.services.usage_service import UsageService, bulk_delete_message, ensure_unused
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
 
@@ -88,16 +89,23 @@ class ProductService:
         update_data = data.model_dump(exclude_unset=True)
         self._validate_drink(update_data, product)
         with self._drink_conflict():
+            old_kosher = product.kosher_type
             self.repo.update(product, update_data)
             if update_data.keys() & {"price_per_unit", "estimated_price", "package_quantity", "unit"}:
                 from app.services.dish_service import DishService  # local: avoid an import cycle
                 DishService(self.db).recalc_costs_for_product(product_id)
+            # The form sends every field, so only a real change may touch the dishes.
+            if "kosher_type" in update_data and update_data["kosher_type"] != getattr(old_kosher, "value", old_kosher):
+                from app.services.dish_service import DishService  # local: avoid an import cycle
+                self.db.refresh(product)  # the new value as its enum
+                DishService(self.db).sync_kosher_for_product(product_id)
             self.audit.log("product", product_id, AuditAction.UPDATED.value)
             self.db.commit()
         return self._response(self.repo.get_by_id(product_id))
 
     def delete_product(self, product_id: int) -> dict:
         product = self._get_or_404(product_id)
+        ensure_unused(product.name, UsageService(self.db).product(product_id), "להסיר אותו קודם מהמתכונים, או להשאיר אותו במלאי 0.")
         self.repo.soft_delete(product)
         self.audit.log("product", product_id, AuditAction.DELETED.value)
         self.db.commit()
@@ -106,17 +114,20 @@ class ProductService:
     # ── BULK ──────────────────────────────────────────────────────────
 
     def bulk_delete(self, ids: list[int]) -> dict:
-        deleted = 0
+        deleted, blocked = 0, []
+        usage = UsageService(self.db)
         for product_id in ids:
             product = self.repo.get_by_id(product_id)
-            if product:
+            if product and usage.product(product_id):
+                blocked.append(product.name)
+            elif product:
                 self.repo.soft_delete(product)
                 self.audit.log("product", product_id, AuditAction.DELETED.value)
                 deleted += 1
         self.db.commit()
         return {
             "success": True,
-            "message": f"Deleted {deleted} products",
+            "message": bulk_delete_message(deleted, blocked),
             "count": deleted,
             "deleted_count": deleted,
         }

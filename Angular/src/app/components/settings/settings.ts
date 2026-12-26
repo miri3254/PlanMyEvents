@@ -324,6 +324,28 @@ export class SettingsComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Item 9: above this many guests an event shows a warning. */
+  guestWarningLimit: number | null = null;
+
+  private loadGuestWarning(): void {
+    this.apiEventService.getGuestWarning().pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ limit }) => { this.guestWarningLimit = limit; this.cdr.markForCheck(); },
+      error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את סף האורחים.'),
+    });
+  }
+
+  saveGuestWarning(): void {
+    if (!this.guestWarningLimit) return;
+    this.apiEventService.setGuestWarning(this.guestWarningLimit).pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ limit }) => {
+        this.guestWarningLimit = limit;
+        this.notify('success', 'נשמר', `אזהרה תופיע מעל ${limit} אורחים.`);
+        this.cdr.markForCheck();
+      },
+      error: err => this.notify('error', 'שגיאה', typeof err?.error?.detail === 'string' ? err.error.detail : 'לא ניתן לשמור.'),
+    });
+  }
+
   saveStockTiming(): void {
     this.savingStockTiming = true;
     this.apiEventService.setStockTiming({ mode: this.stockTiming.mode, hours: this.stockTiming.hours || 0 })
@@ -359,6 +381,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadStockTiming();
+    this.loadGuestWarning();
     this.lookupService.lookup$
       .pipe(takeUntil(this.destroy$))
       .subscribe(data => {

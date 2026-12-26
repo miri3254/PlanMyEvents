@@ -186,6 +186,8 @@ def test_rich_text_renders_styles_and_numbers():
     assert plain_text(html).splitlines() == ["1. אחד מודגש", "2. מחוק מודגש בצבע קו", "טלפון 050-1234567"]
     paragraphs = B.rich(html)
     assert len(paragraphs) == 3
+    for paragraph in paragraphs:
+        paragraph.wrap(400, 800)  # the lines are built for the width they are drawn in
     assert "HebrewBold" in paragraphs[0].text and "strike" in paragraphs[1].text and "050-1234567" in paragraphs[2].text
 
 

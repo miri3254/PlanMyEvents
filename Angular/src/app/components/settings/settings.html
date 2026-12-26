@@ -52,6 +52,21 @@
     <p-card styleClass="mb-4">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
+          <i class="pi pi-users mr-2 text-primary"></i>
+          <span class="font-bold text-lg">אזהרה על מספר אורחים חריג</span>
+        </div>
+      </ng-template>
+      <p class="text-600 mb-3">מעל המספר הזה תופיע אזהרה באירוע, למקרה שנוספה ספרה בטעות. האזהרה לא חוסמת שמירה.</p>
+      <div class="stock-timing-row">
+        <p-inputNumber [(ngModel)]="guestWarningLimit" [min]="1" [max]="1000000" inputStyleClass="stock-timing-hours"></p-inputNumber>
+        <span>אורחים</span>
+        <p-button label="שמירה" icon="pi pi-save" [disabled]="!guestWarningLimit" (onClick)="saveGuestWarning()"></p-button>
+      </div>
+    </p-card>
+
+    <p-card styleClass="mb-4">
+      <ng-template pTemplate="header">
+        <div class="flex align-items-center p-3">
           <i class="pi pi-tags mr-2 text-primary"></i>
           <span class="font-bold text-lg">קטגוריות אירועים</span>
         </div>

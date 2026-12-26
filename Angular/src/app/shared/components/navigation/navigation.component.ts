@@ -73,13 +73,20 @@ type EventFormState = {
 
       <!-- Main Navigation -->
       <div class="nav-container">
+        <!-- Menu button (narrow screens) -->
+        <button type="button" class="menu-toggle" (click)="menuOpen = !menuOpen"
+                [attr.aria-expanded]="menuOpen" aria-controls="main-menu"
+                [attr.aria-label]="menuOpen ? 'סגירת התפריט' : 'פתיחת התפריט'">
+          <i class="pi" [class.pi-bars]="!menuOpen" [class.pi-times]="menuOpen"></i>
+        </button>
+
         <!-- Logo -->
         <div class="logo-section" routerLink="/">
           <img class="logo-image" src="assets/logo.png" alt="PlanMyEvents" />
         </div>
 
         <!-- Menu Items -->
-        <div class="menu-items">
+        <div class="menu-items" id="main-menu" [class.open]="menuOpen" (click)="menuOpen = false">
           <a routerLink="/" 
              routerLinkActive="active"
              [routerLinkActiveOptions]="{exact: true}"
@@ -158,6 +165,7 @@ type EventFormState = {
           </p-button>
         </div>
       </div>
+      <div class="menu-backdrop" *ngIf="menuOpen" (click)="menuOpen = false"></div>
     </div>
 
     <!-- Create Event Dialog -->
@@ -464,6 +472,11 @@ type EventFormState = {
       flex: 1;
     }
 
+    .menu-toggle,
+    .menu-backdrop {
+      display: none;
+    }
+
     .menu-item {
       display: flex;
       align-items: center;
@@ -598,9 +611,77 @@ type EventFormState = {
     }
 
     /* Responsive */
-    @media (max-width: 968px) {
+    @media (max-width: 1400px) {
+      .nav-container {
+        gap: 14px;
+      }
+
+      .menu-items {
+        gap: 2px;
+      }
+
+      .menu-item {
+        padding: 10px 11px;
+        white-space: nowrap;
+      }
+    }
+
+    @media (max-width: 1240px) {
+      .menu-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 var(--control-h);
+        width: var(--control-h);
+        height: var(--control-h);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--card-bg);
+        color: var(--foreground);
+        cursor: pointer;
+      }
+
+      .menu-toggle:focus-visible {
+        outline: none;
+        box-shadow: var(--focus-ring);
+      }
+
+      .logo-section {
+        margin-inline-end: auto;
+      }
+
       .menu-items {
         display: none;
+        position: absolute;
+        top: 100%;
+        inset-inline: 0;
+        z-index: 2;
+        flex-direction: column;
+        gap: 4px;
+        padding: 12px 16px;
+        max-height: calc(100vh - 80px);
+        overflow-y: auto;
+        background: var(--card-bg);
+        border-bottom: 1px solid var(--border);
+        box-shadow: var(--shadow-lg);
+      }
+
+      .menu-items.open {
+        display: flex;
+      }
+
+      .menu-item {
+        min-height: var(--control-h);
+      }
+
+      .menu-backdrop {
+        display: block;
+        position: absolute;
+        top: 100%;
+        inset-inline: 0;
+        height: 100vh;
+        z-index: 1;
+        background: rgba(0, 0, 0, 0.25);
       }
 
       .current-event-badge {
@@ -621,6 +702,24 @@ type EventFormState = {
       .event-selector {
         min-width: 150px;
       }
+
+      .nav-container {
+        gap: 10px;
+      }
+
+      .status-text {
+        display: none;
+      }
+    }
+
+    @media (max-width: 480px) {
+      :host ::ng-deep .new-event-action .p-button-icon {
+        display: none;
+      }
+
+      :host ::ng-deep .new-event-action {
+        padding: 0 14px !important;
+      }
     }
   `]
 })
@@ -630,6 +729,9 @@ export class NavigationComponent implements OnInit, OnDestroy {
   showConnectionBanner = true;
 
   private readonly destroy$ = new Subject<void>();
+
+  /** Narrow screens: the menu opens under the bar and closes after a choice. */
+  menuOpen = false;
 
   showEventDialog = false;
   newEvent: EventFormState;

@@ -142,4 +142,14 @@ describe('NavigationComponent', () => {
     component.dismissBanner();
     expect(component.showConnectionBanner).toBeFalse();
   });
+
+  it('opens the menu from the menu button and closes it after a choice', () => {
+    const root: HTMLElement = fixture.nativeElement;
+    root.querySelector<HTMLButtonElement>('.menu-toggle')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.menu-items')!.classList).toContain('open');
+    root.querySelector<HTMLElement>('.menu-items')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.menu-items')!.classList).not.toContain('open');
+  });
 });

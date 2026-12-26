@@ -152,6 +152,7 @@ class InventorySummary(BaseModel):
     low_stock_count: int = 0
     out_of_stock_count: int = 0
     healthy_stock_count: int = 0
+    negative_stock_count: int = 0         # below zero; valued at 0
     
     # By category
     value_by_category: List[ExpenseBreakdown] = []

@@ -17,10 +17,11 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import (
-    BaseDocTemplate, Frame, KeepTogether, NextPageTemplate, PageTemplate, Paragraph, Spacer, Table, TableStyle,
+    BaseDocTemplate, Frame, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
 )
 from xml.sax.saxutils import escape
 
+from app.utils.rtl_text import RtlParagraph, rtl_paragraph
 from app.utils.pdf_generator import BLANK_FIRST_PAGE_PATH, BLANK_OTHER_PAGES_PATH, _bidi, _register_hebrew_fonts
 
 PAGE_W, PAGE_H = A4
@@ -64,22 +65,9 @@ def styles():
     return STYLES
 
 
-def rtl(text, style: ParagraphStyle, width: float) -> Paragraph:
-    """Wrap Hebrew text by logical words first, then reorder each line (keeps line order correct)."""
-    text = "" if text is None else str(text)
-    usable = max(20.0, width - 4)
-    lines: list[str] = []
-    for raw_line in text.split("\n"):
-        words, current = raw_line.split(" "), ""
-        for word in words:
-            candidate = f"{current} {word}".strip()
-            if current and stringWidth(candidate, style.fontName, style.fontSize) > usable:
-                lines.append(current)
-                current = word
-            else:
-                current = candidate
-        lines.append(current)
-    return Paragraph("<br/>".join(escape(_bidi(line)) for line in lines), style)
+def rtl(text, style: ParagraphStyle, width: float | None = None) -> Paragraph:
+    """Hebrew text wrapped by logical words to the width it is drawn in (`width` is only a hint)."""
+    return rtl_paragraph(text, style)
 
 
 _IMAGE_CACHE: dict[str, object] = {}
@@ -253,6 +241,10 @@ def block(*parts) -> KeepTogether:
     return KeepTogether(flat)
 
 
+def new_page() -> PageBreak:
+    return PageBreak()
+
+
 def gap(height: float = 8) -> Spacer:
     return Spacer(1, height)
 
@@ -285,29 +277,35 @@ def rich(html: str | None, kind: str = "body", width: float = CONTENT_W) -> list
     from app.utils.rich_text import to_blocks
 
     style = styles()[kind]
-    usable = max(20.0, width - 4)
-    space_w = stringWidth(" ", style.fontName, style.fontSize)
     out = []
     for block in to_blocks(html):
-        rendered: list[str] = []
-        for line_index, runs in enumerate(block["lines"]):
-            words: list[tuple[str, frozenset]] = []
-            if block["marker"] and line_index == 0:
-                words.append((block["marker"], frozenset()))
-            for text, run_styles in runs:
-                words += [(w, run_styles) for w in text.split(" ") if w]
-            current: list[tuple[str, frozenset]] = []
-            current_w = 0.0
-            for word, word_styles in words:
-                font = "HebrewBold" if "bold" in word_styles else style.fontName
-                w = stringWidth(word, font, style.fontSize)
-                if current and current_w + space_w + w > usable:
-                    rendered.append(" ".join(_styled(x, s) for x, s in reversed(current)))
-                    current, current_w = [], 0.0
-                current.append((word, word_styles))
-                current_w += (space_w if current_w else 0) + w
-            if current:
-                rendered.append(" ".join(_styled(x, s) for x, s in reversed(current)))
-        if rendered:
-            out.append(Paragraph("<br/>".join(rendered), style))
+        def markup(usable: float, block=block) -> str:
+            return "<br/>".join(_rich_lines(block, style, usable))
+
+        if any(text.strip() for runs in block["lines"] for text, _ in runs):
+            out.append(RtlParagraph(style=style, markup=markup))
     return out
+
+
+def _rich_lines(block: dict, style: ParagraphStyle, usable: float) -> list[str]:
+    space_w = stringWidth(" ", style.fontName, style.fontSize)
+    rendered: list[str] = []
+    for line_index, runs in enumerate(block["lines"]):
+        words: list[tuple[str, frozenset]] = []
+        if block["marker"] and line_index == 0:
+            words.append((block["marker"], frozenset()))
+        for text, run_styles in runs:
+            words += [(w, run_styles) for w in text.split(" ") if w]
+        current: list[tuple[str, frozenset]] = []
+        current_w = 0.0
+        for word, word_styles in words:
+            font = "HebrewBold" if "bold" in word_styles else style.fontName
+            w = stringWidth(word, font, style.fontSize)
+            if current and current_w + space_w + w > usable:
+                rendered.append(" ".join(_styled(x, s) for x, s in reversed(current)))
+                current, current_w = [], 0.0
+            current.append((word, word_styles))
+            current_w += (space_w if current_w else 0) + w
+        if current:
+            rendered.append(" ".join(_styled(x, s) for x, s in reversed(current)))
+    return rendered

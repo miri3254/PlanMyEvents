@@ -294,6 +294,10 @@
           <span>שווי מלאי כולל</span>
           <strong>{{ formatCurrency(inventory.total_value) }}</strong>
         </div>
+        <small class="inv-negative" *ngIf="inventory.negative_stock_count">
+          <i class="pi pi-exclamation-triangle"></i>
+          מוצרים במינוס: {{ inventory.negative_stock_count }} (נספרו בשווי 0). כדאי לעדכן ספירת מלאי.
+        </small>
 
         <ul class="alerts" *ngIf="lowStockItems.length">
           <li *ngFor="let item of lowStockItems">

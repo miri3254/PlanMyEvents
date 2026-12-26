@@ -288,6 +288,12 @@
                     </div>
 
                     <div class="form-field">
+                        <label for="kosherType" class="field-label">כשרות</label>
+                        <p-select inputId="kosherType" [options]="kosherOptions" optionLabel="label" optionValue="value"
+                            [(ngModel)]="product.kosherType" appendTo="body" styleClass="field-select w-full"></p-select>
+                    </div>
+
+                    <div class="form-field">
                         <label for="drinkType" class="field-label">סוג שתייה לחישוב אירועים</label>
                         <p-select inputId="drinkType" [options]="drinkTypes" optionLabel="label" optionValue="value"
                             [(ngModel)]="product.drinkType" (ngModelChange)="onDrinkTypeChange()"

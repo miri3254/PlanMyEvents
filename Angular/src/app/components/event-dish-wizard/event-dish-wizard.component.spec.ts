@@ -196,7 +196,7 @@ describe('EventDishWizardComponent', () => {
     const updated = {...component.event!, dishes: [{dish_id: 99, category_id: null}]} as any;
     mockEventService.addDishToEvent.and.returnValue(of(updated));
     component.addFreeDish({id: 99, name: 'תוספת', client_price: 12} as any);
-    expect(mockEventService.addDishToEvent).toHaveBeenCalledWith(1, {dish_id: 99, quantity: 1, is_upgrade: true, extra_charge: 12});
+    expect(mockEventService.addDishToEvent).toHaveBeenCalledWith(1, {dish_id: 99, is_upgrade: true, extra_charge: 12});
     component.addFreeDish({id: 99} as any);
     expect(mockEventService.addDishToEvent.calls.count()).toBe(1);
     expect(component.freeDishes.length).toBe(1);
