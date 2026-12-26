@@ -340,11 +340,12 @@ export class MenusComponent implements OnInit, OnDestroy {
                 detail: `${menu.name} הוסר`
               });
             },
-            error: () => {
+            error: (err) => {
               this.messageService.add({
                 severity: 'error',
                 summary: 'שגיאה',
-                detail: 'מחיקת תפריט נכשלה'
+                life: 9000,
+                detail: typeof err?.error?.detail === 'string' ? err.error.detail : 'מחיקת תפריט נכשלה'
               });
             }
           });
@@ -702,11 +703,12 @@ export class MenusComponent implements OnInit, OnDestroy {
                 detail: `הקטגוריה "${category.name_hebrew}" נמחקה בהצלחה`
               });
             },
-            error: () => {
+            error: (err) => {
               this.messageService.add({
                 severity: 'error',
                 summary: 'שגיאה',
-                detail: 'מחיקת קטגוריה נכשלה'
+                life: 9000,
+                detail: typeof err?.error?.detail === 'string' ? err.error.detail : 'מחיקת קטגוריה נכשלה'
               });
             }
           });

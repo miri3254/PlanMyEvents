@@ -15,6 +15,7 @@ from app.schemas.dish import (
     DishIngredientCreate, DishIngredientUpdate,
     ServingDishCreate, ServingDishUpdate,
 )
+from app.services.usage_service import UsageService, ensure_unused
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
 from app.services.cost_rules import dish_cost_per_guest
@@ -53,6 +54,16 @@ class DishService:
             if dish:
                 self._recalc_cost(dish)
         return len(dish_ids)
+
+    def sync_kosher_for_product(self, product_id: int) -> None:
+        """After a product's kosher type is corrected: dishes derive theirs from their products."""
+        self.db.flush()
+        dish_ids = {row.dish_id for row in self.db.query(DishIngredient.dish_id)
+                    .filter(DishIngredient.product_id == product_id).all()}
+        for dish_id in dish_ids:
+            dish = self.repo.get_with_relations(dish_id)
+            if dish:
+                self._sync_kosher_type(dish)
 
     def _sync_kosher_type(self, dish: Dish) -> None:
         """Derive a dish's kosher type from its linked products."""
@@ -128,6 +139,8 @@ class DishService:
 
     def delete_dish(self, dish_id: int) -> dict:
         dish = self._get_or_404(dish_id)
+        ensure_unused(dish.name, UsageService(self.db).dish(dish_id),
+                      "להסיר אותה קודם מהאירועים, או לסמן אותה כלא פעילה.")
         self.repo.soft_delete(dish)
         self.audit.log("dish", dish_id, AuditAction.DELETED.value)
         self.db.commit()

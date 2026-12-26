@@ -576,6 +576,12 @@
                 <i class="pi pi-box"></i><span>רשימת אריזה</span></button>
               <button type="button" class="ov-doc" [disabled]="!selectedEvent.dishes?.length" (click)="generateShoppingPdf(selectedEvent)">
                 <i class="pi pi-shopping-cart"></i><span>רשימת קניות</span></button>
+              <ng-container *ngIf="(selectedEvent.meals?.length || 0) > 1">
+                <button type="button" class="ov-doc" (click)="printAllMeals(selectedEvent, 'packing')">
+                  <i class="pi pi-clone"></i><span>רשימת אריזה – כל הסעודות</span></button>
+                <button type="button" class="ov-doc" (click)="printAllMeals(selectedEvent, 'waiter')">
+                  <i class="pi pi-clone"></i><span>הוראות הגשה – כל הסעודות</span></button>
+              </ng-container>
             </div>
 
             <div class="ov-danger">
@@ -868,6 +874,11 @@
                     <button pButton type="button" icon="pi pi-trash" class="p-button-text p-button-danger" (click)="removeSeatingSide(i)"></button>
                   </div>
                   <button pButton type="button" icon="pi pi-plus" label="הוספת צד" class="p-button-text" (click)="addSeatingSide()"></button>
+                </div>
+                <div class="seating-mismatch" *ngIf="seatingMismatch">
+                  <i class="pi pi-exclamation-triangle"></i>
+                  <span>סה"כ המקומות ({{ seatingPlacesTotal }}) שונה ממספר האורחים ({{ eventForm.guestCount }}).</span>
+                  <button pButton type="button" label="התאמה למספר האורחים" class="p-button-sm p-button-outlined" (click)="fitSeatingToGuests()"></button>
                 </div>
               </div>
             </div>

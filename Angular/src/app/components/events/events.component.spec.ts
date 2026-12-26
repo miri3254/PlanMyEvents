@@ -245,4 +245,16 @@ describe('EventsComponent', () => {
       expect(component.dishwareHints.some(h => h.type === 'warn')).toBeTrue();
     });
   });
+
+  it('fits typed seating places to the guest count, keeping proportions and the exact sum', () => {
+    component.eventForm = { guestCount: 100, seatingSides: [
+      { side: 'נשים', places: 40, arrangement: '' },
+      { side: 'גברים', places: 20, arrangement: '' },
+      { side: 'מזרח', places: null, arrangement: 'מלבן' },
+    ] } as any;
+    expect(component.seatingMismatch).toBeTrue();
+    component.fitSeatingToGuests();
+    expect(component.eventForm.seatingSides.map(side => side.places)).toEqual([67, 33, null]);
+    expect(component.seatingMismatch).toBeFalse();
+  });
 });

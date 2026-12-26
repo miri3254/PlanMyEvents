@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session
 from app.models.dish import Dish
 from app.models.event import Event, EventDeliveryNote
 from app.models.menu import MenuCategory, MenuSubMeal
+from app.core.enums import EventStatus
+from app.services import stock_timing
 from app.services.event_calculation_service import EventCalculationService
 from app.core.driver_instructions import DRIVER_STAGE_KEYS, driver_lines, driver_title
 from app.services.document_text_service import DocumentTextService
@@ -215,7 +217,25 @@ class EventDocumentsService:
 
     def _reqs(self, ctx, kind: str, sources: tuple[str, ...] = ()) -> list:
         rows = ctx["summary"].tool_requirements if kind == "tool" else ctx["summary"].product_requirements
-        return [r for r in rows if not sources or any(str(_get(r, "source_type") or "").startswith(s) for s in sources)]
+        if not sources:
+            return list(rows)
+
+        def wanted(source) -> bool:
+            return any(str(source or "").startswith(s) for s in sources)
+
+        picked = []
+        for row in rows:
+            # One tool can serve several purposes (a plate for the setting and for serving a dish). The
+            # calculation adds them up for stock; a document shows each part under its own heading (item 26).
+            parts = (_get(row, "details") or {}).get("contributions") or []
+            if kind == "tool" and parts:
+                quantity = sum(float(part.get("quantity") or 0) for part in parts if wanted(part.get("source_type")))
+                if quantity > 0:
+                    picked.append({"name": _get(row, "name"), "quantity": quantity, "unit": _get(row, "unit"),
+                                   "details": _get(row, "details")})
+            elif wanted(_get(row, "source_type")):
+                picked.append(row)
+        return picked
 
     @staticmethod
     def _row(req) -> tuple[str, str, str]:
@@ -255,7 +275,15 @@ class EventDocumentsService:
             rows.append(('סה"כ', _fmt(total), ""))
         return [B.table(["צד", "מקומות", "צורת סידור (מזרח / מרובע / ארוכים...)"], rows, [5, 3, 8])]
 
-    def serving_instructions_pdf(self, event: Event) -> BytesIO:
+    def serving_instructions_pdf(self, event: Event, all_meals: bool = False) -> BytesIO:
+        meals = self.meals(event) if all_meals else [event]
+        f = []
+        for index, meal in enumerate(meals):
+            f += self._meal_break(meal, index, len(meals)) + self._serving_flowables(meal)
+        f.append(B.paragraph("בהצלחה!", "label"))
+        return B.build(f, footer_text=f"{meals[0].name} – הוראות הגשה")
+
+    def _serving_flowables(self, event: Event) -> list:
         ctx = self._context(event)
         f = B.title("הוראות הגשה ועריכה", self.display_name(event))
         f += [B.section("פרטי האירוע והאולם"), B.gap(4), B.info_grid(self._header_pairs(event, ctx)), B.gap()]
@@ -266,7 +294,8 @@ class EventDocumentsService:
                    B.paragraph(WORKBOOK_HAMOTZI, "small")]
         setting_tools = self._reqs(ctx, "tool", ("table_setting", "event_tool_set"))
         if setting_tools:
-            setting.append(B.table(["כלי עריכה", "כמות", "יחידה"], [self._row(r) for r in setting_tools], [9, 3, 3]))
+            setting.append(B.table(["כלי עריכת השולחן", "כמות", "יחידה"], [self._row(r) for r in setting_tools], [9, 3, 3]))
+            setting.append(B.paragraph("כלי ההגשה של המנות רשומים ליד כל מנה ואינם כלולים כאן.", "small"))
         f += [*setting, B.gap()]
         for category, rows in self.dishes(event, ctx).items():
             f += [B.titled(category, B.table(
@@ -278,8 +307,48 @@ class EventDocumentsService:
         f += self._accompanying(event, ctx)
         if event.notes:
             f += [B.section("הערות מיוחדות לאירוע"), B.gap(4), B.paragraph(event.notes), B.gap()]
-        f.append(B.paragraph("בהצלחה!", "label"))
-        return B.build(f, footer_text=f"{event.name} – הוראות הגשה")
+        return f
+
+    # ── several meals, one delivery (item 13) ─────────────────────────
+    def meals(self, event: Event) -> list[Event]:
+        """Every meal of the event in time order, without cancelled ones; the event itself when it has one."""
+        root = event
+        if event.parent_event_id:
+            root = self.db.query(Event).filter(Event.id == event.parent_event_id, Event.is_deleted == False).first() or event  # noqa: E712
+        rows = [root, *self.db.query(Event).filter(Event.parent_event_id == root.id, Event.is_deleted == False)]  # noqa: E712
+        rows = [m for m in rows if getattr(m.status, "value", m.status) != EventStatus.CANCELLED.value]
+        return sorted(rows, key=lambda m: (stock_timing.event_start(m) or m.date, m.id)) or [event]
+
+    def _meal_label(self, meal: Event) -> str:
+        when = " ".join(p for p in [meal.date.strftime("%d/%m/%Y") if meal.date else "", meal.event_time or ""] if p)
+        return " · ".join(p for p in [meal.menu_type, when, f"{meal.guest_count} סועדים"] if p)
+
+    def _meal_break(self, meal: Event, index: int, total: int) -> list:
+        """Each meal starts on its own page under its own heading."""
+        if total < 2:
+            return []
+        out = [B.new_page()] if index else []
+        return out + [B.section(f"סעודה {index + 1} מתוך {total}: {self._meal_label(meal)}"), B.gap()]
+
+    def _shared_tools(self, meals: list[Event]) -> list:
+        """Real tools used in more than one meal. Whether they are washed in between is the caterer's
+        call, so both amounts are printed instead of choosing one."""
+        needed: "OrderedDict[tuple, dict]" = OrderedDict()
+        for index, meal in enumerate(meals):
+            for req in self.calc.summarize(meal).tool_requirements:
+                if not _get(req, "is_reusable"):
+                    continue
+                row = needed.setdefault((_get(req, "tool_id"), _get(req, "name")), {"name": _get(req, "name"), "by_meal": {}})
+                row["by_meal"][index] = row["by_meal"].get(index, 0) + float(_get(req, "quantity") or 0)
+        rows = [(row["name"], " + ".join(_fmt(q) for q in row["by_meal"].values()),
+                 _fmt(sum(row["by_meal"].values())), _fmt(max(row["by_meal"].values())))
+                for row in needed.values() if len(row["by_meal"]) > 1]
+        if not rows:
+            return []
+        return [B.section("כלים אמיתיים שמשמשים ביותר מסעודה אחת"), B.gap(3),
+                B.paragraph("הכמויות מופיעות גם ברשימה של כל סעודה. אם שוטפים בין הסעודות מספיקה הכמות "
+                            "בעמודה האחרונה; אם לא, לארוז את הסכום.", "small"),
+                B.table(["כלי", "לפי סעודה", "סכום (בלי שטיפה)", "מספיק עם שטיפה"], rows, [7, 3.5, 3, 3]), B.gap()]
 
     def _accompanying(self, event: Event, ctx: dict) -> list:
         products = [self._row(r) for r in self._reqs(ctx, "product") if not (_get(r, "details") or {}).get("dish_id")]
@@ -289,7 +358,14 @@ class EventDocumentsService:
             return []
         return [B.titled("מוצרים נלווים לאירוע (מפות, שתייה, לחמניות וכו')", B.table(["פריט", "כמות", "יחידה"], rows, [9, 3, 3])), B.gap()]
 
-    def packing_list_pdf(self, event: Event) -> BytesIO:
+    def packing_list_pdf(self, event: Event, all_meals: bool = False) -> BytesIO:
+        meals = self.meals(event) if all_meals else [event]
+        f = self._shared_tools(meals) if len(meals) > 1 else []
+        for index, meal in enumerate(meals):
+            f += self._meal_break(meal, index, len(meals)) + self._packing_flowables(meal)
+        return B.build(f, footer_text=f"{meals[0].name} – רשימת אריזה")
+
+    def _packing_flowables(self, event: Event) -> list:
         ctx = self._context(event)
         f = B.title("רשימת אריזה", self.display_name(event))
         f += [B.info_grid(self._header_pairs(event, ctx)), B.gap()]
@@ -314,7 +390,7 @@ class EventDocumentsService:
         part("כלי מלצר – לכל מלצר", per_waiter)
         part("תוספות", [(n, "", "לפי הצורך") for n in EXTRAS])
         part("פריטים שהוספו ידנית", [self._row(r) for r in self._reqs(ctx, "tool", ("manual",))])
-        return B.build(f, footer_text=f"{event.name} – רשימת אריזה")
+        return f
 
     def _driver_text(self, event: Event, key: str) -> list:
         """Caterer text block: this event's copy, else the Settings default, else the built-in text."""

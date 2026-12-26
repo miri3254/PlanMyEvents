@@ -96,6 +96,15 @@ export class ApiEventService extends BaseApiService {
     return this.get<StockTiming>('/app-settings/stock-deduction');
   }
 
+  /** Above this many guests the event form warns about a possible typing mistake. */
+  getGuestWarning(): Observable<{ limit: number }> {
+    return this.get<{ limit: number }>('/app-settings/guest-warning');
+  }
+
+  setGuestWarning(limit: number): Observable<{ limit: number }> {
+    return this.put<{ limit: number }>('/app-settings/guest-warning', { limit });
+  }
+
   setStockTiming(timing: Pick<StockTiming, 'mode' | 'hours'>): Observable<StockTiming> {
     return this.put<StockTiming>('/app-settings/stock-deduction', timing);
   }
@@ -173,8 +182,8 @@ export class ApiEventService extends BaseApiService {
   // PDF למלצרים
   // ========================================
 
-  printWaiterInstructions(eventId: number): void {
-    const url = `${environment.apiUrl}/events/${eventId}/waiter-pdf`;
+  printWaiterInstructions(eventId: number, allMeals = false): void {
+    const url = `${environment.apiUrl}/events/${eventId}/waiter-pdf${allMeals ? '?all_meals=true' : ''}`;
     window.open(url, '_blank');
   }
 
@@ -186,8 +195,8 @@ export class ApiEventService extends BaseApiService {
   // PDF לבעלי קייטרינג
   // ========================================
 
-  printCateringPdf(eventId: number): void {
-    const url = `${environment.apiUrl}/events/${eventId}/catering-pdf`;
+  printCateringPdf(eventId: number, allMeals = false): void {
+    const url = `${environment.apiUrl}/events/${eventId}/catering-pdf${allMeals ? '?all_meals=true' : ''}`;
     window.open(url, '_blank');
   }
 

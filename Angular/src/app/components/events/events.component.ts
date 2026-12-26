@@ -1326,6 +1326,27 @@ export class EventsComponent implements OnInit, OnDestroy {
     return (this.eventForm?.seatingSides || []).reduce((sum, side) => sum + (Number(side.places) || 0), 0);
   }
 
+  get seatingMismatch(): boolean {
+    const total = this.seatingPlacesTotal;
+    return total > 0 && total !== (this.eventForm?.guestCount || 0);
+  }
+
+  /** Item 25: scale the typed places to the new guest count, keeping their proportions and the exact sum. */
+  fitSeatingToGuests(): void {
+    const guests = this.eventForm?.guestCount || 0;
+    const total = this.seatingPlacesTotal;
+    if (!guests || !total) return;
+    const sides = this.eventForm.seatingSides.filter(side => Number(side.places) > 0);
+    const exact = sides.map(side => (Number(side.places) * guests) / total);
+    sides.forEach((side, i) => (side.places = Math.floor(exact[i])));
+    let left = guests - sides.reduce((sum, side) => sum + Number(side.places), 0);
+    const byRemainder = sides.map((_, i) => i).sort((a, b) => (exact[b] % 1) - (exact[a] % 1));
+    for (const i of byRemainder) {
+      if (left-- <= 0) break;
+      sides[i].places = Number(sides[i].places) + 1;
+    }
+  }
+
   get seatingHints(): FieldHint[] {
     const total = this.seatingPlacesTotal;
     const guests = this.eventForm?.guestCount || 0;
@@ -1646,6 +1667,7 @@ export class EventsComponent implements OnInit, OnDestroy {
           }
           if (check.food_shortages.length > 15) lines.push(`ועוד ${check.food_shortages.length - 15} פריטים (ברשימת הקניות).`);
         }
+        for (const q of check.quota_warnings || []) lines.push(`<b>⚠ ${esc(q)}</b>`);
         if (check.dishes_without_recipe.length) {
           lines.push(`מנות בלי מתכון (לא נבדקו ולא יורידו מלאי): ${check.dishes_without_recipe.map(esc).join(', ')}`);
         }
@@ -1932,6 +1954,13 @@ export class EventsComponent implements OnInit, OnDestroy {
       summary: 'PDF נוצר',
       detail: 'קובץ הוראות למלצר נפתח בחלון חדש'
     });
+  }
+
+  /** Item 13: one document for every meal of the event (one delivery). */
+  printAllMeals(event: Event, kind: 'packing' | 'waiter'): void {
+    if (!event?.id) return;
+    if (kind === 'packing') this.eventService.printCateringPdf(event.id, true);
+    else this.eventService.printWaiterInstructions(event.id, true);
   }
 
   generateDeliverySheetPdf(event: Event): void {

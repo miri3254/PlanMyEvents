@@ -647,6 +647,7 @@ export interface InventorySummary {
   low_stock_count: number;
   out_of_stock_count: number;
   healthy_stock_count: number;
+  negative_stock_count?: number;
   
   value_by_category: ExpenseBreakdown[];
   low_stock_items: LowStockAlert[];
@@ -924,6 +925,7 @@ export interface EventApprovalCheck {
   food_shortages: { name: string; needed: number; available: number; shortage: number; unit: string }[];
   timing_messages: string[];
   dishes_without_recipe: string[];
+  quota_warnings?: string[];
   stock_rule: string;
   has_issues: boolean;
 }

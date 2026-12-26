@@ -486,11 +486,14 @@ class DashboardService:
         low_stock_items = []
         out_of_stock_items = []
         healthy_count = 0
+        negative_count = 0
         category_values = defaultdict(float)
         
         for p in products:
-            # Calculate inventory value
-            value = (p.quantity_in_stock or 0) * (product_unit_price(p) or 0)
+            # A product below zero is a counting gap, not negative money: worth 0, counted apart (item 30).
+            if (p.quantity_in_stock or 0) < 0:
+                negative_count += 1
+            value = max(0.0, p.quantity_in_stock or 0) * (product_unit_price(p) or 0)
             total_value += value
             
             cat_name = p.category.value if hasattr(p.category, "value") else str(p.category)
@@ -532,6 +535,7 @@ class DashboardService:
             "low_stock_count": len(low_stock_items),
             "out_of_stock_count": len(out_of_stock_items),
             "healthy_stock_count": healthy_count,
+            "negative_stock_count": negative_count,
             "value_by_category": value_by_category,
             "low_stock_items": low_stock_items[:10],  # Limit to top 10
             "out_of_stock_items": out_of_stock_items[:10],

@@ -11,10 +11,27 @@ from app.repositories.menu_repo import MenuRepository
 from app.models.menu import MenuTemplate, MenuSubMeal, MenuCategory, DishMenuMapping
 from app.models.dish import Dish
 from app.core.constants import GUEST_COUNT_RULES
+from app.services.usage_service import UsageService, ensure_unused
 from app.utils.errors import AppException
 from app.services.kosher_rules import allowed_dish_kosher, is_dish_allowed_in_menu, kosher_conflict_message
 from app.utils.app_logging import logger
 from app.services.tablecloth_rules import LEGACY_PROFILES, RULES as PROFILE_RULES
+
+
+def effective_quota(cat: MenuCategory, guest_count: int) -> Optional[int]:
+    """Apply guest_count_rules to adjust quota dynamically."""
+    base_quota = cat.quota
+    if not base_quota:
+        return None
+
+    rules = cat.guest_count_rules
+    if rules and guest_count:
+        threshold = rules.get("threshold")
+        bonus = rules.get("bonus_quota", 0)
+        if threshold and guest_count > threshold:
+            return base_quota + bonus
+
+    return base_quota
 
 
 class MenuService:
@@ -254,19 +271,7 @@ class MenuService:
         }
 
     def _effective_quota(self, cat: MenuCategory, guest_count: int) -> Optional[int]:
-        """Apply guest_count_rules to adjust quota dynamically."""
-        base_quota = cat.quota
-        if not base_quota:
-            return None
-
-        rules = cat.guest_count_rules
-        if rules and guest_count:
-            threshold = rules.get("threshold")
-            bonus = rules.get("bonus_quota", 0)
-            if threshold and guest_count > threshold:
-                return base_quota + bonus
-
-        return base_quota
+        return effective_quota(cat, guest_count)
 
     # ── Template CRUD ─────────────────────────────────────────────────
 
@@ -324,6 +329,7 @@ class MenuService:
         )
         if not t:
             raise AppException(404, "תבנית תפריט לא נמצאה")
+        ensure_unused(t.name, UsageService(self.db).menu(t), "להחליף קודם את התפריט באירועים האלה.")
         t.is_deleted = True
         self.db.commit()
         logger.info(f"תבנית תפריט נמחקה: {t.name} (ID={t.id})")
@@ -386,6 +392,7 @@ class MenuService:
         sm = self.db.query(MenuSubMeal).filter(MenuSubMeal.id == sub_meal_id).first()
         if not sm:
             raise AppException(404, "תת-סעודה לא נמצאה")
+        ensure_unused(sm.name, UsageService(self.db).sub_meal(sub_meal_id), "להסיר קודם את המנות שלה מהאירועים האלה.")
         self.db.delete(sm)  # Hard delete with cascade to categories
         self.db.commit()
         logger.info(f"תת-סעודה נמחקה: {sm.name} (ID={sub_meal_id})")
@@ -438,6 +445,8 @@ class MenuService:
         cat = self.db.query(MenuCategory).filter(MenuCategory.id == category_id).first()
         if not cat:
             raise AppException(404, "קטגוריה לא נמצאה")
+        ensure_unused(cat.name_hebrew, UsageService(self.db).categories([category_id]),
+                      "להסיר קודם את המנות שלה מהאירועים האלה.")
         self.db.delete(cat)
         self.db.commit()
         logger.info(f"קטגוריה נמחקה: {cat.name_hebrew} (ID={cat.id})")

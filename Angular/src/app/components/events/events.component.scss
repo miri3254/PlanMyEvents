@@ -2567,3 +2567,26 @@
   align-items: center;
   margin: 0.5rem 0;
 }
+
+.seating-mismatch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+
+  i, span { color: var(--warning-dark); }
+}
+
+@media (max-width: 768px) {
+  .page-header .page-title {
+    flex: 0 0 auto;
+  }
+
+  .month-controls {
+    flex-wrap: wrap;
+  }
+}

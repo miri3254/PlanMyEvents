@@ -5,12 +5,14 @@ All dish/tray/list/status operations on an event go through here.
 """
 
 import math
+import re
 from datetime import datetime, time, timedelta
+from functools import cached_property
 
 from sqlalchemy.orm import Session
 
 from app.services.cost_rules import product_unit_price
-from app.services import stock_timing
+from app.services import guest_limits, stock_timing
 from app.services.kosher_rules import is_dish_allowed_in_menu, kosher_conflict_message
 from app.repositories.event_repo import EventRepository
 from app.repositories.dish_repo import DishRepository
@@ -28,7 +30,8 @@ from app.models.event import (
 from app.models.dish import Dish, DishIngredient
 from app.models.product import Product
 from app.models.tool import Tool
-from app.models.menu import MenuTemplate
+from app.models.menu import MenuCategory, MenuTemplate
+from app.services.menu_service import effective_quota
 from app.models.calculation import EventCalculationSnapshot
 from app.core.enums import EventStatus, AuditAction
 from app.core.constants import MIN_GUESTS, ALLOWED_STATUS_TRANSITIONS
@@ -213,7 +216,64 @@ class EventService:
             message = self._min_guests_warning(event.guest_count, menu_type, self._template_for(menu_type))
             if message:
                 warnings.append(message)
+            message = guest_limits.warning(self._guest_limit, event.guest_count)
+            if message:
+                warnings.append(message)
+            start = stock_timing.event_start(event)
+            if self._is_status(event, EventStatus.DRAFT) and start and start < datetime.now():
+                warnings.append(f"תאריך האירוע ({start:%d/%m/%Y}) כבר עבר.")
+            message = self._seating_warning(event)
+            if message:
+                warnings.append(message)
+            warnings.extend(self._quota_warnings(event))
         return warnings
+
+    @cached_property
+    def _guest_limit(self) -> int:
+        return guest_limits.get_limit(self.db)
+
+    @staticmethod
+    def _seating_warning(event: Event) -> str | None:
+        """Item 25: the places per side were typed for another guest count."""
+        total = 0
+        for side in event.seating_sides or []:
+            try:
+                total += int(float(side.get("places") or 0))
+            except (TypeError, ValueError, AttributeError):
+                continue
+        if total and total != (event.guest_count or 0):
+            return (f"סה\"כ המקומות בחלוקה לפי צד ({total}) שונה ממספר האורחים ({event.guest_count}). "
+                    f"אפשר לעדכן בעריכת האירוע, בכפתור 'התאמה למספר האורחים'.")
+        return None
+
+    def _quota_warnings(self, event: Event) -> list[str]:
+        """Item 33: more dishes than the category allows. Upgrades and gifts are extra by definition."""
+        counts: dict[int, int] = {}
+        for ed in event.dishes:
+            if ed.category_id and not ed.is_upgrade and not ed.is_gift:
+                counts[ed.category_id] = counts.get(ed.category_id, 0) + 1
+        warnings = []
+        for category_id, category in self._lookup_by_ids(MenuCategory, counts).items():
+            quota = effective_quota(category, event.guest_count or 0)
+            if quota and counts[category_id] > quota:
+                warnings.append(f"בקטגוריה '{category.name_hebrew}' אפשר לבחור עד {quota} מנות, ונבחרו {counts[category_id]}.")
+        return warnings
+
+    def _require_menu(self, menu_type: str) -> None:
+        """Item 9: an event must point at a menu that exists."""
+        if not self._template_for(menu_type):
+            raise AppException(422, f"התפריט '{menu_type}' לא קיים. יש לבחור תפריט מהרשימה.")
+
+    @staticmethod
+    def _valid_time(value: str | None) -> str | None:
+        """'9:05' → '09:05'; empty → None; anything that is not an hour of the day → 422."""
+        text = (value or "").strip()
+        if not text:
+            return None
+        match = re.fullmatch(r"(\d{1,2}):(\d{2})(?::\d{2})?", text)
+        if not match or int(match[1]) > 23 or int(match[2]) > 59:
+            raise AppException(422, f"שעת האירוע '{text}' לא תקינה. יש להזין שעה בין 00:00 ל־23:59.")
+        return f"{int(match[1]):02d}:{match[2]}"
 
     def _build_response(self, event: Event) -> dict:
         from app.models.menu import MenuCategory, MenuSubMeal
@@ -489,8 +549,9 @@ class EventService:
         return [self._build_response(e) for e in events]
 
     def create_event(self, data: EventCreate) -> dict:
-        # Validate min guests
         menu_type_val = data.menu_type
+        self._require_menu(menu_type_val)
+        data.event_time = self._valid_time(data.event_time)
         template = self.menu_repo.get_template_by_type(menu_type_val)
         # Resolve base price from template
         base_price = template.base_price_per_guest if template else None
@@ -538,6 +599,11 @@ class EventService:
         event = self._get_or_404(event_id)
         update_data = data.model_dump(exclude_unset=True, exclude={"owners", "selected_delivery_note_template_ids", "boxes", "driver_texts"})
         old_date = event.date
+        # Only a changed value is checked, so an older event with a bad one can still be edited.
+        if update_data.get("menu_type") and update_data["menu_type"] != str(event.menu_type):
+            self._require_menu(update_data["menu_type"])
+        if "event_time" in update_data and update_data["event_time"] != event.event_time:
+            update_data["event_time"] = self._valid_time(update_data["event_time"])
 
         logger.info(f"🔧 Update event {event_id}: {update_data}")
         logger.info(f"📋 Owners in request: {data.owners}")
@@ -632,6 +698,9 @@ class EventService:
         min_g = (template.min_guests if template and template.min_guests else MIN_GUESTS.get(menu_type, 1)) if menu_type else None
         warning = self._min_guests_warning(data.guest_count, menu_type, template) if menu_type else None
         warnings = [warning] if warning else []
+        unusual = guest_limits.warning(self._guest_limit, data.guest_count)
+        if unusual:
+            warnings.append(unusual)
         if not base and menu_type:
             warnings.append(f"לתפריט '{menu_type}' לא הוגדר מחיר לסועד.")
         return {
@@ -1075,6 +1144,8 @@ class EventService:
 
         self._recalc_total(event)
         self.db.commit()
+        self.db.expire(event, ["dishes"])
+        self._op_warnings.setdefault(event.id, []).extend(self._quota_warnings(event))
         return {"success": True, "message": f"נשמרו {len(saved)} מנות", "count": len(saved),
                 "warnings": self._op_warnings.pop(event.id, [])}
 
@@ -1170,14 +1241,16 @@ class EventService:
             messages.append("מועד הורדת המלאי כבר הגיע: באישור המלאי של האירוע יירד מיד"
                             + (" והאירוע ייסגר ('הסתיים')." if close and close <= now else "."))
         no_recipe = sorted({ed.dish.name for ed in event.dishes if ed.dish and not ed.dish.ingredients})
+        quota_warnings = self._quota_warnings(event)
         return {
             "event_id": event_id,
             "tool_shortages": tool_shortages,
             "food_shortages": food_shortages,
             "timing_messages": messages,
             "dishes_without_recipe": no_recipe,
+            "quota_warnings": quota_warnings,
             "stock_rule": stock_timing.describe(timing),
-            "has_issues": bool(tool_shortages or food_shortages or messages),
+            "has_issues": bool(tool_shortages or food_shortages or messages or quota_warnings),
         }
 
     def restore_stock(self, event_id: int) -> dict:

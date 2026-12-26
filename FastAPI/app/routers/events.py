@@ -352,14 +352,14 @@ def get_return_sheet_pdf(event_id: int, db: Session = Depends(get_db)):
     return _branded_pdf_response(event_id, db, lambda svc, e: svc.return_sheet_pdf(e), "delivery_return")
 
 @router.get("/{event_id}/waiter-pdf")
-def get_waiter_pdf(event_id: int, db: Session = Depends(get_db)):
+def get_waiter_pdf(event_id: int, all_meals: bool = False, db: Session = Depends(get_db)):
     """הוראות הגשה ועריכה למלצר: אולם, צדדים, עריכה, מנות עם כלים/סכו"ם/תוספות, מוצרים נלווים."""
-    return _branded_pdf_response(event_id, db, lambda svc, e: svc.serving_instructions_pdf(e), "serving_instructions")
+    return _branded_pdf_response(event_id, db, lambda svc, e: svc.serving_instructions_pdf(e, all_meals), "serving_instructions")
 
 @router.get("/{event_id}/catering-pdf")
-def get_catering_pdf(event_id: int, db: Session = Depends(get_db)):
+def get_catering_pdf(event_id: int, all_meals: bool = False, db: Session = Depends(get_db)):
     """רשימת אריזה (מחליפה את "סיכום אירוע"): אוכל, נלווים, מפות, כלים, ספייר, כלי מלצר, תוספות."""
-    return _branded_pdf_response(event_id, db, lambda svc, e: svc.packing_list_pdf(e), "packing_list")
+    return _branded_pdf_response(event_id, db, lambda svc, e: svc.packing_list_pdf(e, all_meals), "packing_list")
 
 @router.get("/{event_id}/shopping-pdf")
 def get_shopping_pdf(event_id: int, svc: EventService = Depends(_svc), db: Session = Depends(get_db)):

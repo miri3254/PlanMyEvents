@@ -74,7 +74,7 @@ describe('MenusComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('does not send a manual calculation profile when editing a menu', () => {
+  it('keeps the calculation type chosen for the menu when editing it', () => {
     const menu = makeMenuTemplate({ tablecloth_profile: 'shabbat' });
     component.openEditForm(menu);
     component.menuForm.name = 'שם חדש';
@@ -82,7 +82,7 @@ describe('MenusComponent', () => {
     component.submitForm();
     expect(mockMenuService.updateMenuTemplate).toHaveBeenCalledWith(1,
       jasmine.objectContaining({ name: 'שם חדש' }));
-    expect(mockMenuService.updateMenuTemplate.calls.mostRecent().args[1].hasOwnProperty('tablecloth_profile')).toBeFalse();
+    expect(mockMenuService.updateMenuTemplate.calls.mostRecent().args[1].tablecloth_profile).toBe('shabbat');
   });
 
   it('should load menus on init', () => {

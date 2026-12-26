@@ -748,3 +748,22 @@
 @media (prefers-reduced-motion: reduce) {
   .dash, .kpi, .tl-item, .action { animation: none; transition: none; }
 }
+
+.inv-negative {
+  display: block;
+  margin-top: 0.5rem;
+  color: var(--warning-dark);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 768px) {
+  .period-bar {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  :host ::ng-deep .period-select {
+    flex-wrap: wrap;
+    .p-togglebutton { padding: 0.45rem 0.5rem; white-space: nowrap; }
+  }
+}

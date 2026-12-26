@@ -1093,7 +1093,11 @@ export class DishesComponent implements OnInit, OnDestroy {
 
   handleDeleteDish(id: number): void {
     this.dishService.deleteDish(id)
-      .pipe(takeUntil(this.destroy$), catchError(() => EMPTY))
+      .pipe(takeUntil(this.destroy$), catchError(err => {
+        this.messageService.add({ severity: 'error', summary: 'המנה לא נמחקה', life: 9000,
+          detail: typeof err?.error?.detail === 'string' ? err.error.detail : 'מחיקת המנה נכשלה' });
+        return EMPTY;
+      }))
       .subscribe(() => {
         this.messageService.add({ severity: 'success', summary: 'הצלחה', detail: 'המנה נמחקה' });
         this.loadDishes();

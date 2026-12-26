@@ -50,3 +50,4 @@ Backend `FastAPI/tests/` (always `DATABASE_URL=sqlite://` before import): test_e
 Frontend: `*.spec.ts` beside each component (11). E2E Playwright in `Angular/tests/` covers event lifecycle plus catalog searches/views/forms, menus, dishes, dashboard, settings and backup with isolated API mocks; config supplies a local web server/base URL and runs Chromium, Firefox, and WebKit serially.
 
 2026-11-23: DishMenuMapping.default_serving_mode → EventDish.serving_mode → calc _menu_serving_mode/_resolve_serving_set; wizard free additions reuse EventDish/EventManualToolRow (GET/PUT manual-tools). Guarded local upgrade: scripts/apply_menu_serving_mode_migration.py.
+2026-12-26: services/usage_service.py (in-use check before delete), services/guest_limits.py (+ /app-settings/guest-warning), utils/rtl_text.py (RtlParagraph: Hebrew wrapping for every PDF), event_documents_service `meals/_shared_tools` (all-meals documents).

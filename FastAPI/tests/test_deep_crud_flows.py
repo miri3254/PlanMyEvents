@@ -7,6 +7,8 @@ validation paths are covered before a customer handoff.
 """
 
 import app.models  # noqa: F401 - registers all SQLAlchemy models
+from datetime import datetime, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -123,12 +125,19 @@ def create_dish(client, name="deep-dish", **overrides):
     return assert_ok(client.post("/api/dishes", json=payload), 201)
 
 
+def ensure_menu(client, name):
+    """Events must point at an existing menu (2026-12-26)."""
+    if client.get(f"/api/menus/by-type/{name}").status_code == 404:
+        profile = "shabbat" if name == "שבת" else "regular"
+        assert_ok(client.post("/api/menus", json={"name": name, "menu_type": name, "tablecloth_profile": profile, "kosher_type": "בשרי"}), 200, 201)
+
+
 def create_event(client, name="deep-event", **overrides):
     payload = {
         "name": name,
         "event_category": "qa-category",
         "menu_type": "qa-menu",
-        "date": "2026-12-15T20:00:00",
+        "date": f"{(datetime.now() + timedelta(days=30)):%Y-%m-%d}T20:00:00",
         "event_time": "20:00",
         "address": "1 QA Street",
         "city": "QA City",
@@ -145,6 +154,7 @@ def create_event(client, name="deep-event", **overrides):
         "boxes": [{"box_type": "small", "quantity": 2, "notes": "qa boxes"}],
     }
     payload.update(overrides)
+    ensure_menu(client, payload["menu_type"])
     return assert_ok(client.post("/api/events", json=payload), 201)
 
 
@@ -466,7 +476,8 @@ def test_event_full_crud_with_dishes_trays_calculations_lists_and_pdfs(client):
     )
 
     assert_ok(client.get(f"/api/events/{event_id}"), 200)
-    ranged = assert_ok(client.get("/api/events/range", params={"start": "2026-12-01", "end": "2026-12-31"}), 200)
+    ranged = assert_ok(client.get("/api/events/range", params={
+        "start": f"{datetime.now():%Y-%m-%d}", "end": f"{(datetime.now() + timedelta(days=60)):%Y-%m-%d}"}), 200)
     assert any(row["id"] == event_id for row in ranged)
 
     event = assert_ok(

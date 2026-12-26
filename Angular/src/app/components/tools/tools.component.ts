@@ -432,8 +432,8 @@ export class ToolsComponent implements OnInit, OnDestroy {
               this.messageService.add({
                 severity: 'error',
                 summary: 'שגיאה',
-                detail: 'מחיקת הכלי נכשלה',
-                life: 3000
+                detail: typeof error?.error?.detail === 'string' ? error.error.detail : 'מחיקת הכלי נכשלה',
+                life: 9000
               });
               return EMPTY;
             })
@@ -474,20 +474,19 @@ export class ToolsComponent implements OnInit, OnDestroy {
                 this.messageService.add({
                   severity: 'error',
                   summary: 'שגיאה',
-                  detail: 'מחיקת הכלים נכשלה',
-                  life: 3000
+                  detail: typeof error?.error?.detail === 'string' ? error.error.detail : 'מחיקת הכלים נכשלה',
+                  life: 9000
                 });
                 return EMPTY;
               })
             )
-            .subscribe(() => {
+            .subscribe(result => {
               this.selectedTools = [];
-              this.messageService.add({
-                severity: 'success',
-                summary: 'הצלחה',
-                detail: 'הכלים נמחקו בהצלחה',
-                life: 3000
-              });
+              // Tools in use stay: the server says which ones (item 11).
+              const partial = (result?.deleted_count ?? ids.length) < ids.length;
+              this.messageService.add(partial
+                ? { severity: 'warn', summary: 'חלק מהכלים לא נמחקו', detail: result.message, life: 9000 }
+                : { severity: 'success', summary: 'הצלחה', detail: 'הכלים נמחקו בהצלחה', life: 3000 });
               this.loadTools();
             });
         } else {
@@ -499,8 +498,8 @@ export class ToolsComponent implements OnInit, OnDestroy {
                 this.messageService.add({
                   severity: 'error',
                   summary: 'שגיאה',
-                  detail: 'מחיקת הכלי נכשלה',
-                  life: 3000
+                  detail: typeof error?.error?.detail === 'string' ? error.error.detail : 'מחיקת הכלי נכשלה',
+                  life: 9000
                 });
                 return EMPTY;
               })
