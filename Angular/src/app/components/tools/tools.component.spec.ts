@@ -8,6 +8,7 @@ import { ApiToolService } from '../../services/api-tool.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
 import { ExcelExportService } from '../../services/excel-export.service';
 import { ConfirmationService, MessageService } from 'primeng/api';
+import { ApiSaveCheckService } from '../../services/api-save-check.service';
 import { Tool } from '../../core/models';
 
 const makeTool = (overrides: Partial<Tool> = {}): Tool => ({
@@ -54,6 +55,7 @@ describe('ToolsComponent', () => {
         { provide: ApiToolService, useValue: mockToolService },
         { provide: ApiLookupService, useValue: mockLookupService },
         { provide: ExcelExportService, useValue: mockExcelService },
+        { provide: ApiSaveCheckService, useValue: { confirmThen: (_c: unknown, _checks: unknown, save: () => void) => save() } },
         ConfirmationService,
         MessageService
       ]

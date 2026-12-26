@@ -31,7 +31,10 @@ from app.routers.document_texts import router as document_texts_router
 from app.routers.serving_templates import router as serving_templates_router
 from app.routers.app_settings import router as app_settings_router
 from app.services.unit_conversion_service import UnitConversionService
-from app.utils.errors import AppException, app_exception_handler
+from app.utils.errors import (
+    AppException, RequestValidationError, StarletteHTTPException,
+    app_exception_handler, http_exception_handler, validation_exception_handler,
+)
 from app.utils.app_logging import logger
 
 
@@ -83,6 +86,8 @@ app.add_middleware(
 
 # ── Exception handler ────────────────────────────────────────────────
 app.add_exception_handler(AppException, app_exception_handler)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 
 # ── Routers ──────────────────────────────────────────────────────────
 API_PREFIX = "/api"

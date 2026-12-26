@@ -32,6 +32,7 @@ from app.schemas.event import (
 from app.schemas.common import SuccessResponse, BulkOperationResponse
 from app.models.event import DeliveryNoteTemplate, Event
 from app.utils.pdf_generator import generate_shopping_pdf
+from app.utils.validation_messages import with_reason
 from app.services.event_documents_service import EventDocumentsService
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -44,7 +45,7 @@ def _branded_pdf_response(event_id: int, db: Session, render, prefix: str) -> St
     try:
         buffer = render(EventDocumentsService(db), event)
     except FileNotFoundError as e:
-        raise HTTPException(status_code=500, detail=f"שגיאה בהגדרת פונט: {str(e)}")
+        raise HTTPException(status_code=500, detail=with_reason("שגיאה בהגדרת פונט", e))
     date_part = event.date.strftime("%d-%m-%Y") if event.date else ""
     filename = f"{prefix}_{event.name.replace(' ', '_').replace('/', '-')}_{date_part}.pdf"
     return StreamingResponse(buffer, media_type="application/pdf", headers={
@@ -398,9 +399,9 @@ def get_shopping_pdf(event_id: int, svc: EventService = Depends(_svc), db: Sessi
             event_sequence_color=event_sequence_color,
         )
     except FileNotFoundError as e:
-        raise HTTPException(status_code=500, detail=f"שגיאה בהגדרת פונט: {str(e)}")
+        raise HTTPException(status_code=500, detail=with_reason("שגיאה בהגדרת פונט", e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"שגיאה ביצירת PDF: {str(e)}")
+        raise HTTPException(status_code=500, detail=with_reason("שגיאה ביצירת PDF", e))
 
     safe_event_name = event.name.replace(" ", "_").replace("/", "-")
     filename = f"shopping_list_{safe_event_name}_{event_date_formatted.replace('/', '-')}.pdf"

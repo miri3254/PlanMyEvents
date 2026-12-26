@@ -7,6 +7,7 @@ import { ProductsComponent } from './products.component';
 import { ApiProductService } from '../../services/api-product.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
 import { ConfirmationService, MessageService } from 'primeng/api';
+import { ApiSaveCheckService } from '../../services/api-save-check.service';
 
 describe('ProductsComponent', () => {
   let component: ProductsComponent;
@@ -40,6 +41,7 @@ describe('ProductsComponent', () => {
       providers: [
         { provide: ApiProductService, useValue: mockProductService },
         { provide: ApiLookupService, useValue: mockLookupService },
+        { provide: ApiSaveCheckService, useValue: { confirmThen: (_c: unknown, _checks: unknown, save: () => void) => save() } },
         ConfirmationService,
         MessageService
       ]

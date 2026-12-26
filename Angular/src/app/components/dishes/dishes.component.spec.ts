@@ -14,6 +14,7 @@ import { ApiMenuService } from '../../services/api-menu.service';
 import { ApiServingTemplateService } from '../../services/api-serving-template.service';
 import { UnitConversionService } from '../../core/services/unit-conversion.service';
 import { ConfirmationService, MessageService } from 'primeng/api';
+import { ApiSaveCheckService } from '../../services/api-save-check.service';
 import { Dish } from '../../core/models';
 
 const makeDish = (overrides: Partial<Dish> = {}): Dish => ({
@@ -103,6 +104,7 @@ describe('DishesComponent', () => {
         { provide: ApiEventService, useValue: mockEventService },
         { provide: ApiMenuService, useValue: mockMenuService },
         { provide: UnitConversionService, useValue: mockUnitConversionService },
+        { provide: ApiSaveCheckService, useValue: { confirmThen: (_c: unknown, _checks: unknown, save: () => void) => save() } },
         ConfirmationService,
         MessageService
       ]

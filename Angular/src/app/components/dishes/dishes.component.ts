@@ -1,5 +1,5 @@
 import { WorkbookPreset } from '../../core/models/api.models';
-import { Component, OnInit, OnDestroy, ViewChild } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -12,6 +12,8 @@ import { QUANTITY_BASIS_OPTIONS } from '../../shared/serving-templates/serving-t
 import { ApiProductService } from '../../services/api-product.service';
 import { ApiToolService } from '../../services/api-tool.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
+import { ApiSaveCheckService } from '../../services/api-save-check.service';
+import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiEventService } from '../../services/api-event.service';
 import { ApiMenuService } from '../../services/api-menu.service';
 import { UnitConversionService } from '../../core/services/unit-conversion.service';
@@ -173,6 +175,8 @@ export class DishesComponent implements OnInit, OnDestroy {
   
   // Unit conversion cache
   unitConversions: UnitConversion[] = [];
+
+  private readonly saveCheck = inject(ApiSaveCheckService);
 
   constructor(
     private route: ActivatedRoute,
@@ -1040,6 +1044,13 @@ export class DishesComponent implements OnInit, OnDestroy {
       return;
     }
 
+    this.saveCheck.confirmThen(this.confirmationService,
+      [{ kind: 'dish', item_id: this.editingDish.id, name: this.editingDish.name }], () => this.sendDish());
+  }
+
+  private sendDish(): void {
+    if (!this.editingDish) return;
+
     // Warning for empty products (not blocking)
     const hasProducts = this.editingDish.ingredients.some(i => i.productId);
     if (!hasProducts && this.editingDish.ingredients.length === 0) {
@@ -1064,7 +1075,7 @@ export class DishesComponent implements OnInit, OnDestroy {
         takeUntil(this.destroy$),
         catchError(error => {
           console.error('Error saving dish:', error);
-          this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: typeof error?.error?.detail === 'string' ? error.error.detail : 'שמירת המנה נכשלה' });
+          this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: apiErrorMessage(error, 'שמירת המנה נכשלה') });
           return EMPTY;
         })
       )

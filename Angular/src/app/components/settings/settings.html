@@ -67,6 +67,21 @@
     <p-card styleClass="mb-4">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
+          <i class="pi pi-box mr-2 text-primary"></i>
+          <span class="font-bold text-lg">אזהרה על מלאי חריג</span>
+        </div>
+      </ng-template>
+      <p class="text-600 mb-3">כשמזינים כמות במלאי מעל המספר הזה, תופיע שאלה לפני השמירה, למקרה שנוספה ספרה בטעות. אפשר לשמור בכל זאת.</p>
+      <div class="stock-timing-row">
+        <p-inputNumber [(ngModel)]="stockWarningLimit" [min]="1" [max]="1000000000" inputStyleClass="stock-timing-hours"></p-inputNumber>
+        <span>ביחידת המלאי של הפריט</span>
+        <p-button label="שמירה" icon="pi pi-save" [disabled]="!stockWarningLimit" (onClick)="saveStockWarning()"></p-button>
+      </div>
+    </p-card>
+
+    <p-card styleClass="mb-4">
+      <ng-template pTemplate="header">
+        <div class="flex align-items-center p-3">
           <i class="pi pi-tags mr-2 text-primary"></i>
           <span class="font-bold text-lg">קטגוריות אירועים</span>
         </div>

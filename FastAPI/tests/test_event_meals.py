@@ -38,7 +38,7 @@ def test_second_meal_copies_event_and_keeps_own_menu(db):
     svc = EventService(db)
     first = svc.create_event(EventCreate(name="שבת חתן כהן", menu_type="ליל שבת", date=datetime(2026, 12, 25, 18),
                                          event_time="18:30", guest_count=100, city="בני ברק", is_real_dishes=True,
-                                         owners=[EventOwnerCreate(name="כהן", phone="050")]))
+                                         owners=[EventOwnerCreate(name="כהן", phone="050-1234567")]))
     assert first["meals"] == [] and first["meals_total_price"] is None
 
     second = svc.create_meal(first["id"], EventMealCreate(menu_type="שבת יום", guest_count=80,

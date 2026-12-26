@@ -20,6 +20,7 @@ import {
   ReceiptScanDialogResult,
   ScannedItem
 } from './receipt-scan-dialog.types';
+import { apiErrorMessage } from '../../core/utils/api-error.util';
 
 // PDF.js worker is copied from node_modules into assets by angular.json (same version as the library).
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'assets/pdfjs/pdf.worker.min.mjs';
@@ -116,7 +117,7 @@ export class ReceiptScanDialogComponent implements OnInit, OnDestroy {
           error: (error: any) => {
             console.error('Error scanning receipt:', error);
             // Extract error message from backend response
-            this.errorMessage = error?.error?.detail || error?.message || 'שגיאה בסריקת הקבלה';
+            this.errorMessage = apiErrorMessage(error, 'שגיאה בסריקת הקבלה');
             this.isLoading = false;
           }
         });

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, EMPTY, forkJoin, of } from 'rxjs';
@@ -12,6 +12,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Tool } from '../../core/models';
 import { ApiToolService } from '../../services/api-tool.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
+import { ApiSaveCheckService } from '../../services/api-save-check.service';
+import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiTool, ToolCreate, ToolUpdate, LookupValue } from '../../core/models/api.models';
 
 const FALLBACK_INVENTORY_STATUSES = ['במלאי', 'מלאי נמוך', 'אין במלאי'];
@@ -126,6 +128,8 @@ export class ToolsComponent implements OnInit, OnDestroy {
   private inventoryStatusValues: string[] = [...FALLBACK_INVENTORY_STATUSES];
   private categoryValues: string[] = [...FALLBACK_TOOL_CATEGORIES];
   private subCategoryValues: string[] = [...FALLBACK_TOOL_SUB_CATEGORIES];
+
+  private readonly saveCheck = inject(ApiSaveCheckService);
 
   constructor(
     private toolService: ApiToolService,
@@ -533,6 +537,7 @@ export class ToolsComponent implements OnInit, OnDestroy {
     this.submitted = true;
 
     if (!this.tool.name?.trim()) {
+      this.messageService.add({ severity: 'warn', summary: 'חסר מידע', detail: 'יש למלא שם כלי' });
       return;
     }
 
@@ -549,6 +554,13 @@ export class ToolsComponent implements OnInit, OnDestroy {
       ? this.mapToolToUpdatePayload(this.tool)
       : this.mapToolToCreatePayload(this.tool);
 
+    this.saveCheck.confirmThen(this.confirmationService, [{
+      kind: 'tool', item_id: this.tool.id, name: this.tool.name, stock: payload.quantity_in_stock, sub_category: this.tool.subCategory
+    }], () => this.sendTool(payload));
+  }
+
+  private sendTool(payload: ToolCreate | ToolUpdate): void {
+    const isUpdate = !!this.tool.id;
     const request$ = isUpdate
       ? this.toolService.updateTool(this.tool.id, payload as ToolUpdate)
       : this.toolService.createTool(payload as ToolCreate);
@@ -561,8 +573,8 @@ export class ToolsComponent implements OnInit, OnDestroy {
           this.messageService.add({
             severity: 'error',
             summary: 'שגיאה',
-            detail: 'שמירת הכלי נכשלה',
-            life: 3000
+            detail: apiErrorMessage(error, 'שמירת הכלי נכשלה'),
+            life: 7000
           });
           return EMPTY;
         })
@@ -642,6 +654,12 @@ export class ToolsComponent implements OnInit, OnDestroy {
       this.stockCount.reset();
       return;
     }
+    this.saveCheck.confirmThen(this.confirmationService,
+      changes.map(change => ({ kind: 'tool' as const, item_id: change.id, stock: change.quantity })),
+      () => this.sendStockCount(changes));
+  }
+
+  private sendStockCount(changes: { id: number; quantity: number }[]): void {
     this.isSavingStock = true;
     forkJoin(changes.map(change =>
       this.toolService.updateTool(change.id, { quantity_in_stock: change.quantity }).pipe(
@@ -672,8 +690,18 @@ export class ToolsComponent implements OnInit, OnDestroy {
   }
 
   onRowEditSave(tool: Tool): void {
+    const payload = this.mapToolToUpdatePayload(tool);
+    this.saveCheck.confirmThen(this.confirmationService, [{
+      kind: 'tool', item_id: tool.id, name: tool.name, stock: payload.quantity_in_stock, sub_category: tool.subCategory
+    }], () => this.sendToolRow(tool, payload), () => {
+      const idx = this.filteredTools.findIndex(item => item.id === tool.id);
+      if (idx > -1) this.onRowEditCancel(tool, idx);
+    });
+  }
+
+  private sendToolRow(tool: Tool, payload: ToolUpdate): void {
     delete this.clonedTools[tool.id];
-    this.toolService.updateTool(tool.id, this.mapToolToUpdatePayload(tool))
+    this.toolService.updateTool(tool.id, payload)
       .pipe(
         takeUntil(this.destroy$),
         catchError(error => {
@@ -681,8 +709,8 @@ export class ToolsComponent implements OnInit, OnDestroy {
           this.messageService.add({
             severity: 'error',
             summary: 'שגיאה',
-            detail: 'עדכון הכלי נכשל',
-            life: 3000
+            detail: apiErrorMessage(error, 'עדכון הכלי נכשל'),
+            life: 7000
           });
           return EMPTY;
         })

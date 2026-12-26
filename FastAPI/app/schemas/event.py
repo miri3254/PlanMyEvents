@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Any, Optional, List, Literal
 from datetime import datetime
 
+from app.schemas.names import RequiredName
+
 
 # ─── Owner ────────────────────────────────────────────────────────────
 
@@ -177,7 +179,7 @@ class EventTrayResponse(BaseModel):
 # ─── Event ────────────────────────────────────────────────────────────
 
 class EventCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
+    name: RequiredName
     event_category: Optional[str] = Field(None, min_length=1, max_length=100)
     menu_type: str
     date: datetime
@@ -230,7 +232,7 @@ class EventCreate(BaseModel):
 
 
 class EventUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    name: Optional[RequiredName] = None
     event_category: Optional[str] = Field(None, min_length=1, max_length=100)
     menu_type: Optional[str] = None
     status: Optional[str] = None

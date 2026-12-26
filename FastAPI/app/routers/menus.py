@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.schemas.names import RequiredName
 from app.services.menu_service import MenuService
 
 router = APIRouter(prefix="/menus", tags=["menus"])
@@ -30,7 +31,7 @@ class TableSettingItemSchema(BaseModel):
 
 class MenuTemplateCreateSchema(BaseModel):
     table_setting_items: Optional[list[TableSettingItemSchema]] = None
-    name: str
+    name: RequiredName
     description: Optional[str] = None
     min_guests: int = 1
     base_price_per_guest: Optional[float] = None
@@ -43,7 +44,7 @@ class MenuTemplateCreateSchema(BaseModel):
 
 class MenuTemplateUpdateSchema(BaseModel):
     table_setting_items: Optional[list[TableSettingItemSchema]] = None
-    name: Optional[str] = None
+    name: Optional[RequiredName] = None
     description: Optional[str] = None
     min_guests: Optional[int] = None
     base_price_per_guest: Optional[float] = None
@@ -56,8 +57,8 @@ class MenuTemplateUpdateSchema(BaseModel):
 class MenuCategoryCreateSchema(BaseModel):
     template_id: Optional[int] = None
     sub_meal_id: Optional[int] = None
-    name: str
-    name_hebrew: str
+    name: RequiredName
+    name_hebrew: RequiredName
     description: Optional[str] = None
     display_order: int = 0
     quota: Optional[int] = None
@@ -71,8 +72,8 @@ class MenuCategoryCreateSchema(BaseModel):
 class MenuCategoryUpdateSchema(BaseModel):
     template_id: Optional[int] = None
     sub_meal_id: Optional[int] = None
-    name: Optional[str] = None
-    name_hebrew: Optional[str] = None
+    name: Optional[RequiredName] = None
+    name_hebrew: Optional[RequiredName] = None
     description: Optional[str] = None
     display_order: Optional[int] = None
     quota: Optional[int] = None
@@ -101,14 +102,14 @@ class DishMappingUpdateSchema(BaseModel):
 
 class SubMealCreateSchema(BaseModel):
     template_id: int
-    name: str
+    name: RequiredName
     display_order: int = 0
     is_splittable: bool = False
     split_extra_charge: Optional[float] = None
 
 
 class SubMealUpdateSchema(BaseModel):
-    name: Optional[str] = None
+    name: Optional[RequiredName] = None
     display_order: Optional[int] = None
     is_splittable: Optional[bool] = None
     split_extra_charge: Optional[float] = None

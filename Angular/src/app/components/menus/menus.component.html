@@ -497,7 +497,7 @@
         label="הוסף סעודה"
         icon="pi pi-check"
         [loading]="subMealFormSubmitting"
-        [disabled]="!subMealForm.name"
+        [disabled]="!subMealForm.name.trim()"
         (onClick)="submitSubMealForm()">
       </p-button>
     </ng-template>

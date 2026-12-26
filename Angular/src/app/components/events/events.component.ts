@@ -28,6 +28,7 @@ import { InstructionTextComponent } from '../../shared/instruction-text/instruct
 import { ApiEventService } from '../../services/api-event.service';
 import { ApiProductService } from '../../services/api-product.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
+import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiMenuService } from '../../services/api-menu.service';
 import { ApiToolService } from '../../services/api-tool.service';
 import { MenuTemplate } from '../../models/menu.model';
@@ -1591,7 +1592,7 @@ export class EventsComponent implements OnInit, OnDestroy {
             this.messageService.add({
               severity: 'error',
               summary: 'שגיאה',
-              detail: error?.message || 'מחיקת האירוע נכשלה'
+              detail: apiErrorMessage(error, 'מחיקת האירוע נכשלה')
             });
           }
         });
@@ -1789,7 +1790,7 @@ export class EventsComponent implements OnInit, OnDestroy {
           severity: 'error',
           summary: isCreate ? 'שגיאה ביצירת אירוע' : 'שגיאה בעדכון אירוע',
           detail: this.extractErrorMessage(error),
-          life: 5000
+          life: 9000
         });
         this.eventFormSubmitting = false;
       }
@@ -2130,7 +2131,7 @@ export class EventsComponent implements OnInit, OnDestroy {
           this.messageService.add({
             severity: 'error',
             summary: 'שגיאה',
-            detail: error?.message || 'עדכון סטטוס נכשל'
+            detail: apiErrorMessage(error, 'עדכון סטטוס נכשל')
           });
           this.statusUpdating = false;
         }
@@ -2619,7 +2620,7 @@ export class EventsComponent implements OnInit, OnDestroy {
       },
       error: error => {
         this.mealSaving = false;
-        this.messageService.add({ severity: 'error', summary: 'לא ניתן להוסיף סעודה', detail: error?.error?.detail || '', life: 4000 });
+        this.messageService.add({ severity: 'error', summary: 'לא ניתן להוסיף סעודה', detail: apiErrorMessage(error, 'אירעה שגיאה. אפשר לנסות שוב.'), life: 7000 });
       },
     });
   }
@@ -2821,40 +2822,10 @@ export class EventsComponent implements OnInit, OnDestroy {
     return `${year}-${month}-${day}T12:00:00.000Z`;
   }
 
-  /**
-   * חילוץ הודעת שגיאה ברורה מתוך תגובת API
-   * מנסה למצוא הודעה מפורשת מה-server ואם לא, מחזירה הודעה כללית
-   */
+  /** The server's Hebrew text when there is one, otherwise a general message. */
   private extractErrorMessage(error: any): string {
-    // בדוק תגובת HTTP עם מפתח detail (מFormats טיפיים של FastAPI)
-    if (error?.error?.detail) {
-      return error.error.detail;
-    }
-    
-    // בדוק גם message
-    if (error?.error?.message) {
-      return error.error.message;
-    }
-    
-    // בדוק standard error message
-    if (error?.message) {
-      return error.message;
-    }
-    
-    // בדוק status code להודעה טובה יותר
-    if (error?.status === 400) {
-      return 'בדוקו את הנתונים שהוזנו (ודאו שקיימים מינימום סועדים לסוג התפריט)';
-    }
-    
-    if (error?.status === 404) {
-      return 'האירוע לא נמצא בשרת';
-    }
-    
-    if (error?.status === 500) {
-      return 'שגיאה בשרת - אנא נסו שוב מאוחר יותר';
-    }
-    
-    // הודעת default
-    return 'אירעה שגיאה בעת השמירה. אנא בדקו את הנתונים ונסו שוב.';
+    return apiErrorMessage(error, error?.status === 404
+      ? 'האירוע לא נמצא בשרת'
+      : 'אירעה שגיאה בעת השמירה. אנא בדקו את הנתונים ונסו שוב.');
   }
 }

@@ -2,7 +2,7 @@ import { RouterLink } from '@angular/router';
 import { ApiToolService } from '../../services/api-tool.service';
 import { ApiTool } from '../../core/models/api.models';
 import { TableSettingItem, TableclothProfile } from '../../models/menu.model';
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, takeUntil, take } from 'rxjs';
@@ -25,6 +25,8 @@ import { DividerModule } from 'primeng/divider';
 import { MessageService, ConfirmationService } from 'primeng/api';
 
 import { ApiMenuService } from '../../services/api-menu.service';
+import { ApiSaveCheckService } from '../../services/api-save-check.service';
+import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiDishService } from '../../services/api-dish.service';
 import {
   MenuTemplate,
@@ -146,6 +148,8 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   private readonly destroy$ = new Subject<void>();
 
+  private readonly saveCheck = inject(ApiSaveCheckService);
+
   constructor(
     private readonly toolService: ApiToolService,
     private readonly menuService: ApiMenuService,
@@ -241,6 +245,12 @@ export class MenusComponent implements OnInit, OnDestroy {
   submitForm(): void {
     if (!this.isFormValid()) return;
 
+    this.saveCheck.confirmThen(this.confirmationService,
+      [{ kind: 'menu', item_id: this.menuFormMode === 'create' ? null : this.menuForm.id, name: this.menuForm.name }],
+      () => this.sendMenu());
+  }
+
+  private sendMenu(): void {
     this.menuFormSubmitting = true;
 
     if (this.menuFormMode === 'create') {
@@ -274,7 +284,7 @@ export class MenusComponent implements OnInit, OnDestroy {
             this.messageService.add({
               severity: 'error',
               summary: 'שגיאה',
-              detail: err?.message || 'יצירת תפריט נכשלה'
+              detail: apiErrorMessage(err, 'יצירת תפריט נכשלה')
             });
             this.menuFormSubmitting = false;
           }
@@ -311,7 +321,7 @@ export class MenusComponent implements OnInit, OnDestroy {
             this.messageService.add({
               severity: 'error',
               summary: 'שגיאה',
-              detail: err?.message || 'עדכון תפריט נכשל'
+              detail: apiErrorMessage(err, 'עדכון תפריט נכשל')
             });
             this.menuFormSubmitting = false;
           }
@@ -746,7 +756,7 @@ export class MenusComponent implements OnInit, OnDestroy {
   }
 
   submitSubMealForm(): void {
-    if (!this.selectedMenu?.id || !this.subMealForm.name) return;
+    if (!this.selectedMenu?.id || !this.subMealForm.name?.trim()) return;
 
     this.subMealFormSubmitting = true;
     const payload = {
@@ -776,7 +786,7 @@ export class MenusComponent implements OnInit, OnDestroy {
           this.messageService.add({
             severity: 'error',
             summary: 'שגיאה',
-            detail: err?.message || 'הוספת סעודה נכשלה'
+            detail: apiErrorMessage(err, 'הוספת סעודה נכשלה')
           });
           this.subMealFormSubmitting = false;
         }
@@ -873,7 +883,7 @@ export class MenusComponent implements OnInit, OnDestroy {
           this.messageService.add({
             severity: 'error',
             summary: 'שגיאה',
-            detail: err?.message || (isEdit ? 'עדכון קטגוריה נכשל' : 'הוספת קטגוריה נכשלה')
+            detail: apiErrorMessage(err, isEdit ? 'עדכון קטגוריה נכשל' : 'הוספת קטגוריה נכשלה')
           });
           this.categoryFormSubmitting = false;
         }
