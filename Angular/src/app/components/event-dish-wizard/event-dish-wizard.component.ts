@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subject, takeUntil, forkJoin } from 'rxjs';
 
 import { ButtonModule } from 'primeng/button';
@@ -19,8 +19,10 @@ import { MessageService } from 'primeng/api';
 import { ApiEventService } from '../../services/api-event.service';
 import { ApiDishService } from '../../services/api-dish.service';
 import { ApiToolService } from '../../services/api-tool.service';
+import { ApiDessertService } from '../../services/api-dessert.service';
+import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiMenuService } from '../../services/api-menu.service';
-import { ApiEvent, EventDishCreate, ApiEventDish, DishServingSet, ApiDish, ApiTool, EventCalculationSummary, OtherDrink } from '../../core/models/api.models';
+import { ApiEvent, EventDishCreate, ApiEventDish, DishServingSet, ApiDish, ApiTool, EventCalculationSummary, EventDessertOption, EventDessertsUpdate, OtherDrink } from '../../core/models/api.models';
 import { MenuTemplate, MenuSubMeal, MenuCategory, DishMenuMapping, CategoryDishesResponse } from '../../models/menu.model';
 
 // ============================================
@@ -63,7 +65,8 @@ export interface WizardStep {
     ProgressBarModule,
     InputNumberModule,
     SelectModule,
-    PrimeTemplate
+    PrimeTemplate,
+    RouterLink
   ],
   providers: [MessageService],
   templateUrl: './event-dish-wizard.component.html',
@@ -184,10 +187,42 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     this.saveCalcSettings();
   }
 
-  setDessertsEnabled(enabled: boolean): void {
-    if (!this.calcSummary?.settings) return;
-    this.calcSummary.settings.desserts_enabled = enabled;
-    this.saveCalcSettings();
+  /** Only the ticked desserts of this event (user 2026-12-26); the list itself is edited in Settings. */
+  toggleDessert(option: EventDessertOption, selected: boolean): void {
+    option.selected = selected;
+    if (!selected) option.manual = false;
+    this.saveDessertChoice();
+  }
+
+  /** Empty = back to the computed quantity. */
+  setDessertQuantity(option: EventDessertOption, value: number | string | null): void {
+    option.manual = value !== null && value !== '';
+    if (option.manual) option.quantity = Math.max(0, Math.round(Number(value)));
+    this.saveDessertChoice();
+  }
+
+  private saveDessertChoice(): void {
+    const chosen = (this.calcSummary?.desserts?.options || []).filter(o => o.selected);
+    this.saveDesserts({
+      enabled: true,
+      selected_ids: chosen.map(o => o.id),
+      quantities: Object.fromEntries(chosen.filter(o => o.manual).map(o => [o.id, o.quantity])),
+    });
+  }
+
+  /** Only `enabled` = keep what the event chose before; an event that never chose gets the Settings defaults. */
+  saveDesserts(update: EventDessertsUpdate): void {
+    if (!this.calcSummary || !this.editable || this.calcSaving) return;
+    this.calcSaving = true;
+    this.dessertService.updateEventDesserts(this.eventId, update).pipe(takeUntil(this.destroy$)).subscribe({
+      next: summary => { this.calcSummary = summary; this.calcSaving = false; },
+      error: error => {
+        this.calcSaving = false;
+        this.calcSummary = null; // show what is really saved, not the failed change
+        this.ensureCalcSummary();
+        this.messageService.add({ severity: 'error', summary: 'שמירת הקינוחים נכשלה', detail: apiErrorMessage(error, 'יש לנסות שוב') });
+      },
+    });
   }
 
   get otherDrinks(): OtherDrink[] {
@@ -272,6 +307,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     private dishService: ApiDishService,
     private menuService: ApiMenuService,
     private toolService: ApiToolService,
+    private dessertService: ApiDessertService,
     private messageService: MessageService
   ) {}
 

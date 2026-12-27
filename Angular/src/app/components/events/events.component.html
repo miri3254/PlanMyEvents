@@ -495,6 +495,7 @@
             <dl class="ov-list">
               <div *ngIf="selectedEvent.basePricePerGuest"><dt>מחיר תפריט לסועד</dt><dd>&#x20AA;{{ selectedEvent.basePricePerGuest | number:'1.0-0' }}</dd></div>
               <div *ngIf="selectedEvent.isRealDishes && selectedEvent.realDishesExtraPerGuest"><dt>תוספת כלים אמיתיים</dt><dd>+&#x20AA;{{ selectedEvent.realDishesExtraPerGuest | number:'1.0-0' }} לסועד</dd></div>
+              <div *ngIf="calculationSummary?.desserts?.client_charge"><dt>קינוחים</dt><dd>+&#x20AA;{{ calculationSummary?.desserts?.client_charge | number:'1.0-0' }}</dd></div>
               <div *ngIf="selectedEvent.calculatedPrice"><dt>מחיר מחושב</dt><dd class="pricing-calculated">&#x20AA;{{ selectedEvent.calculatedPrice | number:'1.0-0' }}</dd></div>
               <div *ngIf="selectedEvent.finalPrice"><dt>מחיר סופי</dt><dd class="pricing-final">&#x20AA;{{ selectedEvent.finalPrice | number:'1.0-0' }}</dd></div>
               <div *ngIf="selectedEvent.discountPercent && selectedEvent.discountPercent > 0"><dt>הנחה</dt><dd class="pricing-discount">

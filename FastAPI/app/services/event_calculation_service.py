@@ -28,6 +28,8 @@ from app.models.event import Event, EventDish, EventTraySelection
 from app.models.product import Product
 from app.core.enums import UnitType
 from app.services.cost_rules import product_unit_price
+from app.services import dessert_rules
+from app.services.dessert_service import DessertService
 from app.services.drink_rules import DRINK_TYPES, drink_quantity
 from app.services.tablecloth_rules import calculate_tablecloths, LEGACY_PROFILES
 from app.services.roll_rules import calculate_rolls
@@ -61,7 +63,6 @@ def tablecloth_rows(split: dict | None, main_shape: str) -> list[dict]:
     rows += [{"shape": main_shape, "quantity": int(row.get("quantity") or 0), "mode": "add",
               "name": str(row.get("name") or "מפה נוספת").strip()} for row in split.get("extra") or []]
     return rows
-DESSERT_TYPES = ["מוס", "פחזנייה", "טארטלטים", "מקרונים"]  # caterer list; products matched by name
 BASIS_LABELS = {"table": "לפי שולחנות", "event": "לאירוע", "guest": "לפי סועדים", "dish_unit": "לפי יחידות מנה",
                 "place_setting": "לפי מקומות ערוכים", "serving_group": "כלי לכל 8 ערוכים",
                 "auto": "אוטומטי לפי צורת ההגשה"}
@@ -91,11 +92,19 @@ class EventCalculationService:
     def update_settings(self, event_id: int, data: EventCalculationSettingsUpdate) -> EventCalculationSettings:
         settings = self.get_settings(event_id, create=True)
         payload = data.model_dump(exclude_unset=True)
+        if payload.get("desserts_enabled") and not settings.desserts_enabled:
+            self.enable_desserts(event_id)
         for key, value in payload.items():
             if hasattr(settings, key):
                 setattr(settings, key, value)
         self.db.flush()
         return settings
+
+    def enable_desserts(self, event_id: int) -> None:
+        """Desserts added to an already approved event use, and keep, the Settings of that moment."""
+        event = self.db.get(Event, event_id)
+        if event and getattr(event.status, "value", event.status) == EventStatus.APPROVED.value:
+            DessertService(self.db).freeze(event_id)
 
     def replace_manual_tools(self, event_id: int, rows: list[Any]) -> None:
         from app.utils.errors import AppException
@@ -149,6 +158,7 @@ class EventCalculationService:
                 event_name=event.name,
                 settings=settings,
                 has_approved_snapshot=True,
+                desserts=DessertService(self.db).event_summary(event, settings),
                 **operational_summary,
                 product_requirements=self._refresh_product_stock(snapshots.get("product_requirements", []), live),
                 tool_requirements=frozen_tools,
@@ -187,6 +197,7 @@ class EventCalculationService:
             event_name=event.name,
             settings=settings,
             has_approved_snapshot=False,
+            desserts=DessertService(self.db).event_summary(event, settings),
             **operational_summary,
             product_requirements=product_requirements,
             tool_requirements=tool_requirements,
@@ -587,27 +598,25 @@ class EventCalculationService:
         return result
 
     def _calculate_desserts(self, event, settings, trace, warnings=None) -> list[CalculationRequirement]:
-        """Caterer list (user decision 2026-11-24, all menus): ceil(guests × 1.5) desserts split as equally
-        as possible between the 4 types, remainder to the first ones (70 → 105 = 27/26/26/26).
-        Stock may shift the split by hand; shortages show as need-to-buy, never block."""
+        """The desserts this event chose, by the Settings rules (dessert_rules.py; user 2026-12-26).
+        Shortages show as need-to-buy, never block."""
         if settings and not settings.desserts_enabled:
             return []
-        guests = max(0, event.guest_count or 0)
-        total = math.ceil(Fraction(guests) * Fraction(3, 2))
-        if not total:
+        service = DessertService(self.db)
+        config, choice = service.config_for(event.id), service.choice(event.id)
+        chosen = [row for row in dessert_rules.quantities(config, choice, event.guest_count or 0) if row["quantity"]]
+        if not chosen:
             return []
-        base, extra = divmod(total, len(DESSERT_TYPES))
-        rows = []
-        for index, name in enumerate(DESSERT_TYPES):
-            qty = base + (1 if index < extra else 0)
-            formula = f"עיגול למעלה(סועדים × 1.5) = {total}; חלוקה שווה בין {len(DESSERT_TYPES)} סוגים"
-            rows.append(self._product_req("dessert", name, qty, "יחידות", formula, qty))
-        trace.append({"type": "desserts", "guests": guests, "total": total, "types": DESSERT_TYPES})
-        # Item 17: a dessert takes stock only through a product of the same name.
-        names = {p.name for p in self.db.query(Product.name).filter(Product.name.in_(DESSERT_TYPES), Product.is_deleted == False).all()}
-        missing = [n for n in DESSERT_TYPES if n not in names]
+        rows = [self._product_req("dessert", row["item"]["name"], row["quantity"], "יחידות", row["formula"],
+                                  row["quantity"], row["item"].get("product_id")) for row in chosen]
+        trace.append({"type": "desserts", "guests": event.guest_count or 0, "total": sum(r["quantity"] for r in chosen),
+                      "types": [r["item"]["name"] for r in chosen]})
+        # Item 17: a dessert takes stock only through its linked product, or a product of the same name.
+        unlinked = [r["item"]["name"] for r in chosen if not r["item"].get("product_id")]
+        names = {p.name for p in self.db.query(Product.name).filter(Product.name.in_(unlinked), Product.is_deleted == False).all()}  # noqa: E712
+        missing = [n for n in unlinked if n not in names]
         if missing and warnings is not None:
-            warnings.append(f"קינוחים בלי מוצר במלאי באותו שם (לא ירד מלאי ולא מחושבת עלות): {', '.join(missing)}")
+            warnings.append(f"קינוחים בלי מוצר מקושר במלאי (לא ירד מלאי ולא מחושבת עלות): {', '.join(missing)}")
         return rows
 
     def _calculate_other_drinks(self, settings) -> list[CalculationRequirement]:
@@ -1038,11 +1047,11 @@ class EventCalculationService:
         product_by_id = {p.id: p for p in all_products}
         for row in rows:
             product = product_by_id.get(row.product_id) if row.product_id else (None if row.source_type == "drink" or row.source_type.startswith("workbook") else product_by_name.get(row.name))
-            if product and row.source_type in ("workbook", "salad_garnish"):
+            if product and row.source_type in ("workbook", "salad_garnish", "dessert"):
                 target_unit = product.unit.value if hasattr(product.unit, 'value') else str(product.unit)
                 converted = convert_quantity(row.quantity, row.unit, target_unit)
                 if converted is None:
-                    row.details = {**(row.details or {}), 'unit_warning': f'לא ניתן להמיר {row.unit} ל־{target_unit}; לא קוזז מלאי'}
+                    row.details = {**(row.details or {}), 'unit_warning': (f'{row.name}: ' if row.source_type == 'dessert' else '') + f'לא ניתן להמיר {row.unit} ל־{target_unit}; לא קוזז מלאי'}
                     row.product_id = None
                     product = None
                 else:

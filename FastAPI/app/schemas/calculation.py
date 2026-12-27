@@ -1,7 +1,7 @@
 """Schemas for event calculation settings, results, and serving sets."""
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -83,6 +83,54 @@ class CalculationCharge(BaseModel):
     details: Optional[dict[str, Any]] = None
 
 
+class DessertItem(BaseModel):
+    """One dessert of the Settings list."""
+    id: Optional[int] = None  # empty for a new dessert
+    name: RequiredName = Field(max_length=255)
+    product_id: Optional[int] = None  # stock product; empty = a product of the same name
+    units_per_guest: Optional[float] = Field(None, ge=0, le=100)  # empty = shares the common total
+    client_price: float = Field(0, ge=0, le=1_000_000)  # used by the "per_unit" pricing
+    is_default: bool = True  # ticked when desserts are added to an event
+
+
+class DessertConfigPayload(BaseModel):
+    per_guest: float = Field(1.5, ge=0, le=100)
+    pricing_mode: str = Field("included", pattern="^(included|per_guest|per_unit|per_event)$")
+    price: float = Field(0, ge=0, le=10_000_000)
+    items: list[DessertItem] = Field(default_factory=list, max_length=200)
+
+
+class DessertConfigResponse(DessertConfigPayload):
+    updated_drafts: int = 0  # draft events whose price was recalculated by this save
+
+
+class EventDessertsUpdate(BaseModel):
+    enabled: bool
+    # A field that is left out keeps what the event chose before; selected_ids null = the Settings defaults.
+    selected_ids: Optional[list[int]] = None
+    quantities: dict[int, Optional[Annotated[int, Field(ge=0, le=1_000_000)]]] = {}  # typed units; the rest is computed
+
+
+class EventDessertOption(BaseModel):
+    id: int
+    name: str
+    selected: bool
+    quantity: int
+    manual: bool
+    client_price: float = 0
+
+
+class EventDessertsSummary(BaseModel):
+    enabled: bool
+    per_guest: float
+    pricing_mode: str
+    pricing_label: str
+    total_quantity: int
+    client_charge: float
+    charge_formula: str = ""
+    options: list[EventDessertOption] = []
+
+
 class EventCalculationSummary(BaseModel):
     event_id: int
     event_name: str
@@ -96,6 +144,7 @@ class EventCalculationSummary(BaseModel):
     revenue: Optional[float] = None
     table_formula_label: Optional[str] = None
     waiter_formula_label: Optional[str] = None
+    desserts: Optional[EventDessertsSummary] = None
     product_requirements: list[CalculationRequirement] = []
     tool_requirements: list[CalculationRequirement] = []
     charge_requirements: list[CalculationCharge] = []

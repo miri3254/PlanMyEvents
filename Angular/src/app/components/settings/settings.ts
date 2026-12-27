@@ -37,6 +37,7 @@ import { ApiServingTemplateService } from '../../services/api-serving-template.s
 import { DriverTextSection, StockTiming } from '../../core/models/api.models';
 import { InstructionTextComponent } from '../../shared/instruction-text/instruction-text.component';
 import { RouterLink } from '@angular/router';
+import { DessertSettingsComponent } from '../../shared/dessert-settings/dessert-settings.component';
 
 interface AppSettings {
   general: {
@@ -95,7 +96,7 @@ interface AppSettings {
     MultiSelectModule,
     TagModule,
     TooltipModule,
-    InstructionTextComponent, RouterLink
+    InstructionTextComponent, RouterLink, DessertSettingsComponent
   ],
   templateUrl: './settings.html',
   styleUrls: ['./settings.scss'],
