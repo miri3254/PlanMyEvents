@@ -40,7 +40,7 @@ Client requirements (targets): `Angular/.ai/catering_requirements.md` (R-numbers
 ## Calculation engine (EventCalculationService.summarize)
 Base N = guest count (or ordered portions per rule). Menu profile (`_menu_calculation_profile` from MenuTemplate, NOT event category) picks regular/sweet/shabbat variants.
 - Drinks: drink_rules.py (workbook C6:G9). 5 types (פפסי, פפסי מקס, מיץ, מים, סודה); one pooled Product per `drink_type`.
-- Rolls: roll_rules.py (C3:C6), Fraction, final ceil, no spare.
+- Rolls: roll_rules.py (C3:C6; Shabbat 1.5×2, split 1.5×2.8 since 2026-12-27), Fraction, final ceil, no spare.
 - Tablecloths: tablecloth_rules.py, ceil(base) + ceil(base/6) spare.
 - Per-guest sets (2026-12-27): table_setting_kinds, groups disposable / real / tray, one default each, more kinds chosen per menu (*_setting_id). Regular menu: set places (sweet = half) by the event's dishware; tray menu: only the spare set × guests (source tray_spare). Rules in table_setting_rules.py. Dishware is only חד פעמי / כלים אמיתיים.
 - Tray event tablecloths (2026-12-27): not from guests; settings.tray_tablecloths typed per event, null = default in Settings (2). services/tray_tablecloths.py.
@@ -50,7 +50,8 @@ Base N = guest count (or ordered portions per rule). Menu profile (`_menu_calcul
 - Crackers (מציות) in sweet: ceil(N/16) packages.
 - Credit fee: installments 1–6 per workbook rates × VAT (settings-editable).
 - Tables: `table_count` = ceil(N/8), sweet ceil(N/16) (one function for UI, PDFs, calc). Waiters: `waiter_count` (unconfirmed 2/50).
-- Legacy still present: `_calculate_sweet_hot_groups`, legacy `serving_dishes` in waiter/catering PDF fallback.
+- Sweet-table dishes: `sweet_dish_rules.py` (sheet "חישוב מנות שולחן מתוק", 2026-11-08 file; fixed share per row, no redistribution; pies typed manually).
+- Legacy still present: legacy `serving_dishes` in waiter/catering PDF fallback.
 All formulas: Python `Fraction`, round only at the end, as the source workbook does.
 
 ## Sources of truth for business values

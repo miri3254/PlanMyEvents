@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from types import SimpleNamespace
 from fractions import Fraction
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, time, timedelta
 from typing import Any
 
@@ -28,7 +28,7 @@ from app.models.event import Event, EventDish, EventTraySelection
 from app.models.product import Product
 from app.core.enums import UnitType
 from app.services.cost_rules import product_unit_price
-from app.services import dessert_rules
+from app.services import dessert_rules, sweet_dish_rules
 from app.services.dessert_service import DessertService
 from app.services.drink_rules import DRINK_TYPES, drink_quantity
 from app.services.table_setting_rules import GROUP_LABELS, group_for, item_quantity
@@ -766,86 +766,41 @@ class EventCalculationService:
 
 
     def _calculate_sweet_hot_groups(self, event: Event, trace) -> list[CalculationRequirement]:
-        """Calculate selected sweet-table dishes as weighted groups.
-
-        When a dish is not selected, its share is redistributed among the selected
-        dishes in the same group while preserving their original ratios.
-        """
-        definitions = [
-            ("בלינצ", "first", 1.7 / 3, "מנות / 3 * 1.7"),
-            ("טורט", "first", 1.5 / 3, "מנות / 3 * 1.5"),
-            ("פלפל", "first", 1 / 6, "מנות / 6"),
-            ("נודל", "hot", 2 / 6, "מנות / 6 * 2"),
-            ("אורז", "hot", 2 / 6, "מנות / 6 * 2"),
-            ("קוגל איטר", "hot", 3 / 6, "מנות / 6 * 3"),
-            ("קוגל תפו", "hot", 3 / 6, "מנות / 6 * 3"),
-            ("צולנט", "hot", 2 / 6, "מנות / 6 * 2"),
-        ]
-        selected: list[tuple[Dish, EventDish, str, float, str]] = []
-        result: list[CalculationRequirement] = []
-        guests = event.guest_count or 1
+        """Order quantity of each chosen sweet-table dish, by its row in the client's workbook."""
+        guests = max(0, event.guest_count or 0)
         settings = self.get_settings(event.id, create=False)
         manual_quantities = (getattr(settings, "dish_order_quantities", None) or {}) if settings else {}
+        result: list[CalculationRequirement] = []
+
+        def add(dish: Dish, group: str, raw, formula: str, details: dict[str, Any]) -> None:
+            result.append(CalculationRequirement(
+                source_type=f"sweet_hot_{group}", item_type="product", name=dish.name,
+                quantity=math.ceil(raw), raw_quantity=float(raw), unit="יחידות", formula_label=formula,
+                details={"source_sheet": "חישוב מנות שולחן מתוק", "dish_id": dish.id, "order_quantity": True, **details},
+            ))
+
+        matched: list[tuple[Dish, tuple]] = []
         for ed in event.dishes:
             dish = self.db.query(Dish).filter(Dish.id == ed.dish_id).first()
             if not dish:
                 continue
-            normalized_name = dish.name.replace("׳", "").replace("'", "")
-            if "סיגר" in normalized_name:
-                # Workbook sheet 5 D13 = portions / 2; not part of the hot-group shares (C13 = 0).
-                raw = guests / 2
-                result.append(CalculationRequirement(
-                    source_type="sweet_hot_hot", item_type="product", name=dish.name,
-                    quantity=math.ceil(raw), raw_quantity=raw, unit="יחידות",
-                    formula_label="מנות / 2", details={"source_cell": "D13"},
-                ))
-                continue
-            if "פשטיד" in normalized_name:
-                # User 2026-12-07 + workbook sheet 5 C14/D14 = 0: pies are orderable but not the
-                # classic dish, so they take no share and default to 0; the order quantity is typed
-                # in the dish wizard (settings.dish_order_quantities).
+            if "פשטיד" in dish.name:
+                # User 2026-12-07 + workbook C14/D14 = 0: pies are orderable but not the classic dish;
+                # the order quantity is typed in the dish wizard (settings.dish_order_quantities).
                 manual = float(manual_quantities.get(str(dish.id)) or 0)
-                result.append(CalculationRequirement(
-                    source_type="sweet_hot_hot", item_type="product", name=dish.name,
-                    quantity=math.ceil(manual), raw_quantity=manual, unit="יחידות",
-                    formula_label="כמות שהוזנה בבחירת המנות" if manual else "0 כברירת מחדל (לא נספר במנות)",
-                    details={"source_cell": "C14:D14", "manual": bool(manual)},
-                ))
+                add(dish, "hot", manual, "כמות שהוזנה בבחירת המנות" if manual else "0 כברירת מחדל (לא נספר במנות)",
+                    {"source_cell": "C14:D14", "manual": bool(manual)})
                 continue
-            for token, group, weight, formula in definitions:
-                if token in normalized_name:
-                    selected.append((dish, ed, group, weight, formula))
-                    break
+            slot = sweet_dish_rules.slot_for(dish.name)
+            if slot:
+                matched.append((dish, slot))
 
-        first_total = 0
-        for group in ("first", "hot"):
-            group_rows = [row for row in selected if row[2] == group]
-            if not group_rows:
-                continue
-            all_weight = sum(weight for _, definition_group, weight, _ in definitions if definition_group == group)
-            selected_weight = sum(row[3] for row in group_rows)
-            redistribution = all_weight / selected_weight
-            for dish, ed, _, weight, formula in group_rows:
-                # Guest-based formula; ed.quantity is dish units, not a per-guest multiplier.
-                raw = guests * weight * redistribution
-                equivalent_quantity = math.ceil(raw)
-                quantity = equivalent_quantity
-                details = {"equivalent_quantity": equivalent_quantity, "redistribution_factor": redistribution}
-                result.append(CalculationRequirement(
-                    source_type=f"sweet_hot_{group}", item_type="product", name=dish.name,
-                    quantity=quantity, raw_quantity=raw, unit="יחידות",
-                    formula_label=formula, details=details,
-                ))
-                if group == "first":
-                    first_total += equivalent_quantity
-
-        if first_total > guests:
-            extra = first_total - guests
-            result.append(self._product_req(
-                "sweet_hot_extra_blintzes", "תוספת בלינצ'ס ממנות חמות", extra,
-                "יחידות", "סה״כ ראשונות - מנות", extra,
-            ))
-        trace.append({"type": "sweet_hot_groups", "guests": guests, "first_total": first_total})
+        per_slot = Counter(slot[0] for _, slot in matched)
+        for dish, (key, factor, formula, cell) in matched:
+            shared = per_slot[key]
+            add(dish, "first" if key in sweet_dish_rules.FIRST_COURSES else "hot", guests * factor / shared,
+                formula + (f"; מתחלק בין {shared} מנות מאותו סוג" if shared > 1 else ""), {"source_cell": cell})
+        trace.append({"type": "sweet_hot_groups", "guests": guests, "slots": dict(per_slot)})
         return result
 
     def _calculate_serving_sets(self, event, settings, trace, warnings) -> list[CalculationRequirement]:
