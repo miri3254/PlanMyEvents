@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
+from app.core.waiter_instructions import assembly_text
 from app.db.session import get_db
 from app.services.dish_service import DishService
 from app.schemas.dish import (
@@ -67,6 +68,12 @@ def get_dishes(
 ):
     items, total = svc.get_dishes(skip=skip, limit=limit, search=search, kosher_type=kosher_type, is_active=is_active)
     return {"items": items, "total": total, "skip": skip, "limit": limit}
+
+
+@router.get("/assembly-text")
+def get_assembly_text(name: str) -> dict[str, str | None]:
+    """The caterer's own wording for putting this dish together, offered in the dish form."""
+    return {"text": assembly_text(name)}
 
 
 @router.get("/{dish_id}", response_model=DishResponse)

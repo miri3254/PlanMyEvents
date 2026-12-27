@@ -10,7 +10,9 @@ import {
   EventPriceUpdate,
   DeliveryNoteTemplate,
   EventPricePreview,
+  DocumentFormat,
   DriverTextSection,
+  EventDocumentKind,
   EventPricePreviewRequest,
   ApiEventDish,
   EventDishCreate,
@@ -55,16 +57,16 @@ export class ApiEventService extends BaseApiService {
     return this.put<DeliveryNoteTemplate[]>('/app-settings/delivery-notes', { notes });
   }
 
-  getDriverTexts(): Observable<DriverTextSection[]> {
-    return this.get<DriverTextSection[]>('/document-texts/driver');
+  getDriverTexts(group: 'driver' | 'waiter' = 'driver'): Observable<DriverTextSection[]> {
+    return this.get<DriverTextSection[]>(`/document-texts/${group}`);
   }
 
-  saveDriverText(key: string, html: string): Observable<DriverTextSection[]> {
-    return this.put<DriverTextSection[]>(`/document-texts/driver/${key}`, { html });
+  saveDriverText(key: string, html: string, group: 'driver' | 'waiter' = 'driver'): Observable<DriverTextSection[]> {
+    return this.put<DriverTextSection[]>(`/document-texts/${group}/${key}`, { html });
   }
 
-  resetDriverText(key: string): Observable<DriverTextSection[]> {
-    return this.delete<DriverTextSection[]>(`/document-texts/driver/${key}`);
+  resetDriverText(key: string, group: 'driver' | 'waiter' = 'driver'): Observable<DriverTextSection[]> {
+    return this.delete<DriverTextSection[]>(`/document-texts/${group}/${key}`);
   }
 
   previewEventPrice(request: EventPricePreviewRequest): Observable<EventPricePreview> {
@@ -203,51 +205,20 @@ export class ApiEventService extends BaseApiService {
     return this.get<EquipmentListResponse>(`/events/${eventId}/equipment-list`);
   }
 
-  // ========================================
-  // PDF למלצרים
-  // ========================================
+  /** Event documents: chosen once in the documents list and kept for the next print. */
+  readonly documentOptions = { plain: false, allMeals: false, procedures: true };
 
-  /** Ink-saving print, chosen in the event's documents list. */
-  plainPrint = false;
-
-  private pdfQuery(allMeals = false): string {
-    const query = [allMeals ? 'all_meals=true' : '', this.plainPrint ? 'plain=true' : ''].filter(Boolean).join('&');
-    return query ? `?${query}` : '';
+  documentUrl(eventId: number, kind: EventDocumentKind, format: DocumentFormat): string {
+    const { plain, allMeals, procedures } = this.documentOptions;
+    const query = new URLSearchParams({ format });
+    if (plain) query.set('plain', 'true');
+    if (allMeals && (kind === 'waiter' || kind === 'packing')) query.set('all_meals', 'true');
+    if (!procedures && kind === 'waiter') query.set('procedures', 'false');
+    return `${environment.apiUrl}/events/${eventId}/documents/${kind}?${query}`;
   }
 
-  printWaiterInstructions(eventId: number, allMeals = false): void {
-    const url = `${environment.apiUrl}/events/${eventId}/waiter-pdf${this.pdfQuery(allMeals)}`;
-    window.open(url, '_blank');
-  }
-
-  getWaiterPdfUrl(eventId: number): string {
-    return `${environment.apiUrl}/events/${eventId}/waiter-pdf`;
-  }
-
-  // ========================================
-  // PDF לבעלי קייטרינג
-  // ========================================
-
-  printCateringPdf(eventId: number, allMeals = false): void {
-    const url = `${environment.apiUrl}/events/${eventId}/catering-pdf${this.pdfQuery(allMeals)}`;
-    window.open(url, '_blank');
-  }
-
-  getCateringPdfUrl(eventId: number): string {
-    return `${environment.apiUrl}/events/${eventId}/catering-pdf`;
-  }
-
-  // ========================================
-  // PDF רשימת קניות
-  // ========================================
-
-  printShoppingPdf(eventId: number): void {
-    const url = `${environment.apiUrl}/events/${eventId}/shopping-pdf`;
-    window.open(url, '_blank');
-  }
-
-  getShoppingPdfUrl(eventId: number): string {
-    return `${environment.apiUrl}/events/${eventId}/shopping-pdf`;
+  openDocument(eventId: number, kind: EventDocumentKind, format: DocumentFormat): void {
+    window.open(this.documentUrl(eventId, kind, format), '_blank');
   }
 
   getCalculationSummary(eventId: number): Observable<EventCalculationSummary> {
@@ -276,14 +247,5 @@ export class ApiEventService extends BaseApiService {
 
   updateManualTools(eventId: number, rows: unknown[]): Observable<EventCalculationSummary> {
     return this.put<EventCalculationSummary>(`/events/${eventId}/calculations/manual-tools`, { rows });
-  }
-
-  printReturnSheetPdf(eventId: number): void {
-    window.open(`${environment.apiUrl}/events/${eventId}/return-sheet/pdf${this.pdfQuery()}`, '_blank');
-  }
-
-  printDeliverySheetPdf(eventId: number): void {
-    const url = `${environment.apiUrl}/events/${eventId}/delivery-sheet/pdf${this.pdfQuery()}`;
-    window.open(url, '_blank');
   }
 }

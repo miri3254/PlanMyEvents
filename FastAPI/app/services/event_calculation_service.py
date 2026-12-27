@@ -688,7 +688,8 @@ class EventCalculationService:
             CalculationRequirement(
                 source_type="tablecloths", item_type="tool", tool_id=None, name=name_, quantity=count,
                 raw_quantity=float(count), unit="יחידות", formula_label="מפות נוספות – הוזן ידנית",
-                details={"extra": True}, category="מפות", is_reusable=True,
+                details={"extra": True}, category="מפות",
+                is_reusable=not any(word in name_ for word in ("ניילון", "חד פעמי", "חד-פעמי", "חד\"פ")),
             )
             for name_, count in named
         ]

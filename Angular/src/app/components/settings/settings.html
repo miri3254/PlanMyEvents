@@ -148,35 +148,58 @@
             זה הנוסח שמופיע בכל אירוע שלא שינו בו את הנוסח. לחיצה על כותרת פותחת לעריכה.
             בטופס של אירוע אפשר לשנות את הנוסח רק לאותו אירוע.
           </p>
-          <div class="driver-text-row" *ngFor="let text of driverTextSections">
-            <app-instruction-text [title]="text.title" [html]="text.html"
-              (htmlChange)="driverTextDrafts[text.key] = $event"
-              [customLabel]="text.is_custom ? 'נוסח שנערך' : null"></app-instruction-text>
-            <div class="driver-text-actions" *ngIf="isDriverTextDirty(text) || text.is_custom">
-              <p-button [label]="'שמירת הנוסח של ״' + text.title + '״'" icon="pi pi-save" size="small"
-                *ngIf="isDriverTextDirty(text)" (onClick)="saveDriverTextSection(text)"></p-button>
-              <span class="unsaved-note" *ngIf="isDriverTextDirty(text)">יש שינוי שלא נשמר</span>
-              <p-button label="חזרה לנוסח המקורי" icon="pi pi-replay" size="small" [text]="true"
-                *ngIf="text.is_custom" (onClick)="resetDriverTextSection(text)"></p-button>
-            </div>
-          </div>
+          <ng-container *ngTemplateOutlet="documentTexts; context: { group: 'driver' }"></ng-container>
         </section>
 
-        <section class="setting-card" *ngFor="let lines of driverSections">
-          <h3>פריטים שאמורים לחזור לקייטרינג</h3>
-          <p class="setting-hint">השורות הקבועות בטבלת דף החזור, עם עמודה לסימון מה חזר בפועל.</p>
+        <ng-container *ngTemplateOutlet="documentLines; context: { group: 'driver' }"></ng-container>
+      </div>
+
+      <!-- מלצר וסיכום אירוע -->
+      <div class="settings-group" *ngIf="opened.waiter" [hidden]="section !== 'waiter'">
+        <section class="setting-card">
+          <h3>הוראות עריכה ונהלי עבודה למלצר</h3>
+          <p class="setting-hint">
+            מופיעים בדף המלצר של כל אירוע. לחיצה על כותרת פותחת לעריכה.
+            תוספת לאירוע אחד כותבים בשדה "הערות לאירוע" של אותו אירוע, והיא מופיעה בראש הדף.
+          </p>
+          <ng-container *ngTemplateOutlet="documentTexts; context: { group: 'waiter' }"></ng-container>
+        </section>
+        <ng-container *ngTemplateOutlet="documentLines; context: { group: 'waiter' }"></ng-container>
+      </div>
+
+      <ng-template #documentTexts let-group="group">
+        <div class="driver-text-row" *ngFor="let text of driverTextSections[group]">
+          <app-instruction-text [title]="text.title" [html]="text.html"
+            (htmlChange)="driverTextDrafts[text.key] = $event"
+            [customLabel]="text.is_custom ? 'נוסח שנערך' : null"></app-instruction-text>
+          <div class="driver-text-actions" *ngIf="isDriverTextDirty(text) || text.is_custom">
+            <p-button [label]="'שמירת הנוסח של ״' + text.title + '״'" icon="pi pi-save" size="small"
+              *ngIf="isDriverTextDirty(text)" (onClick)="saveDriverTextSection(group, text)"></p-button>
+            <span class="unsaved-note" *ngIf="isDriverTextDirty(text)">יש שינוי שלא נשמר</span>
+            <p-button label="חזרה לנוסח המקורי" icon="pi pi-replay" size="small" [text]="true"
+              *ngIf="text.is_custom" (onClick)="resetDriverTextSection(group, text)"></p-button>
+          </div>
+        </div>
+      </ng-template>
+
+      <ng-template #documentLines let-group="group">
+        <ng-container *ngFor="let lines of driverSections">
+        <section class="setting-card" *ngIf="lines.group === group">
+          <h3>{{ lines.title }}</h3>
+          <p class="setting-hint">{{ lines.hint }}</p>
           <div class="lookup-items">
             <div class="lookup-row" *ngFor="let line of driverTexts[lines.key]; let i = index; trackBy: trackByIndex">
-              <input pInputText maxlength="255" [attr.aria-label]="'פריט ' + line" [(ngModel)]="driverTexts[lines.key][i]" (change)="updateDriverLine(lines.key, i)" />
+              <input pInputText maxlength="255" [attr.aria-label]="lines.item + ' ' + line" [(ngModel)]="driverTexts[lines.key][i]" (change)="updateDriverLine(lines.key, i)" />
               <p-button icon="pi pi-trash" severity="danger" [text]="true" pTooltip="מחיקת השורה" ariaLabel="מחיקת השורה" (onClick)="deleteDriverLine(lines.key, i)"></p-button>
             </div>
           </div>
           <div class="lookup-add">
-            <input pInputText maxlength="255" placeholder="הוספת פריט" [(ngModel)]="newDriverLine[lines.key]" (keyup.enter)="addDriverLine(lines.key)" />
+            <input pInputText maxlength="255" [placeholder]="'הוספת ' + lines.item" [(ngModel)]="newDriverLine[lines.key]" (keyup.enter)="addDriverLine(lines.key)" />
             <p-button label="הוספה" icon="pi pi-plus" [outlined]="true" (onClick)="addDriverLine(lines.key)" [disabled]="!(newDriverLine[lines.key] || '').trim()"></p-button>
           </div>
         </section>
-      </div>
+        </ng-container>
+      </ng-template>
 
       <!-- יחידות מידה -->
       <div class="settings-group" *ngIf="opened.units" [hidden]="section !== 'units'">

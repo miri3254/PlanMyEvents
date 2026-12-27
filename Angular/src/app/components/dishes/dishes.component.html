@@ -339,13 +339,15 @@
 
                 <div class="form-grid-inner">
                   <div class="form-field">
-                    <label for="servingDesc" class="field-label">תיאור הגשה <i class="pi pi-eye field-help" [pTooltip]="'מופיע בדף המלצרים, בעמודת ההוראות ליד המנה.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
+                    <label for="servingDesc" class="field-label">הוראות הרכבה והגשה <i class="pi pi-eye field-help" [pTooltip]="'מופיע בדף המלצר, מתחת לשם המנה.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
                     <textarea pTextarea id="servingDesc" [(ngModel)]="editingDish.servingDescription"
-                      rows="2" class="field-textarea w-full" placeholder="תיאור אופן ההגשה..."></textarea>
+                      rows="3" class="field-textarea w-full" placeholder="איך מרכיבים ומגישים את המנה..."></textarea>
+                    <p-button label="הצעת נוסח להרכבה לפי שם המנה" icon="pi pi-lightbulb" size="small" [text]="true"
+                      [disabled]="!editingDish.name.trim()" (onClick)="suggestAssemblyText()"></p-button>
                   </div>
 
                   <div class="form-field">
-                    <label for="waiterNotes" class="field-label">הערות למלצר <i class="pi pi-eye field-help" [pTooltip]="'מופיע בדף המלצרים, בעמודת ההוראות ליד המנה.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
+                    <label for="waiterNotes" class="field-label">הערות למלצר <i class="pi pi-eye field-help" [pTooltip]="'מופיע בדף המלצר, מתחת לשם המנה.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
                     <textarea pTextarea id="waiterNotes" [(ngModel)]="editingDish.waiterNotes"
                       rows="2" class="field-textarea w-full" placeholder="הערות מיוחדות למלצר..."></textarea>
                   </div>

@@ -26,7 +26,8 @@ import { ExcelSettingsComponent } from '../../shared/excel-import/excel-settings
 import { ServingTemplatesComponent } from '../../shared/serving-templates/serving-templates.component';
 import { TableSettingsEditorComponent } from '../../shared/table-settings/table-settings-editor.component';
 
-type SettingsSectionKey = 'events' | 'calculations' | 'stock' | 'desserts' | 'tools' | 'delivery' | 'units' | 'excel' | 'display';
+type SettingsSectionKey = 'events' | 'calculations' | 'stock' | 'desserts' | 'tools' | 'delivery' | 'waiter' | 'units' | 'excel' | 'display';
+type TextGroup = 'driver' | 'waiter';
 type ToolsTab = 'templates' | 'table-setting' | 'defaults';
 interface SettingsSection { key: SettingsSectionKey; label: string; icon: string; hint: string; }
 
@@ -60,6 +61,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     { key: 'desserts', label: 'קינוחים', icon: 'pi pi-star', hint: 'רשימת הקינוחים, סטים ואחוזים, ומה הלקוח משלם' },
     { key: 'tools', label: 'כלים', icon: 'pi pi-wrench', hint: 'ערכות הגשה, עריכת שולחן וברירות מחדל לפי סוג מנה' },
     { key: 'delivery', label: 'משלוח ומוביל', icon: 'pi pi-truck', hint: 'הערות מוכנות, הוראות למוביל ופריטים שחוזרים' },
+    { key: 'waiter', label: 'מלצר וסיכום אירוע', icon: 'pi pi-user', hint: 'הוראות העריכה, נהלי העבודה למלצר והשאלות בדף סיכום האירוע' },
     { key: 'units', label: 'יחידות מידה', icon: 'pi pi-calculator', hint: 'יחידות תפוקה למנות והמרות בין יחידות' },
     { key: 'excel', label: 'ייבוא מאקסל', icon: 'pi pi-file-excel', hint: 'הורדת תבניות מוכנות והעלאת נתונים מאקסל, לכל נושא או לכל המערכת יחד' },
     { key: 'display', label: 'תצוגה וגיבוי', icon: 'pi pi-palette', hint: 'מצב בהיר או כהה, וקישור לגיבוי הנתונים' },
@@ -337,24 +339,29 @@ export class SettingsComponent implements OnInit, OnDestroy {
       });
   }
 
-  /** Return sheet fixed item rows (backend lookup driver_return_fixed). */
+  /** Editable lines of the documents (backend lookup lists). */
   readonly driverSections = [
-    { key: 'driver_return_fixed', title: 'פריטים קבועים בטבלת דף החזור', sheet: 'דף מוביל חזור' },
+    { key: 'driver_return_fixed', group: 'driver', title: 'פריטים שאמורים לחזור לקייטרינג', item: 'פריט',
+      hint: 'השורות הקבועות בטבלת דף החזור, עם עמודה לסימון מה חזר בפועל.' },
+    { key: 'event_summary_questions', group: 'waiter', title: 'שאלות בדף סיכום האירוע', item: 'שאלה',
+      hint: 'השאלות שעונים עליהן אחרי האירוע, עם שורה לכתיבת התשובה.' },
   ];
-  /** Driver sheet instruction text (rich text), default for every event (user 2026-11-30). */
-  driverTextSections: DriverTextSection[] = [];
+  /** Fixed texts of the driver and waiter sheets (rich text), default for every event. */
+  driverTextSections: Record<string, DriverTextSection[]> = { driver: [], waiter: [] };
   driverTextDrafts: Record<string, string> = {};
 
   loadDriverTextSections(): void {
-    this.apiEventService.getDriverTexts().pipe(take(1)).subscribe({
-      next: sections => { this.applyDriverTextSections(sections); },
-      error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את הוראות המוביל.')
-    });
+    for (const group of ['driver', 'waiter'] as const) {
+      this.apiEventService.getDriverTexts(group).pipe(take(1)).subscribe({
+        next: sections => { this.applyDriverTextSections(group, sections); },
+        error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את הנוסחים הקבועים.')
+      });
+    }
   }
 
-  private applyDriverTextSections(sections: DriverTextSection[]): void {
-    this.driverTextSections = sections;
-    this.driverTextDrafts = Object.fromEntries(sections.map(section => [section.key, section.html]));
+  private applyDriverTextSections(group: TextGroup, sections: DriverTextSection[]): void {
+    this.driverTextSections[group] = sections;
+    this.driverTextDrafts = { ...this.driverTextDrafts, ...Object.fromEntries(sections.map(section => [section.key, section.html])) };
     this.cdr.markForCheck();
   }
 
@@ -362,16 +369,16 @@ export class SettingsComponent implements OnInit, OnDestroy {
     return (this.driverTextDrafts[section.key] ?? section.html) !== section.html;
   }
 
-  saveDriverTextSection(section: DriverTextSection): void {
-    this.apiEventService.saveDriverText(section.key, this.driverTextDrafts[section.key] ?? '').pipe(take(1)).subscribe({
-      next: sections => { this.applyDriverTextSections(sections); this.notify('success', 'נשמר', `"${section.title}" עודכן לכל האירועים.`); },
+  saveDriverTextSection(group: TextGroup, section: DriverTextSection): void {
+    this.apiEventService.saveDriverText(section.key, this.driverTextDrafts[section.key] ?? '', group).pipe(take(1)).subscribe({
+      next: sections => { this.applyDriverTextSections(group, sections); this.notify('success', 'נשמר', `"${section.title}" עודכן לכל האירועים.`); },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן לשמור.')
     });
   }
 
-  resetDriverTextSection(section: DriverTextSection): void {
-    this.apiEventService.resetDriverText(section.key).pipe(take(1)).subscribe({
-      next: sections => { this.applyDriverTextSections(sections); this.notify('success', 'שוחזר', `"${section.title}" חזר לנוסח המקורי.`); },
+  resetDriverTextSection(group: TextGroup, section: DriverTextSection): void {
+    this.apiEventService.resetDriverText(section.key, group).pipe(take(1)).subscribe({
+      next: sections => { this.applyDriverTextSections(group, sections); this.notify('success', 'שוחזר', `"${section.title}" חזר לנוסח המקורי.`); },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן לשחזר.')
     });
   }

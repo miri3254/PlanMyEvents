@@ -4,9 +4,14 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.core.driver_instructions import DRIVER_TEXT_SECTIONS
+from app.core.waiter_instructions import WAITER_TEXT_SECTIONS
 from app.models.document_text import DocumentText
 from app.utils.errors import AppException
 from app.utils.rich_text import sanitize
+
+
+TEXT_GROUPS = {"driver": DRIVER_TEXT_SECTIONS, "waiter": WAITER_TEXT_SECTIONS}
+TEXT_SECTIONS = {**DRIVER_TEXT_SECTIONS, **WAITER_TEXT_SECTIONS}
 
 
 class DocumentTextService:
@@ -20,26 +25,32 @@ class DocumentTextService:
 
     @staticmethod
     def _check_key(key: str) -> None:
-        if key not in DRIVER_TEXT_SECTIONS:
+        if key not in TEXT_SECTIONS:
             raise AppException(404, f"טקסט לא מוכר: {key}")
 
+    @staticmethod
+    def _group(key: str) -> str:
+        return next(name for name, sections in TEXT_GROUPS.items() if key in sections)
+
     # ── defaults (Settings) ──
-    def defaults(self) -> list[dict]:
+    def defaults(self, group: str = "driver") -> list[dict]:
+        if group not in TEXT_GROUPS:
+            raise AppException(404, "קבוצת הטקסטים לא מוכרת")
         saved = self._rows(None)
         return [
             {"key": key, "title": title, "html": saved[key].html if key in saved else html, "is_custom": key in saved}
-            for key, (title, html) in DRIVER_TEXT_SECTIONS.items()
+            for key, (title, html) in TEXT_GROUPS[group].items()
         ]
 
     def default_html(self, key: str) -> str:
         row = self._rows(None).get(key)
-        return row.html if row else DRIVER_TEXT_SECTIONS[key][1]
+        return row.html if row else TEXT_SECTIONS[key][1]
 
     def set_default(self, key: str, html: str) -> list[dict]:
         self._check_key(key)
         clean = sanitize(html)
         row = self._rows(None).get(key)
-        if clean == sanitize(DRIVER_TEXT_SECTIONS[key][1]):
+        if clean == sanitize(TEXT_SECTIONS[key][1]):
             if row:
                 self.db.delete(row)
         elif row:
@@ -47,7 +58,7 @@ class DocumentTextService:
         else:
             self.db.add(DocumentText(key=key, event_id=None, html=clean))
         self.db.commit()
-        return self.defaults()
+        return self.defaults(self._group(key))
 
     def reset_default(self, key: str) -> list[dict]:
         self._check_key(key)
@@ -55,7 +66,7 @@ class DocumentTextService:
         if row:
             self.db.delete(row)
             self.db.commit()
-        return self.defaults()
+        return self.defaults(self._group(key))
 
     # ── per event ──
     def event_overrides(self, event_id: int) -> dict[str, str]:

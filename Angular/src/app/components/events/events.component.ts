@@ -44,7 +44,9 @@ import {
   EventStatusUpdate, 
   EventsQueryParams,
   DeliveryNoteTemplate,
+  DocumentFormat,
   DriverTextSection,
+  EventDocumentKind,
   LookupValue,
   EventCalculationSummary,
   CalculationRequirement,
@@ -948,13 +950,6 @@ export class EventsComponent implements OnInit, OnDestroy {
 
   removeSeatingSide(index: number): void {
     this.eventForm.seatingSides.splice(index, 1);
-  }
-
-  /** דף למוביל החוזר: מה אמור לחזור לקייטרינג + הוראות החזרה */
-  generateReturnSheetPdf(event: Event): void {
-    if (!event?.id) return;
-    this.eventService.printReturnSheetPdf(event.id);
-    this.messageService.add({ severity: 'info', summary: 'PDF נוצר', detail: 'דף המוביל החוזר נפתח בחלון חדש' });
   }
 
   recalculateSelectedEvent(): void {
@@ -2153,55 +2148,22 @@ export class EventsComponent implements OnInit, OnDestroy {
     return `${cell.date.getTime()}-${cell.events.length}`;
   }
 
-  /**
-   * יצירת PDF הוראות הגשה למלצר ופתיחה בחלון חדש
-   */
-  generateWaiterPdf(event: Event): void {
-    if (!event?.id) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'שגיאה',
-        detail: 'לא ניתן ליצור PDF ללא מזהה אירוע'
-      });
-      return;
-    }
+  readonly documents: { kind: EventDocumentKind; label: string; icon: string; needsDishes: boolean; excel?: boolean }[] = [
+    { kind: 'waiter', label: 'דף למלצר', icon: 'pi pi-user', needsDishes: true },
+    { kind: 'packing', label: 'רשימת אריזה', icon: 'pi pi-box', needsDishes: true },
+    { kind: 'shopping', label: 'רשימת קניות', icon: 'pi pi-shopping-cart', needsDishes: true, excel: true },
+    { kind: 'delivery', label: 'דף מוביל הלוך', icon: 'pi pi-truck', needsDishes: false },
+    { kind: 'return', label: 'דף מוביל חזור', icon: 'pi pi-replay', needsDishes: false },
+    { kind: 'summary', label: 'סיכום אירוע', icon: 'pi pi-check-square', needsDishes: false },
+  ];
 
-    // בדיקה אם יש מנות לאירוע
-    if (!event.dishes || event.dishes.length === 0) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'אין מנות',
-        detail: 'לא נבחרו עדיין מנות לאירוע'
-      });
-      return;
-    }
+  get documentOptions() { return this.eventService.documentOptions; }
 
-    this.eventService.printWaiterInstructions(event.id);
-    this.messageService.add({
-      severity: 'info',
-      summary: 'PDF נוצר',
-      detail: 'קובץ הוראות למלצר נפתח בחלון חדש'
-    });
-  }
-
-  get plainPrint(): boolean { return this.eventService.plainPrint; }
-
-  setPlainPrint(plain: boolean): void { this.eventService.plainPrint = plain; }
-
-  /** Item 13: one document for every meal of the event (one delivery). */
-  printAllMeals(event: Event, kind: 'packing' | 'waiter'): void {
+  openDocument(event: Event, kind: EventDocumentKind, format: DocumentFormat): void {
     if (!event?.id) return;
-    if (kind === 'packing') this.eventService.printCateringPdf(event.id, true);
-    else this.eventService.printWaiterInstructions(event.id, true);
-  }
-
-  generateDeliverySheetPdf(event: Event): void {
-    if (!event?.id) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'שגיאה',
-        detail: 'לא ניתן ליצור דף משלוח ללא מזהה אירוע'
-      });
+    const open = () => this.eventService.openDocument(event.id, kind, format);
+    if (kind !== 'delivery') {
+      open();
       return;
     }
 
@@ -2215,17 +2177,8 @@ export class EventsComponent implements OnInit, OnDestroy {
     if (!event.equipmentDropoffLocation) missing.push('מיקום הפריקה');
     if (!event.dishwareType) missing.push('סוג הכלים');
 
-    const openPdf = () => {
-      this.eventService.printDeliverySheetPdf(event.id);
-      this.messageService.add({
-        severity: 'info',
-        summary: 'PDF נוצר',
-        detail: 'דף המשלוח נפתח בחלון חדש'
-      });
-    };
-
     if (missing.length === 0) {
-      openPdf();
+      open();
       return;
     }
 
@@ -2235,69 +2188,8 @@ export class EventsComponent implements OnInit, OnDestroy {
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'הפק בכל זאת',
       rejectLabel: 'חזור לעריכת האירוע',
-      accept: openPdf,
+      accept: open,
       reject: () => this.openEditForm(event)
-    });
-  }
-
-  /**
-   * יצירת PDF סיכום לבעל הקייטרינג - ללא רקע צבעוני
-   */
-  generateCateringPdf(event: Event): void {
-    if (!event?.id) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'שגיאה',
-        detail: 'לא ניתן ליצור PDF ללא מזהה אירוע'
-      });
-      return;
-    }
-
-    // בדיקה אם יש מנות לאירוע
-    if (!event.dishes || event.dishes.length === 0) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'אין מנות',
-        detail: 'לא נבחרו עדיין מנות לאירוע'
-      });
-      return;
-    }
-
-    this.eventService.printCateringPdf(event.id);
-    this.messageService.add({
-      severity: 'info',
-      summary: 'PDF נוצר',
-      detail: 'רשימת האריזה נפתחה בחלון חדש'
-    });
-  }
-
-  /**
-   * יצירת PDF רשימת קניות מחולקת לפי קטגוריות + כלי הגשה
-   */
-  generateShoppingPdf(event: Event): void {
-    if (!event?.id) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'שגיאה',
-        detail: 'לא ניתן ליצור PDF ללא מזהה אירוע'
-      });
-      return;
-    }
-
-    if (!event.dishes || event.dishes.length === 0) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'אין מנות',
-        detail: 'לא נבחרו עדיין מנות לאירוע'
-      });
-      return;
-    }
-
-    this.eventService.printShoppingPdf(event.id);
-    this.messageService.add({
-      severity: 'info',
-      summary: 'PDF נוצר',
-      detail: 'רשימת הקניות נפתחה בחלון חדש'
     });
   }
 

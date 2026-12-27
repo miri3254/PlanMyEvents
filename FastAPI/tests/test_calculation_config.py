@@ -232,7 +232,7 @@ def test_fixed_items_count_link_to_stock_and_reach_the_documents(db):
     row = _row(s, "שקיות אשפה")
     assert (row.product_id, row.quantity, row.need_to_buy_quantity) == (bags.id, 8, 5)
     assert EventService(db)._stock_movements(e) == {bags.id: 8}
-    assert EventDocumentsService(db).packing_list_pdf(e).getvalue().startswith(b"%PDF")
+    assert EventDocumentsService(db).packing_list(e).getvalue().startswith(b"%PDF")
 
 
 def test_a_product_added_to_one_event(db):

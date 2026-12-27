@@ -16,8 +16,9 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.lib.utils import ImageReader
 from reportlab.platypus import (
-    BaseDocTemplate, CondPageBreak, Frame, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
+    BaseDocTemplate, CondPageBreak, Frame, HRFlowable, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
 )
 from xml.sax.saxutils import escape
 
@@ -71,31 +72,28 @@ def rtl(text, style: ParagraphStyle, width: float | None = None) -> Paragraph:
     return rtl_paragraph(text, style)
 
 
-_IMAGE_CACHE: dict[str, object] = {}
+_IMAGE_CACHE: dict[str, bytes] = {}
 
 
-def _letterhead_image(path: str):
-    """Downscaled JPEG of the letterhead (the source PNGs are 3–4 MB; keeps each PDF small)."""
+def letterhead_jpeg(first: bool) -> bytes:
+    """Downscaled letterhead (the source PNGs are 3–4 MB; keeps each document small)."""
+    path = BLANK_FIRST_PAGE_PATH if first else BLANK_OTHER_PAGES_PATH
     if path not in _IMAGE_CACHE:
         from PIL import Image
-        from reportlab.lib.utils import ImageReader
         with Image.open(path) as img:
             img = img.convert("RGB")
             img.thumbnail((1240, 1754))
             out = BytesIO()
             img.save(out, format="JPEG", quality=82, optimize=True)
-        out.seek(0)
-        _IMAGE_CACHE[path] = ImageReader(out)
+        _IMAGE_CACHE[path] = out.getvalue()
     return _IMAGE_CACHE[path]
 
 
 def _letterhead(first: bool):
-    path = BLANK_FIRST_PAGE_PATH if first else BLANK_OTHER_PAGES_PATH
-
     def draw(canvas, doc):
         canvas.saveState()
         try:
-            canvas.drawImage(_letterhead_image(path), 0, 0, width=PAGE_W, height=PAGE_H, preserveAspectRatio=False)
+            canvas.drawImage(ImageReader(BytesIO(letterhead_jpeg(first))), 0, 0, width=PAGE_W, height=PAGE_H, preserveAspectRatio=False)
         except Exception:
             canvas.setStrokeColor(ORANGE)
             canvas.setLineWidth(6)
@@ -224,6 +222,31 @@ def table(headers: Sequence[str], rows: Iterable[Sequence[object]], widths_cm: S
     return t
 
 
+def grouped_table(headers: Sequence[str], groups: Iterable[tuple[str, Iterable[Sequence[object]]]], widths_cm: Sequence[float],
+                  checkbox: bool = False, small_cols: Sequence[int] = (), checkbox_label: str = "סומן") -> Table:
+    """One table with a heading row above each group [(heading, rows)]."""
+    rows, bands = [], []
+    for name, group in groups:
+        bands.append(len(rows) + 1)  # +1: the header row
+        rows += [[name, *[""] * (len(headers) - 1)], *group]
+    st, last = styles(), len(headers) - 1 + (1 if checkbox else 0)
+    t = table(headers, [[rtl(row[0], st["head"]), *row[1:]] if index + 1 in bands else row for index, row in enumerate(rows)],
+              widths_cm, checkbox, small_cols, checkbox_label)
+    commands = []
+    for band in bands:
+        # Cells run left to right in the file, so the heading (first from the right) moves to the spanned cell.
+        t._cellvalues[band][0] = t._cellvalues[band][last]
+        commands += [("SPAN", (0, band), (-1, band)), ("BACKGROUND", (0, band), (-1, band), HEAD_BG), ("NOSPLIT", (0, band), (0, band + 1))]
+    t.setStyle(TableStyle(commands))
+    return t
+
+
+def cell(name: str, *details: tuple[str, str]) -> list:
+    """A bold first line and further lines [(text, kind)] in one table cell."""
+    st = styles()
+    return [rtl(name, st["label"]), *[rtl(text, st[kind]) for text, kind in details if text]]
+
+
 def checklist(items: Iterable[str]) -> Table:
     """Items with an empty box to tick by hand (drawn box, no font glyph needed)."""
     st = styles()
@@ -242,6 +265,11 @@ def checklist(items: Iterable[str]) -> Table:
 
 def paragraph(text: str, kind: str = "body") -> Paragraph:
     return rtl(text, styles()[kind], CONTENT_W)
+
+
+def write_line(height: float = 20) -> HRFlowable:
+    """An empty line to write on by hand."""
+    return HRFlowable(width="100%", thickness=0.6, color=MUTED, spaceBefore=height, spaceAfter=2)
 
 
 def numbered(items: Sequence[str]) -> list:
