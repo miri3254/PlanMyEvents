@@ -992,11 +992,14 @@ export class DishesComponent implements OnInit, OnDestroy {
     const preset = this.workbookPresets.find(item => item.key === this.workbookPresetKey);
     if (!preset) return;
     this.dishCalculationRules.push({rule_type: 'workbook', name: preset.name, is_active: true,
-      params: {formula_key: preset.key, factor: preset.factor, divisor: preset.divisor,
-        unit: preset.unit || '', audience_fraction: preset.audience_fraction, round_up: false,
-        source_sheet: preset.sheet, source_cell: preset.cell}});
+      params: {formula_key: preset.key, round_up: false}});  // the numbers come from Settings until typed here
     this.workbookPresetKey = '';
     this.autosaveRule(this.dishCalculationRules[this.dishCalculationRules.length - 1], true);
+  }
+
+  /** The Settings number of a ready-made calculation, shown while this dish has none of its own. */
+  presetOf(params: Record<string, any>): WorkbookPreset | undefined {
+    return this.workbookPresets.find(item => item.key === params['formula_key']);
   }
 
   addDishCalculationRule(): void {
@@ -1015,7 +1018,7 @@ export class DishesComponent implements OnInit, OnDestroy {
     if (rule._saving) { this.autosaveRule(rule); return; }
     if (rule.rule_type !== 'workbook') {
       try { rule.params = JSON.parse(rule.paramsJson || '{}'); } catch { return; }
-    } else if (!Number(rule.params?.['divisor'])) {
+    } else if (rule.params?.['divisor'] === 0) {
       return;
     }
     rule._saving = true;

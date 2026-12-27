@@ -25,7 +25,7 @@ FIELD_LABELS = {
     "hall_owner_phone": "טלפון בעל האולם", "dishware_type": "סוג הכלים", "final_price": "מחיר סופי",
     "status": "סטטוס", "min_guests": "מינימום אורחים", "base_price_per_guest": "מחיר לסועד",
     "real_dishes_extra_per_guest": "תוספת כלים אמיתיים לסועד", "tray_price": "מחיר למגש",
-    "tray_cost": "עלות למגש", "tray_quantity": "כמות מגשים", "quota": "מספר מנות לבחירה",
+    "tray_cost": "עלות למגש", "units_per_guest": "יחידות לסועד", "tray_quantity": "כמות מגשים", "quota": "מספר מנות לבחירה",
     "extra_charge": "תוספת מחיר", "split_extra_charge": "תוספת מחיר לפיצול", "display_order": "סדר הצגה",
     "box_type": "סוג ארגז", "notes": "הערות", "value": "ערך", "limit": "סף האזהרה", "hours": "מספר שעות",
     "serving_mode": "צורת הגשה", "quantity_basis": "בסיס הכמות", "ids": "פריטים",

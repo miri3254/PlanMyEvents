@@ -190,8 +190,8 @@ export interface Event {
   // Computed fields
   estimatedProfit?: number;
   isStockReduced?: boolean;
-  waiterCount?: number;  // 2 מלצרים לכל 50 סועדים
-  tableCount?: number;   // שולחן לכל 8 סועדים
+  waiterCount?: number;
+  tableCount?: number;
   floor?: number;
   venueName?: string;
   hasElevator?: boolean;

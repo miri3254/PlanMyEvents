@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Optional
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Body, Depends, Query, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -210,6 +210,11 @@ def update_tray(event_id: int, tray_id: int, data: EventTrayUpdate, svc: EventSe
 @router.delete("/{event_id}/trays/{tray_id}", response_model=SuccessResponse)
 def remove_tray(event_id: int, tray_id: int, svc: EventService = Depends(_svc)):
     return svc.remove_tray(event_id, tray_id)
+
+
+@router.put("/{event_id}/dishes/{dish_id}/trays", response_model=EventResponse)
+def set_dish_trays(event_id: int, dish_id: int, tray_count: int = Body(..., embed=True, ge=0, le=100_000), svc: EventService = Depends(_svc)):
+    return svc.set_dish_trays(event_id, dish_id, tray_count)
 
 
 # ── Morning split ────────────────────────────────────────────────────

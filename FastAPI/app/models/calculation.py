@@ -37,6 +37,12 @@ class EventCalculationSettings(BaseModel):
     other_drinks = Column(JSON, nullable=True)
     # {"<dish_id>": quantity}: manual order quantity (sweet-table pies default to 0), user 2026-12-07
     dish_order_quantities = Column(JSON, nullable=True)
+    # Sweet table: set a place for every guest, for an extra price per table (Settings)
+    full_setting = Column(Boolean, nullable=True)
+    # {"<row key>": quantity}: typed in this event instead of the computed one (CalculationRequirement.override_key)
+    quantity_overrides = Column(JSON, nullable=True)
+    # [{"product_id", "name", "quantity", "unit", "notes"}]: stock products added to this event (garbage bags, covers…)
+    extra_products = Column(JSON, nullable=True)
 
     credit_card_enabled = Column(Boolean, default=False, nullable=False)
     credit_card_amount = Column(Float, nullable=True)

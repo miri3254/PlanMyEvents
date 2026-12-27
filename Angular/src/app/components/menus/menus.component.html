@@ -196,6 +196,7 @@
                 <span class="category-title">{{ cat.name_hebrew }}</span>
                 <span *ngIf="cat.quota" class="category-quota">{{ cat.quota }} לבחירה</span>
                 <span *ngIf="cat.tray_price" class="category-tray-price">₪{{ cat.tray_price }} למגש</span>
+                <span *ngIf="cat.units_per_guest != null" class="category-quota">{{ cat.units_per_guest }} יחידות לסועד</span>
                 <span class="dishes-count-badge" *ngIf="cat.dish_mappings?.length">{{ cat.dish_mappings!.length }} מנות</span>
                 <p-button icon="pi pi-plus" size="small" [text]="true" severity="success"
                   pTooltip="הוסף מנה לקטגוריה" (onClick)="openDishPicker(cat)"></p-button>
@@ -216,6 +217,7 @@
                     <span *ngIf="dish.dish_client_price" class="dish-price">₪{{ dish.dish_client_price }}</span>
                     <p-tag *ngIf="dish.is_upgrade" value="שדרוג" severity="warn" styleClass="upgrade-tag"></p-tag>
                     <span *ngIf="dish.is_upgrade && dish.extra_charge" class="dish-extra-charge-badge">+₪{{ dish.extra_charge }} לסועד</span>
+                    <span *ngIf="dishAmounts(dish) as amounts" class="dish-amounts">{{ amounts }}</span>
                     <p-button icon="pi pi-pencil" size="small" [text]="true" severity="secondary"
                       pTooltip="ערוך הגדרות" (onClick)="openDishEdit(dish)"></p-button>
                     <p-button icon="pi pi-trash" size="small" [text]="true" severity="danger"
@@ -225,15 +227,22 @@
                   <!-- Inline edit view -->
                   <ng-container *ngIf="dishEditMap[$any(dish.id)]">
                     <span class="dish-name edit-mode-name">{{ dish.dish_name }}</span>
-                  <label>הגשה בתפריט <select [(ngModel)]="dishEditMap[$any(dish.id)].default_serving_mode"><option [ngValue]="null">לפי הגדרת המנה</option><option value="personal">אישית</option><option value="central">במרכז השולחן</option></select></label>
-                    <p-checkbox [(ngModel)]="dishEditMap[$any(dish.id)].is_upgrade" [binary]="true" label="שדרוג"></p-checkbox>
+                  <label class="dish-edit-number">הגשה בתפריט <select [(ngModel)]="dishEditMap[$any(dish.id)].default_serving_mode"><option [ngValue]="null">לפי הגדרת המנה</option><option value="personal">אישית</option><option value="central">במרכז השולחן</option></select></label>
+                    <label class="dish-edit-number upgrade">שדרוג <p-checkbox [(ngModel)]="dishEditMap[$any(dish.id)].is_upgrade" [binary]="true"></p-checkbox></label>
                     <p-inputNumber
                       [(ngModel)]="dishEditMap[$any(dish.id)].extra_charge"
                       [disabled]="!dishEditMap[$any(dish.id)].is_upgrade"
                       [min]="0" mode="currency" currency="ILS" locale="he-IL"
                       placeholder="תוספת לסועד ₪"
-                      [style]="{ width: '130px' }">
+                      [inputStyle]="{ width: '10rem' }">
                     </p-inputNumber>
+                    <label class="dish-edit-number">יחידות לסועד <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].units_per_guest" placeholder="לפי קטגוריה"></label>
+                    <ng-container *ngIf="selectedMenu?.is_tray_menu">
+                      <label class="dish-edit-number">יחידות במגש <input type="number" min="0" step="1" [(ngModel)]="dishEditMap[$any(dish.id)].tray_quantity" placeholder="לפי קטגוריה"></label>
+                      <label class="dish-edit-number">מחיר למגש ₪ <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].tray_price" placeholder="לפי קטגוריה"></label>
+                      <label class="dish-edit-number">עלות למגש ₪ <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].tray_cost" placeholder="לפי קטגוריה"></label>
+                      <label class="dish-edit-number">אריזה <input type="text" maxlength="255" [(ngModel)]="dishEditMap[$any(dish.id)].tray_packaging"></label>
+                    </ng-container>
                     <p-button icon="pi pi-check" size="small" severity="success" [text]="true"
                       pTooltip="שמור" (onClick)="saveDishEdit(dish)"></p-button>
                     <p-button icon="pi pi-times" size="small" severity="secondary" [text]="true"
@@ -259,6 +268,7 @@
               <span class="category-title">{{ cat.name_hebrew }}</span>
               <span *ngIf="cat.quota" class="category-quota">{{ cat.quota }} לבחירה</span>
               <span *ngIf="cat.tray_price" class="category-tray-price">₪{{ cat.tray_price }} למגש</span>
+              <span *ngIf="cat.units_per_guest != null" class="category-quota">{{ cat.units_per_guest }} יחידות לסועד</span>
               <span class="dishes-count-badge" *ngIf="cat.dish_mappings?.length">{{ cat.dish_mappings!.length }} מנות</span>
               <p-button icon="pi pi-plus" size="small" [text]="true" severity="success"
                 pTooltip="הוסף מנה" (onClick)="openDishPicker(cat)"></p-button>
@@ -279,6 +289,7 @@
                   <span *ngIf="dish.dish_client_price" class="dish-price">₪{{ dish.dish_client_price }}</span>
                   <p-tag *ngIf="dish.is_upgrade" value="שדרוג" severity="warn" styleClass="upgrade-tag"></p-tag>
                   <span *ngIf="dish.is_upgrade && dish.extra_charge" class="dish-extra-charge-badge">+₪{{ dish.extra_charge }} לסועד</span>
+                  <span *ngIf="dishAmounts(dish) as amounts" class="dish-amounts">{{ amounts }}</span>
                   <p-button icon="pi pi-pencil" size="small" [text]="true" severity="secondary"
                     pTooltip="ערוך הגדרות" (onClick)="openDishEdit(dish)"></p-button>
                   <p-button icon="pi pi-trash" size="small" [text]="true" severity="danger"
@@ -288,15 +299,22 @@
                 <!-- Inline edit view -->
                 <ng-container *ngIf="dishEditMap[$any(dish.id)]">
                   <span class="dish-name edit-mode-name">{{ dish.dish_name }}</span>
-                  <label>הגשה בתפריט <select [(ngModel)]="dishEditMap[$any(dish.id)].default_serving_mode"><option [ngValue]="null">לפי הגדרת המנה</option><option value="personal">אישית</option><option value="central">במרכז השולחן</option></select></label>
-                  <p-checkbox [(ngModel)]="dishEditMap[$any(dish.id)].is_upgrade" [binary]="true" label="שדרוג"></p-checkbox>
+                  <label class="dish-edit-number">הגשה בתפריט <select [(ngModel)]="dishEditMap[$any(dish.id)].default_serving_mode"><option [ngValue]="null">לפי הגדרת המנה</option><option value="personal">אישית</option><option value="central">במרכז השולחן</option></select></label>
+                  <label class="dish-edit-number upgrade">שדרוג <p-checkbox [(ngModel)]="dishEditMap[$any(dish.id)].is_upgrade" [binary]="true"></p-checkbox></label>
                   <p-inputNumber
                     [(ngModel)]="dishEditMap[$any(dish.id)].extra_charge"
                     [disabled]="!dishEditMap[$any(dish.id)].is_upgrade"
                     [min]="0" mode="currency" currency="ILS" locale="he-IL"
                     placeholder="תוספת לסועד ₪"
-                    [style]="{ width: '130px' }">
+                    [inputStyle]="{ width: '10rem' }">
                   </p-inputNumber>
+                  <label class="dish-edit-number">יחידות לסועד <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].units_per_guest" placeholder="לפי קטגוריה"></label>
+                  <ng-container *ngIf="selectedMenu?.is_tray_menu">
+                    <label class="dish-edit-number">יחידות במגש <input type="number" min="0" step="1" [(ngModel)]="dishEditMap[$any(dish.id)].tray_quantity" placeholder="לפי קטגוריה"></label>
+                    <label class="dish-edit-number">מחיר למגש ₪ <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].tray_price" placeholder="לפי קטגוריה"></label>
+                    <label class="dish-edit-number">עלות למגש ₪ <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].tray_cost" placeholder="לפי קטגוריה"></label>
+                    <label class="dish-edit-number">אריזה <input type="text" maxlength="255" [(ngModel)]="dishEditMap[$any(dish.id)].tray_packaging"></label>
+                  </ng-container>
                   <p-button icon="pi pi-check" size="small" severity="success" [text]="true"
                     pTooltip="שמור" (onClick)="saveDishEdit(dish)"></p-button>
                   <p-button icon="pi pi-times" size="small" severity="secondary" [text]="true"
@@ -331,6 +349,8 @@
         <input pInputText [(ngModel)]="dishPickerSearch" placeholder="חיפוש מנה..." class="w-full"
           (input)="filterPickerDishes()" />
       </div>
+      <p-button [label]="allPickerSelected ? 'ביטול הבחירה' : (dishPickerSearch.trim() ? 'בחירת כל התוצאות' : 'בחר הכול') + ' (' + filteredPickerDishes.length + ')'"
+        icon="pi pi-check-square" size="small" [outlined]="true" [disabled]="!filteredPickerDishes.length" (onClick)="toggleAllPicker()"></p-button>
       <div class="selected-count" *ngIf="selectedPickerDishes.length > 0">
         <p-tag [value]="selectedPickerDishes.length + ' מנות נבחרו'" severity="info"></p-tag>
       </div>
@@ -435,6 +455,10 @@
       <div class="form-field checkbox-field">
         <p-checkbox [(ngModel)]="menuForm.isTrayMenu" [binary]="true" inputId="isTrayMenu"></p-checkbox>
         <label for="isTrayMenu">תפריט מגשים</label>
+      </div>
+      <div class="form-field checkbox-field">
+        <p-checkbox [ngModel]="menuForm.settingSurcharge ?? menuForm.isTrayMenu" (ngModelChange)="menuForm.settingSurcharge = $event" [binary]="true" inputId="settingSurcharge"></p-checkbox>
+        <label for="settingSurcharge">תוספת עריכה בתשלום (המחיר נקבע בהגדרות, בחישובים)</label>
       </div>
       <section class="table-setting">
         <h3>כלים לסועד</h3>
@@ -556,6 +580,11 @@
                            buttonLayout="horizontal" styleClass="w-full"
                            incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus"></p-inputnumber>
             <small class="support-hint">כמה מנות הלקוח בוחר מהקטגוריה</small>
+          </div>
+          <div class="support-field">
+            <label class="support-label" for="catUnits">יחידות לסועד מכל הקטגוריה</label>
+            <input id="catUnits" pInputText type="number" min="0" step="any" [(ngModel)]="categoryForm.unitsPerGuest" placeholder="לא מחושב כאן">
+            <small class="support-hint">מתחלק שווה בין המנות שנבחרו באירוע. למשל 3 יחידות לסועד ו־2 מנות: 1.5 מכל מנה. ריק: הכמות לפי המנה עצמה, ובשולחן מתוק לפי ההגדרות.</small>
           </div>
           <div class="support-field">
             <label class="support-label">סדר תצוגה</label>

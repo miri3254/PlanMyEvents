@@ -355,7 +355,8 @@ class Handlers:
     def menu_dish(self, row: dict) -> str:
         menu_id = self._need("menu", row["menu"], "menu")
         category, dish_id = self._need_category(menu_id, row), self._need("dish", row["dish"], "dish")
-        values = {key: row[key] for key in ("default_serving_mode", "is_upgrade", "extra_charge", "display_order") if key in row}
+        values = {key: row[key] for key in ("default_serving_mode", "is_upgrade", "extra_charge", "units_per_guest", "tray_quantity",
+                                             "tray_price", "tray_cost", "tray_packaging", "display_order") if key in row}
         links = self.db.query(DishMenuMapping).filter(DishMenuMapping.category_id == category.id, DishMenuMapping.is_deleted == False)  # noqa: E712
         same, service = links.filter(DishMenuMapping.dish_id == dish_id).first(), MenuService(self.db)
         if same:

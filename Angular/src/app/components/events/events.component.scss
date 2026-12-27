@@ -2621,3 +2621,20 @@
   margin-top: 0.75rem;
   cursor: pointer;
 }
+
+/* quantities typed in the event instead of the computed ones */
+.calculation-table .qty-cell input { width: 5.5rem; min-height: 0; padding: .3rem; text-align: center; }
+.back-to-calc.back-to-calc { min-height: 0; padding: 0 .3rem; border: 0; background: transparent; box-shadow: none; color: var(--primary-text); font-size: .85rem; text-decoration: underline; cursor: pointer; }
+.typed-counts {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.5rem; margin-top: 1rem; padding: .8rem 1rem;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card-bg);
+  label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  input { width: 5rem; text-align: center; }
+  small { color: var(--muted-foreground); }
+}
+.fixed-items {
+  margin-top: 1rem;
+  h5 { display: flex; gap: .75rem; align-items: baseline; margin: 0 0 .3rem; }
+  h5 a { font-size: .85rem; color: var(--primary-text); }
+  p { margin: .2rem 0; }
+}

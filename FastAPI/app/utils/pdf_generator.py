@@ -791,10 +791,10 @@ def generate_waiter_pdf(
 
     # חישובים אוטומטיים - מלצרים ושולחנות
     if waiter_count is not None:
-        waiter_text = _bidi(f"מספר מלצרים: {waiter_count}  (2 מלצרים לכל 50 סועדים)")
+        waiter_text = _bidi(f"מספר מלצרים: {waiter_count}")
         elements.append(Paragraph(waiter_text, styles['event_detail']))
     if table_count is not None:
-        table_text = _bidi(f"מספר שולחנות: {table_count}  (שולחן לכל 8 סועדים; שולחן מתוק - חצי)")
+        table_text = _bidi(f"מספר שולחנות: {table_count}")
         elements.append(Paragraph(table_text, styles['event_detail']))
 
     # סוג הכלים

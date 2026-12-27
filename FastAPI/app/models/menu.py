@@ -30,6 +30,8 @@ class MenuTemplate(BaseModel):
     real_dishes_extra_per_guest = Column(Float, nullable=True, default=0.0)  # תוספת לכלים אמיתיים
     is_tray_menu = Column(Boolean, default=False, nullable=False)
     kosher_type = Column(String(50), nullable=False, default="פרווה")  # בשרי/חלבי/פרווה
+    # Is the table setting charged on top of the price (amounts in Settings); null = only in a tray menu
+    setting_surcharge = Column(Boolean, nullable=True)
 
     # relationships
     sub_meals = relationship(
@@ -94,6 +96,9 @@ class MenuCategory(BaseModel):
     tray_price = Column(Float, nullable=True)          # price per tray
     tray_cost = Column(Float, nullable=True)           # internal cost per tray (user 2026-12-07)
 
+    # Total units of the whole category per guest, shared by the dishes chosen from it (user 2026-12-27).
+    units_per_guest = Column(Float, nullable=True)
+
     # relationships
     template = relationship("MenuTemplate", back_populates="categories")
     sub_meal = relationship("MenuSubMeal", back_populates="categories")
@@ -118,6 +123,12 @@ class DishMenuMapping(BaseModel):
     is_upgrade = Column(Boolean, default=False, nullable=False)
     extra_charge = Column(Float, nullable=True)        # cost if upgrade
     display_order = Column(Integer, default=0, nullable=False)
+    units_per_guest = Column(Float, nullable=True)     # of this dish; wins over the category's
+    # Tray menus: this dish's own tray; empty = the category's
+    tray_quantity = Column(Integer, nullable=True)
+    tray_price = Column(Float, nullable=True)
+    tray_cost = Column(Float, nullable=True)
+    tray_packaging = Column(String, nullable=True)
 
     # relationships
     category = relationship("MenuCategory", back_populates="dish_mappings")

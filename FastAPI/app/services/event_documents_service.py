@@ -34,7 +34,7 @@ SETTING_EXTRA = ("בשולחן מתוק כל המנות הנוספות, וכן �
                  "וכדומה – להביא מהסוג הפשוט יותר")
 SETTING_TABLES = ("סידור שולחנות לפי מה שכתוב בדף: מזרח / מרובעים / ח' וכדומה. מפות לפי הצורך: שולחן מרובע או רחב – "
                   "מפות מרובעות; צר וארוך – מלבניות (מזרח בדרך כלל במלבן)")
-CENTRAL_RULE = "כלים מרכזיים: כלי אחד לכל 8 מקומות ערוכים"
+CENTRAL_RULE = "כלים מרכזיים: כלי אחד לכל שולחן ערוך"
 
 # Workbook "חישוב כלים" A12:C59 (user 2026-12-07: every salad/item's serving form goes on the
 # serving instructions). (name tokens, contents, central "vessel + utensil", personal "vessel + utensil").
@@ -99,12 +99,6 @@ def workbook_serving_guide(dish_name: str, real: bool = False):
                 personal = personal and personal.replace("צלחת שקופה פשוטה", "צלחת פשוטה")
             return contents, central, personal
     return None
-
-
-PER_EVENT_WAITER_TOOLS = ["פלטה", "כף שטוחה למלצר מטבח", "כף גדולה למלצר מטבח", "סכין",
-                          "מחתה עמוקה לאורז וכדומה", "מצקת לרוטב"]
-PER_WAITER_TOOLS = ["מגש שחור למנה ראשונה ואיסוף", "מלקחיים"]
-EXTRAS = ["כפפות", "אשפתונים", "מלחיות", "מלח", "ברכונים"]
 
 
 def _fmt(value) -> str:
@@ -185,14 +179,12 @@ class EventDocumentsService:
         tools_by_dish = self.calc.serving_tools_for_document(event)
         selections = self.calc._selection_map(event.id, "serving")
         addons: dict[int, list[str]] = {}
-        order_quantities: dict[int, Any] = {}
         for row in ctx["summary"].product_requirements:
             details = _get(row, "details") or {}
             dish_id = details.get("dish_id")
-            if dish_id and details.get("order_quantity"):
-                order_quantities[dish_id] = _get(row, "quantity")  # sweet table: the dish itself, not an add-on
-            elif dish_id:
+            if dish_id and not details.get("order_quantity"):  # an order quantity is the dish itself, not an add-on
                 addons.setdefault(dish_id, []).append(f"{_get(row, 'name')} {_fmt(_get(row, 'quantity'))} {_get(row, 'unit') or ''}".strip())
+        dish_orders = self.calc.dish_orders(event)
         rows = []
         for ed in event.dishes:
             dish = ed.dish or self.db.get(Dish, ed.dish_id)
@@ -221,7 +213,7 @@ class EventDocumentsService:
             rows.append({
                 "order": order, "category": f"{sub_meal} – {category}" if sub_meal else category,
                 "name": dish.name + (f" ({', '.join(flags)})" if flags else ""),
-                "quantity": f"{_fmt(order_quantities[dish.id])} יחידות" if dish.id in order_quantities else f"{_fmt(ed.quantity)} יחידות" + (f"\n(יחידה = {_fmt(serving_size)} סועדים)" if serving_size != 1 else ""),
+                "quantity": f"{_fmt(dish_orders[ed.id]['quantity'])} יחידות" if ed.id in dish_orders else f"{_fmt(ed.quantity)} יחידות" + (f"\n(יחידה = {_fmt(serving_size)} סועדים)" if serving_size != 1 else ""),
                 "mode": {"personal": "אישי", "central": "מרכזי"}.get(mode or "", ""),
                 # No tool linked at all: fall back to the workbook's vessel + utensil text.
                 "vessels": "\n".join(vessels) or ("" if tools else workbook_serving), "cutlery": "\n".join(cutlery),
@@ -251,8 +243,9 @@ class EventDocumentsService:
 
     def _reqs(self, ctx, kind: str, sources: tuple[str, ...] = ()) -> list:
         rows = ctx["summary"].tool_requirements if kind == "tool" else ctx["summary"].product_requirements
+        rows = [row for row in rows if (_get(row, "quantity") or 0) > 0]  # 0 typed in the event = not needed
         if not sources:
-            return list(rows)
+            return rows
 
         def wanted(source) -> bool:
             return any(str(source or "").startswith(s) for s in sources)
@@ -279,27 +272,16 @@ class EventDocumentsService:
         spare = [self._row(r) for r in self._reqs(ctx, "tool", ("tray_spare",))]
         if spare:  # tray menu: counted by its own set (user 2026-12-27)
             return spare
-        if ctx["is_sweet"]:
-            extra = max(0, (event.guest_count or 0) - ctx["places"])
-            rows = [(f"{name} (פשוטים) – לכל מנה מעבר לעריכה", _fmt(extra), "יחידות") for name in ("צלחות", "מזלגות", "כוסות")]
-            rows += [("מפיות פשוטות – ספייר", "1", "חבילה"), ("מזלגות – ספייר", "1", "חבילה"),
-                     ("סכינים – ספייר", "1", "חבילה"), ("כפות – ספייר", "1", "חבילה")]
-            return rows
-        return [(f"{name} (פשוטים) – ספייר", "1", "מכל סוג") for name in ("צלחות", "מפיות", "מזלגות", "סכינים", "כוסות")]
+        return self._fixed(ctx, "spare")
+
+    @staticmethod
+    def _fixed(ctx: dict, group: str) -> list[tuple[str, str, str]]:
+        """The "פריטים קבועים" of Settings, counted for this event (user 2026-12-27)."""
+        return [(row.name, _fmt(row.quantity), " · ".join(p for p in (row.unit, row.notes) if p))
+                for row in ctx["summary"].fixed_items if row.group == group]
 
     def _waiter_tools(self, event: Event, ctx: dict) -> tuple[list, list]:
-        names = " ".join((ed.dish.name if ed.dish else "") for ed in event.dishes).replace("'", "").replace("׳", "")
-        per_event = list(PER_EVENT_WAITER_TOOLS)
-        if any(token in names for token in ("צולנט", "חמין")):
-            per_event.append("כף לצ'ולנט")
-        if "מרק" in names:
-            per_event.append("מצקת למרק")
-        per_waiter = list(PER_WAITER_TOOLS)
-        kosher = (ctx["template"].kosher_type if ctx["template"] else "") or ""
-        # Only when a schnitzel or fish dish is actually served.
-        if kosher in ("בשרי", "חלבי") and any(t in names for t in ("שניצל", "דג", "סלמון", "סלומון", "אמנון", "מושט")):
-            per_waiter.append(f"מגש נירוסטה לחלוקת שניצל/דג (אירוע {kosher})")
-        return [(n, "1", "") for n in per_event], [(n, _fmt(ctx["waiters"]), f"1 לכל מלצר × {ctx['waiters']}") for n in per_waiter]
+        return self._fixed(ctx, "waiter_event"), self._fixed(ctx, "waiter_each")
 
     # ── documents ─────────────────────────────────────────────────────
     def _seating(self, event: Event) -> list:
@@ -333,7 +315,7 @@ class EventDocumentsService:
             return " + ".join(item["name"] if float(item.get("quantity") or 0) == 1 else f"{_fmt(item.get('quantity'))} {item['name']}"
                               for item in items if float(item.get("quantity") or 0) > 0
                               and (item.get("quantity_basis") or "place_setting") == basis)
-        lines = [f"{label}: {text(basis)}" for basis, label in (("place_setting", "לכל מקום"), ("serving_group", "לכל 8 מקומות")) if text(basis)]
+        lines = [f"{label}: {text(basis)}" for basis, label in (("place_setting", "לכל מקום"), ("serving_group", "לכל שולחן")) if text(basis)]
         return "; ".join(lines) or "בתפריט הזה לא הוגדרו כלי עריכה."
 
     def _serving_flowables(self, event: Event) -> list:
@@ -432,17 +414,18 @@ class EventDocumentsService:
             food += [(r["name"] if category == "מנות נוספות" else f"{r['name']} – {category}", r["quantity"], r["addons"].replace("\n", ", ")) for r in rows]
         part("אוכל", food, ("מנה", "כמות", "תוספות למנה"))
         part("שתייה, לחמניות ומוצרים נלווים",
-             [self._row(r) for r in self._reqs(ctx, "product") if not (_get(r, "details") or {}).get("dish_id")])
+             [self._row(r) for r in self._reqs(ctx, "product") if not (_get(r, "details") or {}).get("dish_id")
+              and _get(r, "source_type") not in ("fixed_item", "extra_product")])
         cloths = [self._row(r) for r in self._reqs(ctx, "tool", ("tablecloths",)) if _get(r, "quantity")]
         is_tray = bool(ctx["template"] and ctx["template"].is_tray_menu)
-        part("מפות" if is_tray else "מפות (סך הכל לפי מנות ÷ 8 + ספייר; חלוקה למלבן/מרובע לפי הסימון באירוע)", cloths)
+        part("מפות" if is_tray else "מפות (סך הכל לפי מנות + ספייר; חלוקה למלבן/מרובע לפי הסימון באירוע)", cloths)
         part("כלי עריכה", [self._row(r) for r in self._reqs(ctx, "tool", ("table_setting", "event_tool_set"))])
         part("כלים מרכזיים וכלי הגשה (לפי המנות שנבחרו)", [self._row(r) for r in self._reqs(ctx, "tool", ("serving", "tray_packaging"))])
         part("ספייר – אריזה פשוטה", self._spare_rows(event, ctx))
         per_event, per_waiter = self._waiter_tools(event, ctx)
         part("כלי מלצר – 1 לאירוע", per_event)
         part("כלי מלצר – לכל מלצר", per_waiter)
-        part("תוספות", [(n, "", "לפי הצורך") for n in EXTRAS])
+        part("תוספות וציוד נלווה", self._fixed(ctx, "extras") + [self._row(r) for r in self._reqs(ctx, "product", ("extra_product",))])
         part("פריטים שהוספו ידנית", [self._row(r) for r in self._reqs(ctx, "tool", ("manual",))])
         return f
 

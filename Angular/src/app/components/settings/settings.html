@@ -64,6 +64,11 @@
         </section>
       </div>
 
+      <!-- חישובים -->
+      <div class="settings-group" *ngIf="opened.calculations" [hidden]="section !== 'calculations'">
+        <app-calculation-settings></app-calculation-settings>
+      </div>
+
       <!-- מלאי -->
       <div class="settings-group" *ngIf="opened.stock" [hidden]="section !== 'stock'">
         <section class="setting-card" id="stock-timing">
@@ -244,7 +249,7 @@
       </div>
 
       <p class="settings-save-note" *ngIf="section !== 'excel'"><i class="pi pi-info-circle"></i>
-        מה שמשנים נשמר מיד. במועד הורדת המלאי, בקינוחים ובהוראות למוביל, שמשפיעים על אירועים קיימים, מופיע כפתור שמירה ליד השינוי.</p>
+        מה שמשנים נשמר מיד. בחישובים, במועד הורדת המלאי, בקינוחים ובהוראות למוביל, שמשפיעים על אירועים קיימים, מופיע כפתור שמירה ליד השינוי.</p>
     </main>
   </div>
 </div>

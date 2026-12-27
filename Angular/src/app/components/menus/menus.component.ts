@@ -45,6 +45,7 @@ interface MenuFormModel {
   basePricePerGuest: number | null;
   realDishesExtraPerGuest: number | null;  // תוספת כלים אמיתיים לסועד
   isTrayMenu: boolean;
+  settingSurcharge: boolean | null;  // null = only when it is a tray menu
   kosherType: string;  // בשרי/חלבי/פרווה
   calcProfile: TableclothProfile;
 }
@@ -105,7 +106,8 @@ export class MenusComponent implements OnInit, OnDestroy {
   filteredPickerDishes: any[] = [];
   selectedPickerDishes: any[] = [];  // Multi-select - dishes selected in picker
   dishPickerSubmitting = false;      // Loading state for adding multiple dishes
-  dishEditMap: Record<number, { is_upgrade: boolean; extra_charge: number | null; default_serving_mode: "personal" | "central" | null }> = {};
+  dishEditMap: Record<number, { is_upgrade: boolean; extra_charge: number | null; default_serving_mode: "personal" | "central" | null;
+    units_per_guest: number | null; tray_quantity: number | null; tray_price: number | null; tray_cost: number | null; tray_packaging: string | null }> = {};
 
   // Kosher type options for menu form
   // How drinks, rolls and tablecloths are calculated for events on this menu
@@ -143,7 +145,8 @@ export class MenusComponent implements OnInit, OnDestroy {
     displayOrder: 0,
     trayQuantity: null as number | null,
     trayPrice: null as number | null,
-    trayCost: null as number | null
+    trayCost: null as number | null,
+    unitsPerGuest: null as number | null
   };
   subMealsForSelect: { label: string; value: number }[] = [];
 
@@ -231,6 +234,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       basePricePerGuest: menu.base_price_per_guest ?? null,
       realDishesExtraPerGuest: menu.real_dishes_extra_per_guest ?? null,
       isTrayMenu: menu.is_tray_menu,
+      settingSurcharge: menu.setting_surcharge ?? null,
       kosherType: menu.kosher_type || 'פרווה',
       calcProfile: menu.tablecloth_profile || 'regular'
     };
@@ -280,6 +284,7 @@ export class MenusComponent implements OnInit, OnDestroy {
         base_price_per_guest: this.menuForm.basePricePerGuest ?? null,
         real_dishes_extra_per_guest: this.menuForm.realDishesExtraPerGuest ?? null,
         is_tray_menu: this.menuForm.isTrayMenu,
+        setting_surcharge: this.menuForm.settingSurcharge,
         kosher_type: this.menuForm.kosherType,
         tablecloth_profile: this.menuForm.calcProfile
       };
@@ -318,6 +323,7 @@ export class MenusComponent implements OnInit, OnDestroy {
         base_price_per_guest: this.menuForm.basePricePerGuest ?? null,
         real_dishes_extra_per_guest: this.menuForm.realDishesExtraPerGuest ?? null,
         is_tray_menu: this.menuForm.isTrayMenu,
+        setting_surcharge: this.menuForm.settingSurcharge,
         kosher_type: this.menuForm.kosherType,
         tablecloth_profile: this.menuForm.calcProfile
       };
@@ -474,6 +480,27 @@ export class MenusComponent implements OnInit, OnDestroy {
     } else {
       this.selectedPickerDishes.push(dish);
     }
+  }
+
+  /** "בחר הכול": every dish that is shown now, also after a search. */
+  get allPickerSelected(): boolean {
+    return this.filteredPickerDishes.length > 0 && this.filteredPickerDishes.every(dish => this.isDishSelected(dish));
+  }
+
+  toggleAllPicker(): void {
+    const shown = new Set(this.filteredPickerDishes.map(dish => dish.id));
+    const rest = this.selectedPickerDishes.filter(dish => !shown.has(dish.id));
+    this.selectedPickerDishes = this.allPickerSelected ? rest : [...rest, ...this.filteredPickerDishes];
+  }
+
+  /** What was set for this dish in the menu, in one short line; empty when nothing was. */
+  dishAmounts(dish: any): string {
+    return [
+      dish.units_per_guest != null ? `${dish.units_per_guest} יחידות לסועד` : '',
+      this.selectedMenu?.is_tray_menu && dish.tray_quantity != null ? `${dish.tray_quantity} במגש` : '',
+      this.selectedMenu?.is_tray_menu && dish.tray_price != null ? `₪${dish.tray_price} למגש` : '',
+      this.selectedMenu?.is_tray_menu ? dish.tray_packaging || '' : '',
+    ].filter(Boolean).join(' · ');
   }
 
   isDishSelected(dish: any): boolean {
@@ -638,7 +665,12 @@ export class MenusComponent implements OnInit, OnDestroy {
     this.dishEditMap[dish.id] = {
       default_serving_mode: dish.default_serving_mode ?? null,
       is_upgrade: dish.is_upgrade ?? false,
-      extra_charge: dish.extra_charge ?? null
+      extra_charge: dish.extra_charge ?? null,
+      units_per_guest: dish.units_per_guest ?? null,
+      tray_quantity: dish.tray_quantity ?? null,
+      tray_price: dish.tray_price ?? null,
+      tray_cost: dish.tray_cost ?? null,
+      tray_packaging: dish.tray_packaging ?? null
     };
   }
 
@@ -649,15 +681,19 @@ export class MenusComponent implements OnInit, OnDestroy {
   saveDishEdit(dish: any): void {
     const edit = this.dishEditMap[dish.id];
     if (!edit) return;
+    const amounts = { units_per_guest: edit.units_per_guest, tray_quantity: edit.tray_quantity, tray_price: edit.tray_price,
+      tray_cost: edit.tray_cost, tray_packaging: edit.tray_packaging?.trim() || null };
     this.menuService.updateDishMapping(dish.id, {
       default_serving_mode: edit.default_serving_mode,
       is_upgrade: edit.is_upgrade,
-      extra_charge: edit.is_upgrade ? (edit.extra_charge ?? undefined) : undefined
+      extra_charge: edit.is_upgrade ? (edit.extra_charge ?? undefined) : undefined,
+      ...amounts
     }).pipe(take(1)).subscribe({
       next: () => {
         dish.default_serving_mode = edit.default_serving_mode;
         dish.is_upgrade = edit.is_upgrade;
         dish.extra_charge = edit.is_upgrade ? edit.extra_charge : null;
+        Object.assign(dish, amounts);
         delete this.dishEditMap[dish.id];
         this.messageService.add({ severity: 'success', summary: 'עודכן', detail: 'הגדרות מנה עודכנו' });
       },
@@ -757,6 +793,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       basePricePerGuest: null,
       realDishesExtraPerGuest: null,
       isTrayMenu: false,
+      settingSurcharge: null,
       kosherType: 'פרווה',
       calcProfile: 'regular'
     };
@@ -837,7 +874,8 @@ export class MenusComponent implements OnInit, OnDestroy {
       displayOrder: 0,
       trayQuantity: null,
       trayPrice: null,
-      trayCost: null
+      trayCost: null,
+      unitsPerGuest: null
     };
     this.categoryFormVisible = true;
   }
@@ -853,7 +891,8 @@ export class MenusComponent implements OnInit, OnDestroy {
       displayOrder: category.display_order ?? 0,
       trayQuantity: category.tray_quantity ?? null,
       trayPrice: category.tray_price ?? null,
-      trayCost: category.tray_cost ?? null
+      trayCost: category.tray_cost ?? null,
+      unitsPerGuest: category.units_per_guest ?? null
     };
     this.categoryFormVisible = true;
   }
@@ -874,7 +913,8 @@ export class MenusComponent implements OnInit, OnDestroy {
       sub_meal_id: this.categoryForm.subMealId || null,
       name_hebrew: nameHebrew,
       display_order: this.categoryForm.displayOrder ?? 0,
-      quota: this.categoryForm.quota ?? null
+      quota: this.categoryForm.quota ?? null,
+      units_per_guest: this.categoryForm.unitsPerGuest ?? null
     };
     if (this.selectedMenu.is_tray_menu) {
       // Tray menus are priced and costed per tray (user 2026-12-07).

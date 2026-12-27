@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { CalculationRequirement } from '../../core/models/api.models';
@@ -87,7 +87,11 @@ export function warningLinks(text: string, dishes: { id: number; name: string }[
             <ng-container *ngFor="let row of group.rows">
               <tr [class.eq-short]="row.shortage > 0">
                 <td>{{ toolName(row.name) }} <span class="eq-kind">{{ row.is_reusable ? 'אמיתי' : 'חד פעמי' }}</span></td>
-                <td>{{ row.quantity }}</td>
+                <td><ng-container *ngIf="row.override_key; else plain">
+                    <input type="number" min="0" step="1" class="eq-quantity" [value]="row.quantity" [attr.aria-label]="'כמות ' + row.name"
+                      (change)="typed.emit({ key: row.override_key!, value: $any($event.target).value })">
+                    <button type="button" class="eq-why" *ngIf="row.computed_quantity != null" (click)="typed.emit({ key: row.override_key!, value: null })">לפי החישוב: {{ row.computed_quantity }}</button>
+                  </ng-container><ng-template #plain>{{ row.quantity }}</ng-template></td>
                 <td>{{ row.available_after_reservations }}</td>
                 <td>{{ row.shortage || '—' }}</td>
                 <td>{{ row.packages_to_buy ? row.packages_to_buy + ' × ' + row.package_quantity : '—' }}</td>
@@ -119,6 +123,7 @@ export function warningLinks(text: string, dishes: { id: number; name: string }[
     .eq-muted { color: var(--muted-foreground); font-size: .85rem; }
     .eq-kind { font-size: .75rem; color: var(--muted-foreground); margin-inline-start: .3rem; }
     .eq-why { border: 0; background: transparent; color: var(--primary); cursor: pointer; font-size: .85rem; }
+    .eq-table input.eq-quantity { width: 5rem; min-height: 0; padding: .3rem; text-align: center; }
     .eq-short td:nth-child(4) { color: var(--danger-dark); font-weight: 600; }
     .eq-detail td { background: var(--surface-hover); font-size: .85rem; }
     .eq-table { width: 100%; border-collapse: collapse; background: var(--card-bg); }
@@ -132,6 +137,8 @@ export class EquipmentListComponent {
   totalCost = 0;
   warningItems: WarningLink[] = [];
   open = new Set<CalculationRequirement>();
+  /** A quantity typed for this event; null = back to the calculation. */
+  @Output() readonly typed = new EventEmitter<{ key: string; value: string | null }>();
 
   /** Imported tool names repeat the dishware kind ("כף יפה — חד פעמי"); the kind is shown beside the name. */
   toolName(name: string): string {

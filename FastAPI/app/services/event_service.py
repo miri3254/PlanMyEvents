@@ -47,9 +47,11 @@ from app.schemas.event import (
 )
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
-from app.services.event_calculation_service import EventCalculationService
+from app.services.event_calculation_service import EventCalculationService, tray_value
 from app.services.document_text_service import DocumentTextService
+from app.services.calculation_config import DEFAULTS, CalculationConfigService
 from app.services.dessert_service import DessertService
+from app.services.workbook_rules import vat_multiplier
 
 
 STOCK_OUTDATED = "האירוע השתנה אחרי שהמלאי שלו כבר ירד. להשלמת ההפרש יש ללחוץ 'עדכון המלאי' בפרטי האירוע."
@@ -494,6 +496,9 @@ class EventService:
                 "desserts_enabled": calc_settings.desserts_enabled,
                 "other_drinks": calc_settings.other_drinks,
                 "dish_order_quantities": calc_settings.dish_order_quantities,
+                "full_setting": calc_settings.full_setting,
+                "quantity_overrides": calc_settings.quantity_overrides,
+                "extra_products": calc_settings.extra_products,
                 "credit_card_enabled": calc_settings.credit_card_enabled,
                 "credit_card_amount": calc_settings.credit_card_amount,
                 "credit_card_installments": calc_settings.credit_card_installments,
@@ -715,6 +720,13 @@ class EventService:
 
         if "guest_count" in changed_frozen:
             self._rescale_dish_units(event, old_guests)
+            days = self.calculations.config()["events"]["guest_change_days"]
+            left = (event.date.date() - datetime.now().date()).days if event.date else None
+            if days and left is not None and 0 <= left <= days:
+                when = "היום" if left == 0 else "מחר" if left == 1 else f"בעוד {left} ימים"
+                self._op_warnings.setdefault(event.id, []).append(
+                    f"מספר הסועדים שונה מ־{old_guests} ל־{event.guest_count}, והאירוע {when}. "
+                    f"כדאי לוודא שההזמנות והקניות מתעדכנות.")
 
         if menu_changed:
             self._replace_dishes_after_menu_change(event)
@@ -793,6 +805,8 @@ class EventService:
             tray_selections=list(event.tray_selections) if event else [],
             is_morning_split=getattr(event, "is_morning_split", False) if event else False,
             split_extra_charge=getattr(event, "split_extra_charge", None) if event else None,
+            menu_type=menu_type,
+            status=event.status if event else EventStatus.DRAFT,
         )
         parts = self._price_parts(probe)
         min_g = (template.min_guests if template and template.min_guests else MIN_GUESTS.get(menu_type, 1)) if menu_type else None
@@ -890,9 +904,17 @@ class EventService:
     # User decision 2026-11-23: recipe (DishIngredient) and Dish.base_price describe ONE
     # dish unit that serves Dish.serving_size guests. EventDish.quantity = number of units
     # (wizard: ceil(guests / serving_size)). Never multiply it by guest_count again.
+    # User 2026-12-27: when an order quantity was decided for the dish (sweet table, the menu's units per
+    # guest, or typed), the recipe is prepared for that quantity and not for the guests.
     @staticmethod
-    def _dish_units(ed: EventDish) -> float:
-        return ed.quantity or 0
+    def _dish_units(ed: EventDish, orders: dict[int, dict]) -> float:
+        order = orders.get(ed.id)
+        if not order:
+            return ed.quantity or 0
+        if order["product_id"]:
+            return 0  # the prepared dish itself is a stock product and is taken as such, not its recipe too
+        serving = (ed.dish.serving_size if ed.dish else None) or 1
+        return math.ceil(round(order["quantity"] / serving, 6))
 
     @staticmethod
     def _units_for_guests(dish: Dish | None, guests: int | None) -> int:
@@ -943,8 +965,9 @@ class EventService:
         removed = len(event.dishes)
         if removed:
             self.db.query(EventDish).filter(EventDish.event_id == event.id).delete()
+            self.db.query(EventTraySelection).filter(EventTraySelection.event_id == event.id).delete()
             self.db.flush()
-            self.db.expire(event, ["dishes"])
+            self.db.expire(event, ["dishes", "tray_selections"])
             self._op_warnings.setdefault(event.id, []).append(f"התפריט הוחלף: הוסרו {removed} מנות מהתפריט הקודם.")
 
     def _clear_approval_snapshot(self, event: Event) -> None:
@@ -980,8 +1003,8 @@ class EventService:
                 ed.snapshot_base_price = ed.dish.base_price
                 ed.snapshot_client_price = ed.dish.client_price
         for ts in event.tray_selections:
-            if ts.cost_per_tray is None and ts.category and ts.category.tray_cost is not None:
-                ts.cost_per_tray = ts.category.tray_cost  # tray added after approval
+            if ts.cost_per_tray is None:
+                ts.cost_per_tray = tray_value(ts, "tray_cost")  # tray added after approval
         self.calculations.snapshot_event(event)
         if event.stock_deducted_at is None or (event.stock_plan or {}).get("deducted"):
             self._freeze_stock_plan(event)
@@ -999,12 +1022,10 @@ class EventService:
                 ed.snapshot_base_price = dish.base_price
                 ed.snapshot_client_price = dish.client_price
         for ts in event.tray_selections:
-            from app.models.menu import MenuCategory
-            cat = self.db.query(MenuCategory).filter(MenuCategory.id == ts.category_id).first()
-            if cat and cat.tray_price:
-                ts.price_per_tray = cat.tray_price
-            if cat and cat.tray_cost is not None:
-                ts.cost_per_tray = cat.tray_cost
+            ts.price_per_tray = tray_value(ts, "tray_price") or ts.price_per_tray
+            cost = tray_value(ts, "tray_cost")
+            if cost is not None:
+                ts.cost_per_tray = cost
         self.db.flush()
 
     def _stock_movements(self, event: Event, verb: str = "עודכן") -> dict[int, float]:
@@ -1016,12 +1037,15 @@ class EventService:
         # A dish's own calculation rule already covers that product for that dish
         # (replacement or same product): don't take the recipe line as well.
         covered = self.calculations.rule_covered_ingredients(event)
+        orders = self.calculations.dish_orders(event)
 
         for ed in event.dishes:
             dish = self.db.query(Dish).filter(Dish.id == ed.dish_id).first()
             if not dish:
                 continue
-            multiplier = self._dish_units(ed)
+            multiplier = self._dish_units(ed, orders)
+            if not multiplier:
+                continue
             for ing in dish.ingredients:
                 if not ing.product_id or ing.quantity is None or ing.unit is None:
                     continue  # amount missing in the recipe — nothing to move
@@ -1270,6 +1294,7 @@ class EventService:
             raise AppException(404, "המנה לא נמצאה באירוע")
         self._ensure_editable(self._get_or_404(event_id))
         self.repo.remove_dish(ed)
+        self.db.query(EventTraySelection).filter_by(event_id=event_id, dish_id=dish_id).delete()  # its trays go with it
         event = self._get_or_404(event_id)
         self._recalc_total(event)
         self.db.commit()
@@ -1346,22 +1371,34 @@ class EventService:
             raise AppException(404, "מנה לא נמצאה")
         self._ensure_kosher_match(event, dish)
 
-        # Get tray price from category
-        from app.models.menu import MenuCategory
-        price = None
-        if data.category_id:
-            cat = self.db.query(MenuCategory).filter(MenuCategory.id == data.category_id).first()
-            price = cat.tray_price if cat else None
-
         tray = EventTraySelection(
             event_id=event_id, dish_id=data.dish_id,
             category_id=data.category_id, tray_count=data.tray_count,
-            price_per_tray=price, notes=data.notes,
+            notes=data.notes,
         )
         self.repo.add_tray(tray)
+        self.db.flush()
+        self.db.expire(event, ["tray_selections"])
+        tray.price_per_tray = tray_value(tray, "tray_price")
         self._recalc_total(event)
         self.db.commit()
         return self.get_event(event_id)
+
+    def set_dish_trays(self, event_id: int, dish_id: int, tray_count: int) -> dict:
+        """How many trays of a dish that was chosen for the event; 0 = not counted in trays."""
+        event = self._get_or_404(event_id)
+        ed = next((d for d in event.dishes if d.dish_id == dish_id), None)
+        if not ed:
+            raise AppException(404, "המנה לא נבחרה באירוע")
+        tray = next((t for t in event.tray_selections if t.dish_id == dish_id), None)
+        if tray and not tray_count:
+            self.remove_tray(event_id, tray.id)
+            return self.get_event(event_id)
+        if tray:
+            return self.update_tray(event_id, tray.id, EventTrayUpdate(tray_count=tray_count))
+        if not tray_count:
+            return self.get_event(event_id)
+        return self.add_tray(event_id, EventTrayCreate(dish_id=dish_id, category_id=ed.category_id, tray_count=tray_count))
 
     def update_tray(self, event_id: int, tray_id: int, data: EventTrayUpdate) -> dict:
         tray = self.repo.get_tray(tray_id)
@@ -1532,6 +1569,10 @@ class EventService:
             parts.append({"label": "כלים אמיתיים", "per_guest": real_dishes_extra, "quantity": guests,
                           "amount": real_dishes_extra * guests})
 
+        setting = self.calculations.setting_charge(event) if event.menu_type else None
+        if setting:
+            parts.append(setting)
+
         # Tray costs
         trays = sum(ts.price_per_tray * ts.tray_count for ts in event.tray_selections if ts.price_per_tray)
         if trays:
@@ -1557,8 +1598,8 @@ class EventService:
             credit_base = calculation_settings.credit_card_amount
             if credit_base is None:
                 credit_base = sum(part["amount"] for part in parts)
-            from app.services.workbook_rules import clearing_fee
-            parts.append({"label": "עמלת אשראי", "kind": "credit_fee", "amount": clearing_fee(credit_base, calculation_settings)})
+            parts.append({"label": "עמלת אשראי", "kind": "credit_fee",
+                          "amount": self.calculations.clearing_fee(event, credit_base, calculation_settings)})
         return parts
 
     def _recalc_total(self, event: Event):
@@ -1628,6 +1669,30 @@ class EventService:
         self.db.commit()
         return {**config, "updated_drafts": len(drafts)}
 
+    # ── the numbers of the calculations (user 2026-12-27) ─────────────
+
+    def save_calculation_config(self, payload: dict | None) -> dict:
+        """Settings: the new numbers reach every draft; approved events keep the numbers of their approval.
+        payload None = back to the defaults."""
+        service = CalculationConfigService(self.db)
+        old_vat = vat_multiplier(service.get())
+        for row in [*(payload or {}).get("fixed_items", []), *((payload or {}).get("drinks") or {}).get("items", [])]:
+            if row.get("product_id"):
+                product = self.db.get(Product, row["product_id"])
+                if not product or product.is_deleted:
+                    raise AppException(422, f"המוצר שמקושר ל'{row['name']}' כבר לא קיים במלאי")
+        config = service.save(payload) if payload is not None else service.reset()
+        self.calculations = EventCalculationService(self.db)
+        new_vat = vat_multiplier(config)
+        drafts = self.db.query(Event).filter(Event.is_deleted == False, Event.status == EventStatus.DRAFT).all()  # noqa: E712
+        for event in drafts:
+            settings = self.calculations.get_settings(event.id, create=False)
+            if settings and new_vat != old_vat and round(settings.credit_card_vat_multiplier or 0, 6) == old_vat:
+                settings.credit_card_vat_multiplier = new_vat  # a rate typed in one event stays
+            self._recalc_total(event)
+        self.db.commit()
+        return {"config": config, "defaults": DEFAULTS, "updated_drafts": len(drafts)}
+
     # ── shopping list ─────────────────────────────────────────────────
 
     def get_shopping_list(self, event_id: int) -> dict:
@@ -1650,12 +1715,15 @@ class EventService:
         # value = { product, raw_quantities: [(ing_qty * multiplier, ing_unit)], ... }
         raw_items: dict[str, dict] = {}
         covered = self.calculations.rule_covered_ingredients(event)
+        orders = self.calculations.dish_orders(event)
 
         for ed in event.dishes:
             dish = self.db.query(Dish).filter(Dish.id == ed.dish_id).first()
             if not dish:
                 continue
-            multiplier = self._dish_units(ed)
+            multiplier = self._dish_units(ed, orders)
+            if not multiplier:
+                continue
             for ing in dish.ingredients:
                 if ing.product_id and (dish.id, ing.product_id) in covered:
                     continue

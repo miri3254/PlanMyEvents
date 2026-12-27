@@ -39,8 +39,8 @@ KOSHER, UNITS = _same(KosherType), _same(UnitType)
 SERVING_MODES = {"אישית": "personal", "מרכזית": "central"}
 DISHWARE = {"חד פעמי": "disposable", "אמיתי": "real"}
 TABLE_GROUPS = {"חד פעמי": "disposable", "אמיתי": "real", "מגשים (ספייר לסועד)": "tray"}
-TABLE_BASES = {"לכל סועד": "place_setting", "כלי לכל 8 סועדים": "serving_group"}
-KIT_BASES = {"אוטומטי לפי צורת ההגשה": "auto", "לכל מקום ערוך": "place_setting", "כלי לכל 8 מקומות ערוכים": "serving_group",
+TABLE_BASES = {"לכל סועד": "place_setting", "כלי לכל שולחן": "serving_group"}
+KIT_BASES = {"אוטומטי לפי צורת ההגשה": "auto", "לכל מקום ערוך": "place_setting", "כלי לכל שולחן ערוך": "serving_group",
              "לכל סועד": "guest", "לכל שולחן": "table", "ליחידת מנה": "dish_unit", "פעם אחת באירוע": "event"}
 MENU_PROFILES = {"אירוע רגיל": "regular", "שבת": "shabbat", "שבת מפוצלת (שתי סעודות)": "shabbat_split", "שולחן מתוק": "sweet"}
 DRINKS = {"פפסי": "pepsi", "פפסי מקס": "pepsi_max", "מיץ": "orange_flavored", "מים": "water", "סודה": "soda"}
@@ -176,6 +176,7 @@ SHEETS: tuple[Sheet, ...] = (
         C("יחידות במגש", "tray_quantity", "int", "", hint="רק בתפריט מגשים"),
         C("מחיר למגש", "tray_price", "number", "", hint="רק בתפריט מגשים"),
         C("עלות למגש", "tray_cost", "number", "", hint="רק בתפריט מגשים"),
+        C("יחידות לסועד מכל הקטגוריה", "units_per_guest", "number", "", hint="מתחלק בין המנות שנבחרו. ריק = לא מחשבים כאן"),
     )),
     Sheet("menu_dishes", "מנות בתפריט", "menus", "menu_dish", "אילו מנות אפשר לבחור בכל קטגוריה.", (
         _MENU, _MEAL,
@@ -184,6 +185,11 @@ SHEETS: tuple[Sheet, ...] = (
         C("צורת הגשה", "default_serving_mode", "choice", "מרכזית", choices=SERVING_MODES),
         C("שדרוג בתשלום", "is_upgrade", "bool", "לא"),
         C("תוספת מחיר", "extra_charge", "number", ""),
+        C("יחידות לסועד", "units_per_guest", "number", "", hint="כמות קבועה למנה הזו. ריק = לפי הקטגוריה"),
+        C("יחידות במגש", "tray_quantity", "int", "", hint="רק בתפריט מגשים. ריק = לפי הקטגוריה"),
+        C("מחיר למגש", "tray_price", "number", "", hint="רק בתפריט מגשים. ריק = לפי הקטגוריה"),
+        C("עלות למגש", "tray_cost", "number", "", hint="רק בתפריט מגשים. ריק = לפי הקטגוריה"),
+        C("אריזה למגש", "tray_packaging", example="", hint="רק בתפריט מגשים"),
         C("סדר הצגה", "display_order", "int", 1),
     )),
     Sheet("desserts", "קינוחים", "desserts", "dessert", "רשימת הקינוחים שאפשר לבחור באירוע.", (

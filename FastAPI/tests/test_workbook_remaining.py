@@ -14,7 +14,7 @@ from app.models.tool import Tool
 from app.models.calculation import DishCalculationRule, DishServingSet, EventCalculationSettings
 from app.core.enums import UnitType
 from app.services.event_calculation_service import EventCalculationService
-from app.services.workbook_rules import PRESETS, calculate_preset, clearing_fee, convert_quantity
+from app.services.workbook_rules import calculate_preset, presets, clearing_fee, convert_quantity
 from app.services.table_setting_service import TableSettingService
 from app.services.workbook_tool_import import prepare_workbook_tools
 
@@ -29,6 +29,9 @@ def data():
         db.add_all([menu, dish, event]); db.flush()
         db.add(EventDish(event_id=event.id, dish_id=dish.id, quantity=1)); db.commit()
         yield db, menu, dish, event
+
+PRESETS = presets()
+
 
 @pytest.mark.parametrize('key', list(PRESETS))
 def test_all_presets_fractional_original_formulas(key):

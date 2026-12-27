@@ -557,7 +557,7 @@
           <div class="calculation-admin" *ngIf="editingDish.id; else saveDishFirst">
             <h3>כלי הגשה למנה</h3>
             <p class="serving-intro">בוחרים ערכת הגשה לכל צורת הגשה. הערכה כוללת חד פעמי וכלים אמיתיים, והאירוע לוקח את מה שמתאים לו.
-              הכמות מחושבת לבד: הגשה אישית – כלי לכל מקום ערוך; הגשה מרכזית – כלי לכל 8 מקומות ערוכים.
+              הכמות מחושבת לבד: הגשה אישית – כלי לכל מקום ערוך; הגשה מרכזית – כלי לכל שולחן.
               <a routerLink="/tools" [queryParams]="{ tab: 'templates' }" class="settings-link">ניהול הערכות במסך כלים</a></p>
             <app-undo-bar #servingUndo></app-undo-bar>
 
@@ -667,11 +667,12 @@
                 <button type="button" class="link-btn" (click)="deleteDishCalculationRule(rule)">מחיקה</button>
               </div>
               <div *ngIf="rule.rule_type === 'workbook' && rule.params as params" class="calculation-admin-row">
-                <label>כמות בסיס <input type="number" min="0" step="any" [(ngModel)]="params['factor']" (ngModelChange)="autosaveRule(rule)"></label>
-                <label>חלקי כמה מנות <input type="number" min="0.001" step="any" [(ngModel)]="params['divisor']" (ngModelChange)="autosaveRule(rule)"></label>
-                <label>יחידה <select [(ngModel)]="params['unit']" (ngModelChange)="autosaveRule(rule)"><option value="">טרם הוגדרה — החישוב לא יופעל</option><option *ngFor="let unit of units" [value]="unit">{{ unit }}</option><option value="מ״ל">מ״ל</option></select></label>
-                <label>חלק מהקהל (1 = כולם, 0.5 = חצי) <input type="number" min="0" max="1" step="0.01" [(ngModel)]="params['audience_fraction']" (ngModelChange)="autosaveRule(rule)"></label>
+                <label>כמות בסיס <input type="number" min="0" step="any" [(ngModel)]="params['factor']" [placeholder]="presetOf(params)?.factor ?? ''" (ngModelChange)="autosaveRule(rule)"></label>
+                <label>חלקי כמה מנות <input type="number" min="0.001" step="any" [(ngModel)]="params['divisor']" [placeholder]="presetOf(params)?.divisor ?? ''" (ngModelChange)="autosaveRule(rule)"></label>
+                <label>יחידה <select [(ngModel)]="params['unit']" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">לפי ההגדרות ({{ presetOf(params)?.unit || 'ללא יחידה' }})</option><option value="">טרם הוגדרה — החישוב לא יופעל</option><option *ngFor="let unit of units" [value]="unit">{{ unit }}</option><option value="מ״ל">מ״ל</option></select></label>
+                <label>חלק מהקהל (1 = כולם, 0.5 = חצי) <input type="number" min="0" max="1" step="0.01" [(ngModel)]="params['audience_fraction']" [placeholder]="presetOf(params)?.audience_fraction ?? ''" (ngModelChange)="autosaveRule(rule)"></label>
                 <label><input type="checkbox" [(ngModel)]="params['round_up']" (ngModelChange)="autosaveRule(rule)"> עיגול הכמות הסופית למעלה</label>
+                <small class="support-hint">שדה ריק: המספר נלקח מההגדרות, בלשונית "חישובים".</small>
               </div>
               <textarea *ngIf="rule.rule_type !== 'workbook'" pTextarea [(ngModel)]="rule.paramsJson" (ngModelChange)="autosaveRule(rule)" rows="3" placeholder='פרמטרים, לדוגמה {"formula":"main_beef"}'></textarea>
             </div>

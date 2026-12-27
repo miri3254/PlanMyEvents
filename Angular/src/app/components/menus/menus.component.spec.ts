@@ -180,4 +180,27 @@ describe('MenusComponent', () => {
     expect(mockMenuService.updateDishMapping).toHaveBeenCalledWith(10, jasmine.objectContaining({default_serving_mode: 'central'}));
     expect(dish.default_serving_mode).toBe('central');
   });
+
+  it('"select all" takes only the dishes that are shown, and a second press takes them off', () => {
+    const dishes = [{ id: 1, name: 'סלט כרוב' }, { id: 2, name: 'סלט גזר' }, { id: 3, name: 'קוגל' }] as any[];
+    component.filteredPickerDishes = dishes.slice(0, 2);  // after a search
+    component.toggleAllPicker();
+    expect(component.selectedPickerDishes.map(dish => dish.id)).toEqual([1, 2]);
+    component.filteredPickerDishes = dishes;
+    expect(component.allPickerSelected).toBeFalse();
+    component.toggleAllPicker();
+    expect(component.selectedPickerDishes.length).toBe(3);
+    component.toggleAllPicker();
+    expect(component.selectedPickerDishes).toEqual([]);
+  });
+
+  it('saves the amounts and the tray of one dish', () => {
+    const dish: any = { id: 11, is_upgrade: false };
+    component.openDishEdit(dish);
+    Object.assign(component.dishEditMap[11], { units_per_guest: 1.5, tray_quantity: 20, tray_packaging: ' קופסה ' });
+    mockMenuService.updateDishMapping.and.returnValue(of({} as any));
+    component.saveDishEdit(dish);
+    expect(mockMenuService.updateDishMapping).toHaveBeenCalledWith(11, jasmine.objectContaining({ units_per_guest: 1.5, tray_quantity: 20, tray_price: null, tray_packaging: 'קופסה' }));
+    expect(dish.tray_quantity).toBe(20);
+  });
 });

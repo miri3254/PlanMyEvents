@@ -113,11 +113,11 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
 })
 export class TableSettingsEditorComponent implements OnInit, OnDestroy {
   readonly groups: GroupView[] = [
-    { key: 'disposable', title: 'עריכת שולחן בחד פעמי', icon: 'pi pi-users', perOne: 'לכל מקום ערוך', perGroup: 'לכל 8 מקומות ערוכים',
+    { key: 'disposable', title: 'עריכת שולחן בחד פעמי', icon: 'pi pi-users', perOne: 'לכל מקום ערוך', perGroup: 'לכל שולחן',
       hint: 'לאירוע חד פעמי. בתפריט של שולחן מתוק עורכים לחצי ממספר הסועדים.' },
-    { key: 'real', title: 'עריכת שולחן בכלים אמיתיים', icon: 'pi pi-users', perOne: 'לכל מקום ערוך', perGroup: 'לכל 8 מקומות ערוכים',
+    { key: 'real', title: 'עריכת שולחן בכלים אמיתיים', icon: 'pi pi-users', perOne: 'לכל מקום ערוך', perGroup: 'לכל שולחן',
       hint: 'לאירוע עם כלים אמיתיים. אפשר לבחור גם כלי חד פעמי, למשל מפיות.' },
-    { key: 'tray', title: 'חד פעמי ספייר לתפריט מגשים', icon: 'pi pi-box', perOne: 'לכל סועד', perGroup: 'לכל 8 סועדים',
+    { key: 'tray', title: 'חד פעמי ספייר לתפריט מגשים', icon: 'pi pi-box', perOne: 'לכל סועד', perGroup: 'לכל שולחן',
       hint: 'בתפריט מגשים לא עורכים שולחן ללקוח. הכלים האלה רק עומדים בצד, והכמות היא לפי מספר הסועדים באירוע.' },
   ];
   readonly basisOptions = Object.fromEntries(this.groups.map(g => [g.key, [

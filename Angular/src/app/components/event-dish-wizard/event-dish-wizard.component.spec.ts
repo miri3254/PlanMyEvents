@@ -230,15 +230,18 @@ describe('EventDishWizardComponent', () => {
     expect(mockEventService.updateEventDish.calls.count()).toBe(2);
   });
 
-  it('saves a sweet-table pie order quantity in the calculation settings', () => {
+  it('saves an order quantity typed for any dish, and an emptied field goes back to the calculation', () => {
     fixture.detectChanges();
-    component.menuTemplate = { tablecloth_profile: 'sweet' } as any;
     component.event = { ...component.event!, status: 'טיוטה' } as any;
-    expect(component.isSweetPie('פשטידת קישואים')).toBeTrue();
-    expect(component.isSweetPie('נודלס')).toBeFalse();
-    component.setPieQuantity(7, '30');
+    component.setOrder(7, '30');
     expect(mockEventService.updateCalculationSettings).toHaveBeenCalled();
-    expect(component.pieQuantity(7)).toBe(30);
+    expect(component.typedOrder(7)).toBe(30);
+    component.calcSaving = false;
+    component.setOrder(7, '');
+    expect(component.typedOrder(7)).toBeNull();
+    component.calcSummary!.product_requirements = [{ name: 'סיגרים', quantity: 45, details: { order_quantity: true, dish_id: 7 } } as any];
+    expect(component.orderHint(7)).toBe('45');
+    expect(component.orderHint(8)).toBe('לפי הסועדים');
   });
 
   it('sends only the ticked desserts and the typed quantities', () => {

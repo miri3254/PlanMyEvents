@@ -133,6 +133,18 @@ describe('EventsComponent', () => {
     expect(component.calculationSummary!.settings!.tray_tablecloths).toBe(0);
   });
 
+  it('keeps the count inputs between checks (a rebuild on every check froze the page)', () => {
+    mockEventService.getCalculationSummary.and.returnValue(of({ event_id: 1, waiter_count: 4, table_count: 13,
+      product_requirements: [], charge_requirements: [], tool_requirements: [], warnings: [], settings: {} } as any));
+    component.openEventDetails(makeEvent({ status: 'טיוטה' as EventStatus, guestCount: 100 }));
+    component.activeDetailTab = 'calculations';
+    fixture.detectChanges();
+    const input = document.querySelector('.typed-counts input');
+    fixture.detectChanges();
+    expect(input).toBeTruthy();
+    expect(document.querySelector('.typed-counts input')).toBe(input);
+  });
+
   it('should load events on init', () => {
     expect(mockEventService.getEvents).toHaveBeenCalled();
   });
