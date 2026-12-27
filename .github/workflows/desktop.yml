@@ -11,7 +11,7 @@ concurrency:
   group: desktop
   cancel-in-progress: true
 jobs:
-  windows:
+  installer:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -54,7 +54,33 @@ jobs:
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
           $tag = "desktop-v$version"
-          $old = gh api "repos/$env:GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name == `"$tag`") | .id"
-          foreach ($id in $old) { gh api -X DELETE "repos/$env:GITHUB_REPOSITORY/releases/$id" }
+          $same = gh api "repos/$env:GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == `"$tag`") | .id"
+          if ($same) { Write-Output "version $version is already there and its link is in use; raise the version for a new one"; exit 0 }
           Compress-Archive test-output/* screenshots.zip
           gh release create $tag (Get-Item out/PlanMyEvents-Setup-*.exe) screenshots.zip --draft --target $env:GITHUB_SHA --title "PlanMyEvents $version" --notes "Windows installer, built and tested from $env:GITHUB_SHA"
+
+  # The other way to get the program: from-code/setup.py, on a computer that already runs the regular system.
+  from-code:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Prepare a regular system and a separate copy of this branch
+        run: |
+          python -m venv FastAPI/.venv
+          FastAPI/.venv/Scripts/python.exe -m pip install --quiet -r FastAPI/requirements-desktop.txt numpy
+          npm ci --prefix Angular --no-audit --no-fund
+          git worktree add --detach "../קוד/PlanMyEvents-Desktop" HEAD
+      - name: Build from the code, open, use, close
+        run: |
+          $env:PME_SYSTEM = $PWD.Path
+          cd "../קוד/PlanMyEvents-Desktop/desktop"
+          npm ci --no-audit --no-fund
+          node test/from-code.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: from-code, path: ../קוד/PlanMyEvents-Desktop/desktop/test-output, if-no-files-found: ignore }

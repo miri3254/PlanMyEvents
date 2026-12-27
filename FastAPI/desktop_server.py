@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import sys
 import threading
+import time
 from uuid import uuid4
 
 DATA_DIR = Path(os.environ["PME_DATA_DIR"]).resolve()
@@ -102,14 +103,27 @@ class OnlyOurWindow:
 
     def __init__(self, app):
         self.app = app
+        self.last_request = time.monotonic()
+
+    @staticmethod
+    def ours(given: str | None) -> bool:
+        return hmac.compare_digest((given or "").encode(), KEY.encode())
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and KEY:
-            given = dict(scope["headers"]).get(b"x-pme-key", b"")
-            if not hmac.compare_digest(given, KEY.encode()):
-                from starlette.responses import PlainTextResponse
+            from starlette.requests import HTTPConnection
+            from starlette.responses import PlainTextResponse, RedirectResponse
+            request = HTTPConnection(scope)
+            if scope["path"] == "/open" and self.ours(request.query_params.get("key")):
+                # A browser window (from-code/launcher.pyw) cannot add a header, so it gets a cookie.
+                answer = RedirectResponse("/")
+                answer.set_cookie("pme_key", KEY, httponly=True, samesite="strict")
+                await answer(scope, receive, send)
+                return
+            if not self.ours(request.headers.get("x-pme-key") or request.cookies.get("pme_key")):
                 await PlainTextResponse("Forbidden", status_code=403)(scope, receive, send)
                 return
+            self.last_request = time.monotonic()
         await self.app(scope, receive, send)
 
 
