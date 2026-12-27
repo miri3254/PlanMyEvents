@@ -33,6 +33,7 @@ from app.services.dessert_service import DessertService
 from app.services.drink_rules import DRINK_TYPES, drink_quantity
 from app.services.table_setting_rules import GROUP_LABELS, group_for, item_quantity
 from app.services.table_setting_service import TableSettingService
+from app.services import tray_tablecloths
 from app.services.tablecloth_rules import calculate_tablecloths, LEGACY_PROFILES
 from app.services.roll_rules import calculate_rolls
 from app.services.workbook_rules import PRESETS, calculate_preset, clearing_fee, clearing_rate, convert_quantity
@@ -501,14 +502,23 @@ class EventCalculationService:
         shape = settings.table_shape or "rectangle"
         shape_label = TABLE_SHAPE_LABELS.get(shape, shape)
         profile, template = self._menu_calculation_profile(event)
-        raw, base, spare, cell, expression = calculate_tablecloths(event.guest_count, profile)
-        quantity = base + spare
+        is_tray = bool(template and template.is_tray_menu)
+        if is_tray:
+            typed = settings.tray_tablecloths
+            base, spare, cell = tray_tablecloths.get_default(self.db) if typed is None else typed, 0, None
+            raw = quantity = base
+        else:
+            raw, base, spare, cell, expression = calculate_tablecloths(event.guest_count, profile)
+            quantity = base + spare
         tool = self.db.query(Tool).filter(Tool.id == settings.tablecloth_tool_id).first() if settings.tablecloth_tool_id else None
         name = f"{tool.name} {shape_label}" if tool else f"מפות {shape_label}"
-        formula = f"עיגול למעלה({expression}) = {base}; ספייר: עיגול למעלה({base} / 6) = {spare}; שולחן {shape_label}"
+        formula = (f"תפריט מגשים: {base} מפות לאירוע, {'לפי ברירת המחדל בהגדרות' if typed is None else 'כמות שהוזנה באירוע'}" if is_tray else
+                   f"עיגול למעלה({expression}) = {base}; ספייר: עיגול למעלה({base} / 6) = {spare}; שולחן {shape_label}")
         details = {'profile': profile, 'base_quantity': base, 'spare_quantity': spare,
                    'source_sheet': 'חישוב מפות', 'source_cell': cell, 'reserve_cell': 'A8',
                    'rule_version': 'workbook-2026-11-17', 'menu_template_id': template.id if template else None}
+        if is_tray:
+            details = {'profile': profile, 'base_quantity': base, 'spare_quantity': 0, 'tray': True, 'menu_template_id': template.id}
         trace.append({"type": "tablecloths", "shape": shape, "formula": formula, **details})
         # User 2026-11-30: one main table type gets the whole computed total; other types are rows,
         # either "add" (on top) or "replace" (taken out of the main type's count).

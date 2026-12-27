@@ -375,7 +375,7 @@ class EventDocumentsService:
 
     def _accompanying(self, event: Event, ctx: dict) -> list:
         products = [self._row(r) for r in self._reqs(ctx, "product") if not (_get(r, "details") or {}).get("dish_id")]
-        cloths = [self._row(r) for r in self._reqs(ctx, "tool", ("tablecloths",))]
+        cloths = [self._row(r) for r in self._reqs(ctx, "tool", ("tablecloths",)) if _get(r, "quantity")]
         rows = [(n, q, u) for n, q, u in cloths + products]
         if not rows:
             return []
@@ -403,8 +403,9 @@ class EventDocumentsService:
         part("אוכל", food, ("מנה", "כמות", "תוספות למנה"))
         part("שתייה, לחמניות ומוצרים נלווים",
              [self._row(r) for r in self._reqs(ctx, "product") if not (_get(r, "details") or {}).get("dish_id")])
-        cloths = [self._row(r) for r in self._reqs(ctx, "tool", ("tablecloths",))]
-        part("מפות (סך הכל לפי מנות ÷ 8 + ספייר; חלוקה למלבן/מרובע לפי הסימון באירוע)", cloths)
+        cloths = [self._row(r) for r in self._reqs(ctx, "tool", ("tablecloths",)) if _get(r, "quantity")]
+        is_tray = bool(ctx["template"] and ctx["template"].is_tray_menu)
+        part("מפות" if is_tray else "מפות (סך הכל לפי מנות ÷ 8 + ספייר; חלוקה למלבן/מרובע לפי הסימון באירוע)", cloths)
         part("כלי עריכה", [self._row(r) for r in self._reqs(ctx, "tool", ("table_setting", "event_tool_set"))])
         part("כלים מרכזיים וכלי הגשה (לפי המנות שנבחרו)", [self._row(r) for r in self._reqs(ctx, "tool", ("serving", "tray_packaging"))])
         part("ספייר – אריזה פשוטה", self._spare_rows(event, ctx))

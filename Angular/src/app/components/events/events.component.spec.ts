@@ -119,6 +119,20 @@ describe('EventsComponent', () => {
     expect(stats).toContain('105 לחמניות');
   });
 
+  it('lets a tray event set its own number of tablecloths', () => {
+    mockEventService.getCalculationSummary.and.returnValue(of({
+      event_id: 1, product_requirements: [], charge_requirements: [], warnings: [], settings: { table_shape: 'rectangle', tray_tablecloths: null },
+      tool_requirements: [{ source_type: 'tablecloths', quantity: 2, details: { tray: true, base_quantity: 2, spare_quantity: 0 } }]
+    } as any));
+    component.openEventDetails(makeEvent({ status: 'טיוטה' as EventStatus, guestCount: 200 }));
+    fixture.detectChanges();
+    expect(component.isTrayTablecloths()).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('ברירת מחדל');
+    expect(fixture.nativeElement.textContent).not.toContain('מפות כולל ספייר');
+    component.onTrayTableclothsChange(0);
+    expect(component.calculationSummary!.settings!.tray_tablecloths).toBe(0);
+  });
+
   it('should load events on init', () => {
     expect(mockEventService.getEvents).toHaveBeenCalled();
   });

@@ -45,6 +45,17 @@ describe('SettingsComponent saving (2026-12-27)', () => {
     expect(saves()).toBe(0);
   });
 
+  it('accepts no tablecloths at all as the default of a tray event', () => {
+    component.trayTablecloths = 0;
+    component.saveTrayTablecloths();
+    const request = http.expectOne(r => r.method === 'PUT' && r.url.endsWith('/tray-tablecloths'));
+    expect(request.request.body).toEqual({ quantity: 0 });
+    request.flush({ quantity: 0 });
+    component.trayTablecloths = null;
+    component.saveTrayTablecloths();
+    expect(component.trayTablecloths as number | null).toBe(0);
+  });
+
   it('saves an edited row before deleting it, one request after the other', async () => {
     component.eventCategories = ['חתונה', 'ברית'];
     component.updateEventCategory(0);

@@ -50,6 +50,18 @@
             <span>אורחים</span>
           </div>
         </section>
+
+        <section class="setting-card setting-line">
+          <div>
+            <h3>מפות באירוע מגשים</h3>
+            <p class="setting-hint">כמה מפות יוצאות לאירוע עם תפריט מגשים, בלי קשר למספר הסועדים. בכל אירוע אפשר לשנות את המספר. שינוי כאן חל גם על טיוטות שלא נקבע בהן מספר.</p>
+          </div>
+          <div class="setting-value">
+            <p-inputNumber [(ngModel)]="trayTablecloths" [min]="0" [max]="1000" inputStyleClass="setting-number"
+              ariaLabel="מפות באירוע מגשים" (onBlur)="saveTrayTablecloths()" (keydown.enter)="blurField($event)"></p-inputNumber>
+            <span>מפות</span>
+          </div>
+        </section>
       </div>
 
       <!-- מלאי -->

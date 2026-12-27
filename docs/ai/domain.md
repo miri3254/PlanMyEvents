@@ -43,6 +43,7 @@ Base N = guest count (or ordered portions per rule). Menu profile (`_menu_calcul
 - Rolls: roll_rules.py (C3:C6), Fraction, final ceil, no spare.
 - Tablecloths: tablecloth_rules.py, ceil(base) + ceil(base/6) spare.
 - Per-guest sets (2026-12-27): table_setting_kinds, groups disposable / real / tray, one default each, more kinds chosen per menu (*_setting_id). Regular menu: set places (sweet = half) by the event's dishware; tray menu: only the spare set × guests (source tray_spare). Rules in table_setting_rules.py. Dishware is only חד פעמי / כלים אמיתיים.
+- Tray event tablecloths (2026-12-27): not from guests; settings.tray_tablecloths typed per event, null = default in Settings (2). services/tray_tablecloths.py.
 - Serving tools: DishServingSet resolution; central tools per place_settings/8.
 - Workbook presets (sides, sauces, live salads, salads to send): workbook_rules.py; mass/volume normalized before stock.
 - Desserts (2026-12-26): list, units per guest and client pricing are edited in Settings; dessert_rules.py. ceil(N × per_guest) split equally between the event's chosen desserts; own units_per_guest is on top; typed quantity wins. Pricing included/per_guest/per_unit/per_event is a line in `_price_parts`. Approval freezes a copy (event_dessert_choices.config); their stock price × units is part of production cost in every pricing mode (`desserts_cost`, 2026-12-27; frozen in the approval snapshot trace). Sets (2026-12-27): per dessert percent = ceil(guests × percent/100); without percent = equal part of what is left of the total.

@@ -36,7 +36,7 @@ Recipe staging artifacts (2026-11-24, local/ignored): `מתכונים/recipe-jso
 - routers/: events.py (717; PDFs assembled here), dishes.py (297), menus.py (216), lookup.py, receipts.py, unit_conversions.py, dashboard.py, products.py, tools.py, backup.py.
 - schemas/: event.py (386), dish.py (217), calculation.py (177), dashboard.py, menu.py, product.py, tool.py, receipt.py, unit_conversion.py, common.py.
 - utils/pdf_generator.py (1409, ReportLab, Hebrew via `_bidi`, fonts/backgrounds in app/assets/).
-- alembic/versions/: head = `d4e5f6a7b8c9_table_setting_kinds` (2026-12-27); applied by itself at server start, after a backup. New migration: down_revision = current head; additive; local apply via scripts/apply_*_migration.py pattern (backup first).
+- alembic/versions/: head = `e5f6a7b8c9d0_tray_tablecloths` (2026-12-27); applied by itself at server start, after a backup. New migration: down_revision = current head; additive; local apply via scripts/apply_*_migration.py pattern (backup first).
 - scripts/: `prepare_*`/`apply_*` are guarded (dry-run + backup). `create_demo_events.py` (10 draft demo events via API, backup first). `seed_*`, `clean_wipe_*`, `reset_data`, `new_clear_db` are destructive — only on explicit user request.
 - FastAPI/*.py at root (check_*, fix_*, populate_db, clear_db_runner, debug_*) = ad-hoc helpers, not app code.
 

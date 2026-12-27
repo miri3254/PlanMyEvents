@@ -32,7 +32,7 @@ from app.schemas.event import EventCreate, EventDishCreate, EventOwnerCreate, Ev
 from app.schemas.product import ProductCreate, ProductUpdate
 from app.schemas.tool import ToolCreate, ToolUpdate
 from app.schemas.unit_conversion import UnitConversionCreate, UnitConversionUpdate
-from app.services import delivery_notes, guest_limits, save_checks, stock_timing
+from app.services import delivery_notes, guest_limits, save_checks, stock_timing, tray_tablecloths
 from app.services.dessert_service import DessertService
 from app.services.dish_service import DishService
 from app.services.document_text_service import DocumentTextService
@@ -445,6 +445,8 @@ class Handlers:
             if timing["mode"] not in ("before", "after"):
                 self.warnings.append("מספר השעות קובע רק כשהמלאי יורד לפני תחילת האירוע או אחריה")
             stock_timing.set_timing(self.db, timing["mode"], value)
+        elif key == "tray_tablecloths":
+            tray_tablecloths.set_default(self.db, self._tablecloths(value, "value"))
         elif key in ("guest_limit", "stock_limit"):
             if value < 1:
                 raise RowError("הערך חייב להיות 1 או יותר", "value")
@@ -497,7 +499,27 @@ class Handlers:
         self.warnings.append(f"האירוע '{event.name}' במצב {_value(event.status)}, ולכן הוא לא מתעדכן מהקובץ")
         return True
 
+    @staticmethod
+    def _tablecloths(value: int, field: str) -> int:
+        if not 0 <= value <= tray_tablecloths.MAXIMUM:
+            raise RowError(f"מספר המפות צריך להיות בין 0 ל־{tray_tablecloths.MAXIMUM}", field)
+        return value
+
+    def _set_tablecloths(self, event_id: int, quantity: int | None) -> None:
+        if quantity is None:
+            return
+        service, event = EventService(self.db), self.db.get(Event, event_id)
+        menu = service._template_for(str(event.menu_type))
+        if not menu or not menu.is_tray_menu:
+            self.warnings.append("מספר המפות נקבע מהקובץ רק באירוע מגשים. באירוע אחר הוא מחושב לפי מספר הסועדים")
+            return
+        service.calculations.get_settings(event_id, create=True).tray_tablecloths = quantity
+        self.db.flush()
+
     def event(self, row: dict) -> str:
+        cloths = row.pop("tray_tablecloths", None)
+        if cloths is not None:
+            self._tablecloths(cloths, "tray_tablecloths")
         owner = {key: row.pop(f"owner_{key}") for key in ("name", "phone", "email") if f"owner_{key}" in row}
         if "menu_type" in row:
             row["menu_type"] = self.db.get(MenuTemplate, self._need("menu", row["menu_type"], "menu_type")).name
@@ -514,6 +536,7 @@ class Handlers:
         if not found:
             self._require(row, ("menu_type", "תפריט"), ("date", "תאריך"), ("guest_count", "מספר אורחים"))
             created = service.create_event(EventCreate(**row, owners=[EventOwnerCreate(**owner)] if owner else None))
+            self._set_tablecloths(created["id"], cloths)
             return self._added("event", row["name"], created["id"])
         event = self.db.get(Event, found)
         if self._closed(event):
@@ -528,6 +551,7 @@ class Handlers:
             elif event.dishes or event.tray_selections:
                 raise RowError("לאירוע כבר נבחרו מנות מתפריט אחר, והחלפת התפריט תמחק אותן. צריך להחליף את התפריט במסך האירוע.", "menu_type")
         service.update_event(found, EventUpdate(**row))
+        self._set_tablecloths(found, cloths)
         return UPDATED
 
     def event_dish(self, row: dict) -> str:

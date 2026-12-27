@@ -147,3 +147,32 @@ def test_upgrade_of_an_empty_file_adds_no_desserts(tmp_path):
     conn = sqlite3.connect(path)
     assert conn.execute("SELECT COUNT(*) FROM dessert_config").fetchone() == (0,)
     conn.close()
+
+
+def test_tray_event_has_its_own_number_of_tablecloths(client):
+    client.post("/api/menus", json={"name": "ts-trays", "is_tray_menu": True})
+    e = create_event(client, name="ts-cloths", menu_type="ts-trays", guest_count=200, is_real_dishes=False)
+    url, default = f"/api/events/{e['id']}/calculations", "/api/app-settings/tray-tablecloths"
+    settings = assert_ok(client.get(f"{url}/summary"), 200)["settings"]
+
+    def save(**changes):
+        return assert_ok(client.put(f"{url}/settings", json={**settings, **changes}), 200)
+
+    def total():
+        return sum(tools_of(client, e["id"], "tablecloths")[0].values())
+
+    assert total() == 2  # whatever the number of guests
+    assert_ok(client.put(default, json={"quantity": 5}), 200)
+    assert total() == 5
+    save(tray_tablecloths=3)
+    assert total() == 3
+    save(tray_tablecloths=0)
+    assert total() == 0 and client.get(f"/api/events/{e['id']}/catering-pdf").content.startswith(b"%PDF")
+    save(tray_tablecloths=3, tablecloth_split={"rows": [{"shape": "round", "quantity": 1, "mode": "replace"}]})
+    assert tools_of(client, e["id"], "tablecloths")[0] == {"מפות מלבן": 2, "מפות עגול": 1}
+    save(tray_tablecloths=None)
+    assert total() == 5  # back to the default
+    assert client.put(default, json={"quantity": -1}).status_code == 422
+    assert_ok(client.put(default, json={"quantity": 2}), 200)
+    regular = create_event(client, name="ts-regular", menu_type="ts-menu", guest_count=80)
+    assert sum(tools_of(client, regular["id"], "tablecloths")[0].values()) == 12
