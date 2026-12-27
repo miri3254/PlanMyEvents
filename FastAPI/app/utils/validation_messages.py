@@ -32,7 +32,7 @@ FIELD_LABELS = {
 }
 ROW_LABELS = {
     "owners": "בעל אירוע", "ingredients": "מרכיב", "items": "שורה", "rows": "שורה", "boxes": "ארגז",
-    "table_setting_items": "פריט בעריכת השולחן",
+    "disposable_setting_id": "עריכת שולחן בחד פעמי", "real_setting_id": "עריכת שולחן בכלים אמיתיים", "tray_setting_id": "חד פעמי ספייר",
 }
 _HEBREW = re.compile("[\u0590-\u05FF]")
 

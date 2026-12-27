@@ -1,4 +1,3 @@
-from app.services.table_setting_rules import default_table_setting_items
 """
 Menu service — CRUD for menu templates, categories, dish mappings, and validation.
 """
@@ -16,6 +15,7 @@ from app.utils.errors import AppException
 from app.utils.validation_messages import FIELD_LABELS
 from app.services.kosher_rules import allowed_dish_kosher, is_dish_allowed_in_menu, kosher_conflict_message
 from app.utils.app_logging import logger
+from app.services.table_setting_service import TableSettingService
 from app.services.tablecloth_rules import LEGACY_PROFILES, RULES as PROFILE_RULES
 
 
@@ -146,7 +146,9 @@ class MenuService:
             "menu_type": t.menu_type.value if hasattr(t.menu_type, "value") else str(t.menu_type),
             "name": t.name,
             "tablecloth_profile": t.tablecloth_profile,
-            "table_setting_items": t.table_setting_items if t.table_setting_items is not None else default_table_setting_items(t.tablecloth_profile),
+            "disposable_setting_id": t.disposable_setting_id,
+            "real_setting_id": t.real_setting_id,
+            "tray_setting_id": t.tray_setting_id,
             "min_guests": t.min_guests,
             "base_price_per_guest": t.base_price_per_guest,
             "real_dishes_extra_per_guest": t.real_dishes_extra_per_guest or 0.0,
@@ -276,13 +278,6 @@ class MenuService:
 
     # ── Template CRUD ─────────────────────────────────────────────────
 
-    def _validate_table_setting_tools(self, data):
-        from app.models.tool import Tool
-        for row in data.get("table_setting_items") or []:
-            for key in ("real_tool_id", "disposable_tool_id"):
-                if row.get(key) and not self.db.query(Tool).filter(Tool.id == row[key], Tool.is_deleted == False).first():
-                    raise AppException(422, "כלי עריכה מקושר אינו קיים במלאי")
-
     def _ensure_free_name(self, name: str | None, template_id: int | None = None) -> None:
         """Events point at their menu by its name, so two menus with one name cannot be told apart."""
         key = " ".join((name or "").split())
@@ -316,7 +311,7 @@ class MenuService:
                 raise AppException(404, message)
 
     def create_template(self, data: dict) -> dict:
-        self._validate_table_setting_tools(data)
+        TableSettingService(self.db).validate_menu(data)
         self._ensure_free_name(data.get("name"))
         self._free_deleted_name(data.get("name", ""))
         # menu_type is derived from name (internal, not exposed to UI)
@@ -333,7 +328,7 @@ class MenuService:
         return self._template_response(template)
 
     def update_template(self, template_id: int, data: dict) -> dict:
-        self._validate_table_setting_tools(data)
+        TableSettingService(self.db).validate_menu(data)
         # The calculation profile (regular / sweet / shabbat / shabbat_split) is chosen in the menu
         # dialog. Approved events keep their calculation snapshot; drafts recalculate.
         if data.get('tablecloth_profile') is None:

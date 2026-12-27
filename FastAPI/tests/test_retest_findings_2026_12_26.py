@@ -247,13 +247,18 @@ def test_typed_product_price_is_kept(client):
 # ── Documents, backup, report script ──────────────────────────────────
 
 def test_table_setting_text_follows_the_menu(client):
-    class Ev:  # only what the text needs
-        pass
-    menu = type("M", (), {"table_setting_items": None})()
-    text = EventDocumentsService._setting_text
-    assert text(Ev(), {"template": menu, "is_sweet": False}) == SETTING_REGULAR
-    menu.table_setting_items = [{"name": "צלחת גדולה", "quantity": 1}, {"name": "כוס", "quantity": 2}, {"name": "סכין", "quantity": 0}]
-    assert text(Ev(), {"template": menu, "is_sweet": False}) == "לכל מקום: צלחת גדולה + 2 כוס"
+    from app.models.menu import MenuTemplate
+    from app.services.table_setting_service import TableSettingService
+    with TestingSession() as db:
+        event, menu = type("E", (), {"is_real_dishes": False})(), MenuTemplate(name="m", menu_type="m", is_tray_menu=False)
+        ctx = {"template": menu, "is_sweet": False}
+        docs, sets = EventDocumentsService(db), TableSettingService(db)
+        assert docs._setting_text(event, ctx) == SETTING_REGULAR
+        menu.disposable_setting_id = sets.create({"name": "text", "group": "disposable", "items": [
+            {"name": "צלחת גדולה", "quantity": 1}, {"name": "כוס", "quantity": 2}, {"name": "סכין", "quantity": 0}]})["id"]
+        assert docs._setting_text(event, ctx) == "לכל מקום: צלחת גדולה + 2 כוס"
+        menu.is_tray_menu = True
+        assert "לא עורכים שולחן" in docs._setting_text(event, ctx)
 
 
 def test_plain_print_is_a_pdf(client):

@@ -1,7 +1,6 @@
 import { RouterLink } from '@angular/router';
-import { ApiToolService } from '../../services/api-tool.service';
-import { ApiTool } from '../../core/models/api.models';
-import { TableSettingItem, TableclothProfile } from '../../models/menu.model';
+import { ApiTableSettingService } from '../../services/api-table-setting.service';
+import { TableSettingGroup, TableSettingKind, TableclothProfile } from '../../models/menu.model';
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -36,7 +35,8 @@ import {
 } from '../../models/menu.model';
 
 interface MenuFormModel {
-  tableSettingItems?: TableSettingItem[];
+  /** The per-guest tool set chosen for each group; null = the default. */
+  settingIds: Record<TableSettingGroup, number | null>;
   id?: number;
   name: string;
   description: string;
@@ -77,7 +77,7 @@ interface MenuFormModel {
 })
 export class MenusComponent implements OnInit, OnDestroy {
   menus: MenuTemplate[] = [];
-  tableSettingTools: ApiTool[] = [];
+  settingOptions: Record<TableSettingGroup, { label: string; value: number | null }[]> = { disposable: [], real: [], tray: [] };
   filteredMenus: MenuTemplate[] = [];
   loading = false;
 
@@ -149,7 +149,7 @@ export class MenusComponent implements OnInit, OnDestroy {
 
 
   constructor(
-    private readonly toolService: ApiToolService,
+    private readonly tableSettingService: ApiTableSettingService,
     private readonly menuService: ApiMenuService,
     private readonly dishService: ApiDishService,
     private readonly messageService: MessageService,
@@ -160,7 +160,6 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadMenus();
-    this.toolService.getAllTools().pipe(takeUntil(this.destroy$)).subscribe({next: tools => this.tableSettingTools = tools, error: () => this.messageService.add({severity: 'error', summary: 'לא ניתן לטעון את קטלוג הכלים'})});
   }
 
   ngOnDestroy(): void {
@@ -216,13 +215,14 @@ export class MenusComponent implements OnInit, OnDestroy {
     this.menuForm = this.getEmptyForm();
     this.menuFormMode = 'create';
     this.menuFormVisible = true;
+    this.loadSettingOptions();
   }
 
   openEditForm(menu: MenuTemplate): void {
     this.menuFormMode = 'edit';
     this.menuForm = {
       id: menu.id,
-      tableSettingItems: menu.table_setting_items?.map(item => ({ ...item })),
+      settingIds: { disposable: menu.disposable_setting_id ?? null, real: menu.real_setting_id ?? null, tray: menu.tray_setting_id ?? null },
       name: menu.name,
       description: menu.description || '',
       minGuests: menu.min_guests,
@@ -233,6 +233,24 @@ export class MenusComponent implements OnInit, OnDestroy {
       calcProfile: menu.tablecloth_profile || 'regular'
     };
     this.menuFormVisible = true;
+    this.loadSettingOptions();
+  }
+
+  /** Read every time the dialog opens: the sets may have changed in Settings meanwhile. */
+  private loadSettingOptions(): void {
+    this.tableSettingService.list().pipe(take(1)).subscribe({
+      next: kinds => (['disposable', 'real', 'tray'] as TableSettingGroup[]).forEach(group =>
+        this.settingOptions[group] = this.optionsOf(kinds.filter(k => k.group === group))),
+      error: () => this.messageService.add({ severity: 'error', summary: 'לא ניתן לטעון את סוגי העריכה' })
+    });
+  }
+
+  private optionsOf(kinds: TableSettingKind[]): { label: string; value: number | null }[] {
+    const main = kinds.find(k => k.is_default);
+    return [
+      { label: `ברירת מחדל${main && !main.name.startsWith('ברירת מחדל') ? ` (${main.name})` : ''}`, value: null },
+      ...kinds.filter(k => !k.is_default || kinds.length > 1).map(k => ({ label: k.is_default ? `תמיד "${k.name}"` : k.name, value: k.id }))
+    ];
   }
 
   closeForm(): void {
@@ -251,7 +269,9 @@ export class MenusComponent implements OnInit, OnDestroy {
 
     if (this.menuFormMode === 'create') {
       const payload: MenuTemplateCreate = {
-        table_setting_items: this.menuForm.tableSettingItems,
+        disposable_setting_id: this.menuForm.settingIds.disposable,
+        real_setting_id: this.menuForm.settingIds.real,
+        tray_setting_id: this.menuForm.settingIds.tray,
         name: this.menuForm.name,
         description: this.menuForm.description?.trim() || null,
         min_guests: this.menuForm.minGuests,
@@ -287,7 +307,9 @@ export class MenusComponent implements OnInit, OnDestroy {
         });
     } else if (this.menuForm.id) {
       const payload: MenuTemplateUpdate = {
-        table_setting_items: this.menuForm.tableSettingItems,
+        disposable_setting_id: this.menuForm.settingIds.disposable,
+        real_setting_id: this.menuForm.settingIds.real,
+        tray_setting_id: this.menuForm.settingIds.tray,
         name: this.menuForm.name,
         description: this.menuForm.description?.trim() || null,
         min_guests: this.menuForm.minGuests,
@@ -726,6 +748,7 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   private getEmptyForm(): MenuFormModel {
     return {
+      settingIds: { disposable: null, real: null, tray: null },
       name: '',
       description: '',
       minGuests: 0,

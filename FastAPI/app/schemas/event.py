@@ -12,7 +12,8 @@ from app.schemas.names import RequiredName
 # ─── Owner ────────────────────────────────────────────────────────────
 
 # Item 35 (2026-12-10): one value set for events.dishware_type — the Hebrew labels the form uses.
-DISHWARE_ALIASES = {"disposable": "חד פעמי", "real": "כלים אמיתיים", "mixed": "משולב"}
+# User 2026-12-27: only these two; the old "mixed" was always calculated as disposable.
+DISHWARE_ALIASES = {"disposable": "חד פעמי", "real": "כלים אמיתיים", "mixed": "חד פעמי", "משולב": "חד פעמי"}
 
 
 def normalize_dishware(value):

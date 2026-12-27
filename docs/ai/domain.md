@@ -11,7 +11,7 @@ Client requirements (targets): `Angular/.ai/catering_requirements.md` (R-numbers
 | סט הגשה (אמיתי / חד"פ) | DishServingSet (+Item) | `serving_mode` personal/central; alternatives chosen by event `is_real_dishes`; Item `quantity_basis` dish_unit/event/table/guest/place_setting/serving_group |
 | בחירת סט לאירוע | EventDishServingSelection | saved by wizard |
 | כלל חישוב למנה | DishCalculationRule | presets from workbook_rules.py (23 formulas) |
-| תפריט | MenuTemplate | name = menu type (free text, e.g. בשרי, שבת, שולחן מתוק); `min_guests`; internal `tablecloth_profile` (auto, not user-editable); `table_setting_items` (עריכה) |
+| תפריט | MenuTemplate | name = menu type (free text, e.g. בשרי, שבת, שולחן מתוק); `min_guests`; internal `tablecloth_profile` (auto, not user-editable); `disposable/real/tray_setting_id` (כלים לסועד; null = default) |
 | סעודה | MenuSubMeal | Shabbat meals etc. |
 | קטגוריה בתפריט | MenuCategory | `quota` = how many dishes can be chosen (NULL = unlimited); tray fields |
 | שיוך מנה לתפריט | DishMenuMapping | one dish ↔ many menus; default_serving_mode personal/central, event dish override wins |
@@ -42,7 +42,7 @@ Base N = guest count (or ordered portions per rule). Menu profile (`_menu_calcul
 - Drinks: drink_rules.py (workbook C6:G9). 5 types (פפסי, פפסי מקס, מיץ, מים, סודה); one pooled Product per `drink_type`.
 - Rolls: roll_rules.py (C3:C6), Fraction, final ceil, no spare.
 - Tablecloths: tablecloth_rules.py, ceil(base) + ceil(base/6) spare.
-- Table settings (עריכה): table_setting_rules.py from MenuTemplate.table_setting_items; sweet = half.
+- Per-guest sets (2026-12-27): table_setting_kinds, groups disposable / real / tray, one default each, more kinds chosen per menu (*_setting_id). Regular menu: set places (sweet = half) by the event's dishware; tray menu: only the spare set × guests (source tray_spare). Rules in table_setting_rules.py. Dishware is only חד פעמי / כלים אמיתיים.
 - Serving tools: DishServingSet resolution; central tools per place_settings/8.
 - Workbook presets (sides, sauces, live salads, salads to send): workbook_rules.py; mass/volume normalized before stock.
 - Desserts (2026-12-26): list, units per guest and client pricing are edited in Settings; dessert_rules.py. ceil(N × per_guest) split equally between the event's chosen desserts; own units_per_guest is on top; typed quantity wins. Pricing included/per_guest/per_unit/per_event is a line in `_price_parts`. Approval freezes a copy (event_dessert_choices.config); their stock price × units is part of production cost in every pricing mode (`desserts_cost`, 2026-12-27; frozen in the approval snapshot trace). Sets (2026-12-27): per dessert percent = ceil(guests × percent/100); without percent = equal part of what is left of the total.

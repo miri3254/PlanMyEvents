@@ -26,8 +26,9 @@ PRICING_LABELS = {
     "per_event": "מחיר קבוע לאירוע",
 }
 
-# The rule used until 2026-12-26 (caterer list, user 2026-11-24). Starting point of the Settings screen,
-# and still the rule of events that were approved before the desserts became editable.
+# The rule used until 2026-12-26 (caterer list, user 2026-11-24). No longer offered to a new system (user
+# 2026-12-27: no ready-made data; migration d4e5f6a7b8c9 saved it where it was in use), but still the rule of events that were approved before the desserts became editable.
+EMPTY_CONFIG = {"per_guest": 1.5, "pricing_mode": "included", "price": 0.0, "items": []}  # Settings of a new system
 DEFAULT_CONFIG = {
     "per_guest": 1.5,
     "pricing_mode": "included",

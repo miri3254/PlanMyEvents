@@ -6,6 +6,7 @@ import { CalculationRequirement } from '../../core/models/api.models';
 /** Where an equipment line came from (CalculationRequirement.source_type). */
 export const EQUIPMENT_SOURCES: Record<string, { label: string; order: number }> = {
   table_setting: { label: 'עריכת שולחן לסועד', order: 1 },
+  tray_spare: { label: 'חד פעמי ספייר לסועד', order: 1 },
   serving: { label: 'הגשת מנות', order: 2 },
   tablecloths: { label: 'מפות', order: 3 },
   tray_packaging: { label: 'אריזת מגשים', order: 4 },
@@ -43,8 +44,8 @@ export function contributions(row: CalculationRequirement): Contribution[] {
 /** A calculation warning with links to the screen that fixes it. */
 export function warningLinks(text: string, dishes: { id: number; name: string }[]): WarningLink {
   const links: WarningLink['links'] = [];
-  if (text.startsWith('עריכת שולחן')) {
-    links.push({ label: 'קישור כלי עריכת השולחן', route: '/tools', query: { tab: 'table-setting' } });
+  if (text.startsWith('עריכת שולחן:') || text.startsWith('חד פעמי למגשים:')) {
+    links.push({ label: 'בחירת הכלים לסועד', route: '/tools', query: { tab: 'table-setting' } });
   }
   if (text.includes('אין כלי הגשה') || text.includes('אין כלים להגשה') || text.includes('חסרים כלים')) {
     const name = text.split(':')[0].trim();

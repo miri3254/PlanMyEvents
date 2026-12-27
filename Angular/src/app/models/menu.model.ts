@@ -1,4 +1,7 @@
-export interface TableSettingItem { name: string; quantity: number; quantity_basis?: "place_setting" | "serving_group"; disposable_tool_id?: number | null; real_tool_id?: number | null; }
+export type TableSettingGroup = 'disposable' | 'real' | 'tray';
+export interface TableSettingItem { name: string; tool_id: number | null; quantity: number; quantity_basis: 'place_setting' | 'serving_group'; }
+/** A set of per-guest tools (GET /table-settings). A menu without a choice uses the default of the group. */
+export interface TableSettingKind { id: number; name: string; group: TableSettingGroup; is_default: boolean; items: TableSettingItem[]; menu_names: string[]; }
 import { KosherType } from '../core/models/enums';
 
 // ============================================
@@ -8,7 +11,9 @@ import { KosherType } from '../core/models/enums';
 export type TableclothProfile = 'regular' | 'sweet' | 'shabbat' | 'shabbat_split';
 
 export interface MenuTemplate {
-  table_setting_items?: TableSettingItem[];
+  disposable_setting_id?: number | null;  // TableSettingKind.id; null = the default set
+  real_setting_id?: number | null;
+  tray_setting_id?: number | null;
   tablecloth_profile?: TableclothProfile;
   id?: number;
   name: string;
@@ -69,7 +74,9 @@ export interface DishMenuMapping {
 }
 
 export interface MenuTemplateCreate {
-  table_setting_items?: TableSettingItem[];
+  disposable_setting_id?: number | null;  // TableSettingKind.id; null = the default set
+  real_setting_id?: number | null;
+  tray_setting_id?: number | null;
   name: string;
   description?: string | null;
   min_guests?: number;

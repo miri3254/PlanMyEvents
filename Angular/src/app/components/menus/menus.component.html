@@ -431,24 +431,31 @@
         <p-inputnumber [(ngModel)]="menuForm.realDishesExtraPerGuest" [min]="0" mode="currency" currency="ILS" locale="he-IL" class="w-full" placeholder="תוספת מחיר לכלים אמיתיים"></p-inputnumber>
         <small class="form-hint">תוספת מחיר לסועד כשנבחר כלים אמיתיים (לא חד"פ)</small>
       </div>
-      <section *ngIf="menuForm.tableSettingItems && !menuForm.isTrayMenu" class="table-setting">
-        <h3>עריכת שולחן לסועד</h3>
-        <p class="field-help">הכמות היא לכל מקום ערוך; בשולחן מתוק עורכים לחצי ממספר המנות. את כל התפריטים יחד עורכים
-          במסך <a routerLink="/tools" [queryParams]="{ tab: 'table-setting' }">כלים, עריכת שולחן לסועד</a>.</p>
-        <div *ngFor="let item of menuForm.tableSettingItems; let i = index" class="table-setting-item">
-          <label class="wide">כלי <input [(ngModel)]="item.name" aria-label="תיאור כלי עריכה"></label>
-          <label>כמות <input type="number" min="0" step="1" [(ngModel)]="item.quantity"></label>
-          <label class="wide">לפי <select [(ngModel)]="item.quantity_basis"><option [ngValue]="undefined">לכל מקום ערוך</option><option value="place_setting">לכל מקום ערוך</option><option value="serving_group">לכל 8 מקומות ערוכים</option></select></label>
-          <p-button icon="pi pi-trash" severity="danger" [text]="true" size="small" ariaLabel="הסרת השורה" (onClick)="menuForm.tableSettingItems!.splice(i, 1)"></p-button>
-          <label class="half">באירוע חד פעמי <select [(ngModel)]="item.disposable_tool_id"><option [ngValue]="null">טרם קושר כלי</option><option *ngFor="let tool of tableSettingTools" [ngValue]="tool.id">{{ tool.name }} — {{ tool.sub_category }}</option></select></label>
-          <label class="half">באירוע עם כלים אמיתיים <select [(ngModel)]="item.real_tool_id"><option [ngValue]="null">טרם קושר כלי</option><option *ngFor="let tool of tableSettingTools" [ngValue]="tool.id">{{ tool.name }} — {{ tool.sub_category }}</option></select></label>
-        </div>
-        <p-button label="הוספת כלי" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="menuForm.tableSettingItems!.push({name: '', quantity: 1})"></p-button>
-      </section>
       <div class="form-field checkbox-field">
         <p-checkbox [(ngModel)]="menuForm.isTrayMenu" [binary]="true" inputId="isTrayMenu"></p-checkbox>
         <label for="isTrayMenu">תפריט מגשים</label>
       </div>
+      <section class="table-setting">
+        <h3>כלים לסועד</h3>
+        <p class="field-help">{{ menuForm.isTrayMenu ? 'בתפריט מגשים לא עורכים שולחן ללקוח. יוצא איתו רק חד פעמי ספייר, לפי מספר הסועדים.' : 'מה עורכים לכל מקום, לפי סוג הכלים שנבחר באירוע.' }}
+          מה יש בכל סוג קובעים במסך <a routerLink="/tools" [queryParams]="{ tab: 'table-setting' }">כלים, עריכת שולחן לסועד</a>.</p>
+        <ng-container *ngIf="!menuForm.isTrayMenu; else traySetting">
+          <div class="form-field">
+            <label>באירוע חד פעמי</label>
+            <p-select [options]="settingOptions.disposable" optionLabel="label" optionValue="value" [(ngModel)]="menuForm.settingIds.disposable" appendTo="body" styleClass="w-full" placeholder="ברירת מחדל" ariaLabel="באירוע חד פעמי"></p-select>
+          </div>
+          <div class="form-field">
+            <label>באירוע עם כלים אמיתיים</label>
+            <p-select [options]="settingOptions.real" optionLabel="label" optionValue="value" [(ngModel)]="menuForm.settingIds.real" appendTo="body" styleClass="w-full" placeholder="ברירת מחדל" ariaLabel="באירוע עם כלים אמיתיים"></p-select>
+          </div>
+        </ng-container>
+        <ng-template #traySetting>
+          <div class="form-field">
+            <label>חד פעמי ספייר</label>
+            <p-select [options]="settingOptions.tray" optionLabel="label" optionValue="value" [(ngModel)]="menuForm.settingIds.tray" appendTo="body" styleClass="w-full" placeholder="ברירת מחדל" ariaLabel="חד פעמי ספייר"></p-select>
+          </div>
+        </ng-template>
+      </section>
     </div>
 
     <ng-template pTemplate="footer">
