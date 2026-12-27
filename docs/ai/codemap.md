@@ -20,7 +20,7 @@ Recipe staging artifacts (2026-11-24, local/ignored): `מתכונים/recipe-jso
 | Pricing / credit fee | event_service `_price_parts/_recalc_total/preview_pricing` (POST /events/price-preview = event form summary bar), calc `_calculate_credit_card_fee`, workbook_rules (installments) | events.component.ts | test_workbook_remaining.py |
 | Shopping list | event_service `get_shopping_list/_merge_shopping_items` (~L861-1033), routers/events.py shopping-pdf | events.component.ts | — |
 | PDFs (branded, 2026-11-24) | services/event_documents_service.py (serving instructions, packing list, driver out, driver return) + utils/branded_pdf.py (letterhead, RTL wrap, tables); shopping still utils/pdf_generator.py `generate_shopping_pdf` (now branded). Legacy: pdf_generator.py (`generate_waiter_pdf` L660, `generate_shopping_pdf` L903, `generate_delivery_sheet_pdf` L1211), assembled in routers/events.py (delivery L356, waiter L395, catering L533, shopping L665) | api-event.service.ts | test_delivery_sheet_pdf.py |
-| Excel export / backup | services/backup_service.py, routers/backup.py | services/excel-export.service.ts, backup.service.ts, components/backup/ | backup spec |
+| Excel export / backup | services/backup_service.py, routers/backup.py (list, restore), app/db/upgrade.py (schema upgrade at startup) | services/excel-export.service.ts, backup.service.ts, components/backup/ | backup spec |
 | Receipts OCR (AI) | services/ocr_service.py, receipt_ai_service.py, ollama_service.py, routers/receipts.py | components/receipt-scan-dialog/, services/inventory.service.ts | — |
 | Dashboard | services/dashboard_service.py, routers/dashboard.py | components/dashboard/ | dashboard spec |
 | Lookups/settings | routers/lookup.py, models/lookup.py; core/driver_instructions.py (default driver text, rich HTML) + models/document_text.py + services/document_text_service.py + routers/document_texts.py (Settings default / per-event copy; utils/rich_text.py sanitize, branded_pdf.rich renders) | components/settings/settings.ts (driver instructions card), core/services/lookup.service.ts; shared/field-hints (⚠/ⓘ/👁 label icons), shared/instruction-text (collapsible rich-text editor, no deps) | — |
@@ -34,7 +34,7 @@ Recipe staging artifacts (2026-11-24, local/ignored): `מתכונים/recipe-jso
 - routers/: events.py (717; PDFs assembled here), dishes.py (297), menus.py (216), lookup.py, receipts.py, unit_conversions.py, dashboard.py, products.py, tools.py, backup.py.
 - schemas/: event.py (386), dish.py (217), calculation.py (177), dashboard.py, menu.py, product.py, tool.py, receipt.py, unit_conversion.py, common.py.
 - utils/pdf_generator.py (1409, ReportLab, Hebrew via `_bidi`, fonts/backgrounds in app/assets/).
-- alembic/versions/: head = `s2b3c4d5e6f7_desserts_other_drinks` (2026-11-30). New migration: down_revision = current head; additive; local apply via scripts/apply_*_migration.py pattern (backup first).
+- alembic/versions/: head = `c3d4e5f6a7b8_editable_desserts` (2026-12-27); applied by itself at server start, after a backup. New migration: down_revision = current head; additive; local apply via scripts/apply_*_migration.py pattern (backup first).
 - scripts/: `prepare_*`/`apply_*` are guarded (dry-run + backup). `create_demo_events.py` (10 draft demo events via API, backup first). `seed_*`, `clean_wipe_*`, `reset_data`, `new_clear_db` are destructive — only on explicit user request.
 - FastAPI/*.py at root (check_*, fix_*, populate_db, clear_db_runner, debug_*) = ad-hoc helpers, not app code.
 

@@ -1,0 +1,58 @@
+import { TestBed } from '@angular/core/testing';
+import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { MessageService } from 'primeng/api';
+import { SettingsComponent } from './settings';
+
+describe('SettingsComponent saving (2026-12-27)', () => {
+  let component: SettingsComponent;
+  let http: HttpTestingController;
+  const tick = () => new Promise(resolve => setTimeout(resolve));
+
+  beforeEach(() => {
+    TestBed.overrideComponent(SettingsComponent, { set: { template: '' } });
+    TestBed.configureTestingModule({
+      imports: [SettingsComponent, NoopAnimationsModule],
+      providers: [MessageService, provideHttpClient(), provideHttpClientTesting()],
+    });
+    component = TestBed.createComponent(SettingsComponent).componentInstance;
+    http = TestBed.inject(HttpTestingController);
+    http.match(() => true); // what the page loads at start
+  });
+
+  it('shows the stock timing button only for a real change', () => {
+    expect(component.stockTimingChanged).toBeFalse();
+    component.stockTiming.mode = 'before';
+    expect(component.stockTimingChanged).toBeTrue();
+    component.cancelStockTiming();
+    expect(component.stockTimingChanged).toBeFalse();
+    component.stockTiming.hours = 5; // hours mean nothing for "the day after"
+    expect(component.stockTimingChanged).toBeFalse();
+  });
+
+  it('saves a limit once, on leaving the field, and only when it changed', () => {
+    const saves = () => http.match(r => r.method === 'PUT').length;
+    component.guestWarningLimit = 900;
+    component.saveGuestWarning();
+    const request = http.expectOne(r => r.method === 'PUT');
+    request.flush({ limit: 900 });
+    component.saveGuestWarning();
+    component.guestWarningLimit = null;
+    component.saveGuestWarning();
+    expect(component.guestWarningLimit as number | null).toBe(900);
+    expect(saves()).toBe(0);
+  });
+
+  it('saves an edited row before deleting it, one request after the other', async () => {
+    component.eventCategories = ['חתונה', 'ברית'];
+    component.updateEventCategory(0);
+    component.deleteEventCategory(0);
+    await tick();
+    const first = http.match(r => r.method !== 'GET');
+    expect(first.map(r => r.request.method)).toEqual(['PUT']);
+    first[0].flush({});
+    await tick();
+    expect(http.match(r => r.method !== 'GET').map(r => r.request.method)).toEqual(['DELETE']);
+  });
+});

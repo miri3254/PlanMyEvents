@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subject } from 'rxjs';
+import { Observable, Subject, firstValueFrom, from } from 'rxjs';
 import { take, takeUntil } from 'rxjs/operators';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
@@ -313,6 +313,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   /** Item 14 (user 2026-12-10): when an approved event takes its stock. */
   stockTiming: StockTiming = { mode: 'next_day', hours: 0 };
+  savedStockTiming: StockTiming = { ...this.stockTiming };
   savingStockTiming = false;
   readonly stockTimingOptions: { label: string; value: StockTiming['mode'] }[] = [
     { label: 'לפני תחילת האירוע', value: 'before' },
@@ -323,26 +324,59 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   private loadStockTiming(): void {
     this.apiEventService.getStockTiming().pipe(takeUntil(this.destroy$)).subscribe({
-      next: timing => { this.stockTiming = timing; this.cdr.markForCheck(); },
+      next: timing => { this.applyStockTiming(timing); this.cdr.markForCheck(); },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את מועד הורדת המלאי.'),
     });
   }
 
+  private applyStockTiming(timing: StockTiming): void {
+    this.savedStockTiming = timing;
+    this.stockTiming = { ...timing };
+  }
+
+  /** The hours count only before or after the start. */
+  get stockTimingChanged(): boolean {
+    const { mode, hours } = this.stockTiming;
+    return mode !== this.savedStockTiming.mode
+      || ((mode === 'before' || mode === 'after') && (hours || 0) !== (this.savedStockTiming.hours || 0));
+  }
+
+  cancelStockTiming(): void {
+    this.applyStockTiming(this.savedStockTiming);
+  }
+
+  /** Enter in a field that is saved on leaving it. */
+  blurField(event: globalThis.Event): void {
+    (event.target as HTMLElement).blur();
+  }
+
+  /** Lists are changed by row number, so changes run one after the other: leaving an edited row by
+   *  clicking its trash button saves first and deletes after. */
+  private listChange: Promise<unknown> = Promise.resolve();
+
+  private changeList<T>(call: () => Observable<T>): Observable<T> {
+    const result = this.listChange.then(() => firstValueFrom(call()));
+    this.listChange = result.catch(() => undefined);
+    return from(result);
+  }
+
   /** Item 9: above this many guests an event shows a warning. */
   guestWarningLimit: number | null = null;
+  private savedGuestWarning: number | null = null;
 
   private loadGuestWarning(): void {
     this.apiEventService.getGuestWarning().pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ limit }) => { this.guestWarningLimit = limit; this.cdr.markForCheck(); },
+      next: ({ limit }) => { this.guestWarningLimit = this.savedGuestWarning = limit; this.cdr.markForCheck(); },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את סף האורחים.'),
     });
   }
 
   saveGuestWarning(): void {
-    if (!this.guestWarningLimit) return;
+    if (!this.guestWarningLimit) this.guestWarningLimit = this.savedGuestWarning; // an empty field goes back
+    if (!this.guestWarningLimit || this.guestWarningLimit === this.savedGuestWarning) return;
     this.apiEventService.setGuestWarning(this.guestWarningLimit).pipe(takeUntil(this.destroy$)).subscribe({
       next: ({ limit }) => {
-        this.guestWarningLimit = limit;
+        this.guestWarningLimit = this.savedGuestWarning = limit;
         this.notify('success', 'נשמר', `אזהרה תופיע מעל ${limit} אורחים.`);
         this.cdr.markForCheck();
       },
@@ -352,19 +386,21 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   /** Item 38: above this quantity in stock a save asks first. */
   stockWarningLimit: number | null = null;
+  private savedStockWarning: number | null = null;
 
   private loadStockWarning(): void {
     this.saveCheckService.getStockWarning().pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ limit }) => { this.stockWarningLimit = limit; this.cdr.markForCheck(); },
+      next: ({ limit }) => { this.stockWarningLimit = this.savedStockWarning = limit; this.cdr.markForCheck(); },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את סף המלאי.'),
     });
   }
 
   saveStockWarning(): void {
-    if (!this.stockWarningLimit) return;
+    if (!this.stockWarningLimit) this.stockWarningLimit = this.savedStockWarning; // an empty field goes back
+    if (!this.stockWarningLimit || this.stockWarningLimit === this.savedStockWarning) return;
     this.saveCheckService.setStockWarning(this.stockWarningLimit).pipe(takeUntil(this.destroy$)).subscribe({
       next: ({ limit }) => {
-        this.stockWarningLimit = limit;
+        this.stockWarningLimit = this.savedStockWarning = limit;
         this.notify('success', 'נשמר', `אזהרה תופיע מעל כמות של ${limit.toLocaleString('he-IL')}.`);
         this.cdr.markForCheck();
       },
@@ -378,7 +414,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$)).subscribe({
         next: timing => {
           this.savingStockTiming = false;
-          this.stockTiming = timing;
+          this.applyStockTiming(timing);
           this.notify('success', 'נשמר', timing.description || 'מועד הורדת המלאי נשמר.');
           this.cdr.markForCheck();
         },
@@ -495,7 +531,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   addDriverLine(key: string): void {
     const value = (this.newDriverLine[key] || '').trim();
     if (!value) return;
-    this.apiLookupService.addLookupValue(key, value).pipe(take(1)).subscribe({
+    this.changeList(() => this.apiLookupService.addLookupValue(key, value)).subscribe({
       next: () => { this.newDriverLine[key] = ''; this.reloadDriverTexts(); },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן להוסיף (אולי השורה כבר קיימת).')
     });
@@ -504,14 +540,14 @@ export class SettingsComponent implements OnInit, OnDestroy {
   updateDriverLine(key: string, index: number): void {
     const value = (this.driverTexts[key]?.[index] || '').trim();
     if (!value) { this.reloadDriverTexts(); return; }
-    this.apiLookupService.updateLookupValue(key, index, value).pipe(take(1)).subscribe({
-      next: () => { this.notify('success', 'נשמר', 'ההוראה עודכנה.'); this.reloadDriverTexts(); },
+    this.changeList(() => this.apiLookupService.updateLookupValue(key, index, value)).subscribe({
+      next: () => this.notify('success', 'נשמר', 'השורה עודכנה.'),
       error: () => { this.notify('error', 'שגיאה', 'לא ניתן לעדכן.'); this.reloadDriverTexts(); }
     });
   }
 
   deleteDriverLine(key: string, index: number): void {
-    this.apiLookupService.deleteLookupValue(key, index).pipe(take(1)).subscribe({
+    this.changeList(() => this.apiLookupService.deleteLookupValue(key, index)).subscribe({
       next: () => this.reloadDriverTexts(),
       error: () => this.notify('error', 'שגיאה', 'לא ניתן להסיר.')
     });
@@ -529,7 +565,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   addDishYieldUnit(): void {
     const value = this.newDishYieldUnit.trim();
     if (!value || this.dishYieldUnits.includes(value)) return;
-    this.apiLookupService.addLookupValue('dish_yield_units', value).pipe(take(1)).subscribe({
+    this.changeList(() => this.apiLookupService.addLookupValue('dish_yield_units', value)).subscribe({
       next: () => { this.newDishYieldUnit = ''; this.reloadDishYieldUnits(); },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן להוסיף את יחידת התפוקה.')
     });
@@ -538,14 +574,14 @@ export class SettingsComponent implements OnInit, OnDestroy {
   updateDishYieldUnit(index: number): void {
     const value = (this.dishYieldUnits[index] || '').trim();
     if (!value) { this.reloadDishYieldUnits(); return; }
-    this.apiLookupService.updateLookupValue('dish_yield_units', index, value).pipe(take(1)).subscribe({
-      next: () => { this.notify('success', 'עודכן בהצלחה', 'יחידת התפוקה עודכנה.'); this.reloadDishYieldUnits(); },
+    this.changeList(() => this.apiLookupService.updateLookupValue('dish_yield_units', index, value)).subscribe({
+      next: () => this.notify('success', 'נשמר', 'יחידת התפוקה עודכנה.'),
       error: () => { this.notify('error', 'שגיאה', 'לא ניתן לעדכן.'); this.reloadDishYieldUnits(); }
     });
   }
 
   deleteDishYieldUnit(index: number): void {
-    this.apiLookupService.deleteLookupValue('dish_yield_units', index).pipe(take(1)).subscribe({
+    this.changeList(() => this.apiLookupService.deleteLookupValue('dish_yield_units', index)).subscribe({
       next: () => this.reloadDishYieldUnits(),
       error: () => this.notify('error', 'שגיאה', 'לא ניתן להסיר.')
     });
@@ -570,16 +606,23 @@ export class SettingsComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Only this list, so text being edited in the other cards stays. */
+  private reloadEventCategories(): void {
+    this.apiLookupService.getAllLookupData().pipe(take(1)).subscribe({
+      next: data => { this.eventCategories = [...(data.event_categories || [])]; this.cdr.markForCheck(); }
+    });
+  }
+
   addEventCategory(): void {
     const value = this.newEventCategory.trim();
     if (!value || this.eventCategories.includes(value)) {
       return;
     }
-    this.apiLookupService.addLookupValue('event_categories', value).pipe(take(1)).subscribe({
+    this.changeList(() => this.apiLookupService.addLookupValue('event_categories', value)).subscribe({
       next: () => {
         this.newEventCategory = '';
         this.notify('success', 'נוסף בהצלחה', 'קטגוריית האירוע נוספה.');
-        this.loadEventCategories();
+        this.reloadEventCategories();
       },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן להוסיף את הקטגוריה.')
     });
@@ -588,26 +631,25 @@ export class SettingsComponent implements OnInit, OnDestroy {
   updateEventCategory(index: number): void {
     const value = (this.eventCategories[index] || '').trim();
     if (!value) {
-      this.loadEventCategories();
+      this.reloadEventCategories();
       return;
     }
-    this.apiLookupService.updateLookupValue('event_categories', index, value).pipe(take(1)).subscribe({
+    this.changeList(() => this.apiLookupService.updateLookupValue('event_categories', index, value)).subscribe({
       next: () => {
-        this.notify('success', 'עודכן בהצלחה', 'קטגוריית האירוע עודכנה.');
-        this.loadEventCategories();
+        this.notify('success', 'נשמר', 'קטגוריית האירוע עודכנה.');
       },
       error: () => {
         this.notify('error', 'שגיאה', 'לא ניתן לעדכן את הקטגוריה.');
-        this.loadEventCategories();
+        this.reloadEventCategories();
       }
     });
   }
 
   deleteEventCategory(index: number): void {
-    this.apiLookupService.deleteLookupValue('event_categories', index).pipe(take(1)).subscribe({
+    this.changeList(() => this.apiLookupService.deleteLookupValue('event_categories', index)).subscribe({
       next: () => {
         this.notify('info', 'הקטגוריה הוסרה', 'אירועים קיימים נשארו ללא שינוי.');
-        this.loadEventCategories();
+        this.reloadEventCategories();
       },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן להסיר את הקטגוריה.')
     });
@@ -632,24 +674,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
         this.notify('warn', 'שגיאה', 'לא ניתן לטעון הגדרות קודמות, נטענות ברירות מחדל.');
       }
     }
-  }
-
-  saveSettings(): void {
-    try {
-      localStorage.setItem('appSettings', JSON.stringify(this.settings));
-      this.notify('success', 'נשמר בהצלחה', 'ההגדרות נשמרו בהצלחה.');
-    } catch (error) {
-      console.error('Error saving settings:', error);
-      this.notify('error', 'שגיאה', 'לא ניתן לשמור הגדרות כרגע.');
-    }
-  }
-
-  resetToDefaults(): void {
-    this.settings = this.buildDefaultSettings();
-    if (this.lookupData) {
-      this.syncSettingsWithLookups(this.lookupData);
-    }
-    this.notify('info', 'איפוס הגדרות', 'ההגדרות הכלליות אופסו לערכי ברירת המחדל.');
   }
 
   resetAllLookupData(): void {

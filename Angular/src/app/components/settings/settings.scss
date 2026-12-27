@@ -341,3 +341,29 @@
 :host ::ng-deep .stock-timing-hours {
   width: 5rem;
 }
+
+.card-icon {
+  margin-inline-end: 0.5rem;
+}
+
+.settings-save-note {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-xs);
+  background: var(--info-soft);
+
+  i { color: var(--info-dark); margin-top: 0.2rem; }
+}
+
+.unsaved-note {
+  color: var(--warning-dark);
+}
+
+.settings-sections .align-items-center.p-3 {
+  display: flex;
+  align-items: center;
+  padding: 0.65rem 1.25rem;
+  font-weight: 600;
+}

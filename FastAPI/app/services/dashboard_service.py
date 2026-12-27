@@ -155,9 +155,10 @@ class DashboardService:
 
     def _event_revenue(self, event: Event) -> float:
         """Same rule as the event screen: final price wins; credit-card fee is not income.
-        Older events saved without a calculated price fall back to price per guest × guests."""
+        Older events saved without a calculated price fall back to price per guest × guests;
+        a final price of 0 (a gift) is a real price."""
         revenue = EventCalculationService(self.db).revenue_before_fee(event)
-        if not revenue and event.base_price_per_guest and event.guest_count:
+        if not revenue and event.final_price is None and event.base_price_per_guest and event.guest_count:
             revenue = round(float(event.base_price_per_guest) * event.guest_count, 2)
         return revenue
 

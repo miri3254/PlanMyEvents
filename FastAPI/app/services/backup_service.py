@@ -8,12 +8,16 @@ import shutil
 import sqlite3
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi.responses import FileResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.db import upgrade
+from app.db.base import Base
+from app.utils.errors import AppException
 from app.utils.app_logging import logger
 
 
@@ -100,15 +104,84 @@ class BackupService:
             return []
 
         backups = []
-        for f in sorted(backup_dir.glob("*.db"), reverse=True):
+        for f in sorted(backup_dir.glob("*.db"), key=lambda f: f.stat().st_mtime, reverse=True):
             stat = f.stat()
             backups.append({
                 "name": f.name,
                 "path": str(f),
                 "size_mb": round(stat.st_size / (1024 * 1024), 2),
-                "created_at": datetime.fromtimestamp(stat.st_ctime).isoformat(),
+                "created_at": datetime.fromtimestamp(stat.st_mtime).isoformat(),
             })
         return backups
+
+    # ── restore (user 2026-12-27) ─────────────────────────────────────
+
+    def restore_from_list(self, name: str) -> dict:
+        folder = self._get_db_path().parent / "backups"
+        # Only a file that the list itself shows; the name never becomes a path.
+        source = next((f for f in folder.glob("*.db") if f.name == name), None) if folder.exists() else None
+        if source is None:
+            raise AppException(404, "הגיבוי לא נמצא. יש לרענן את הרשימה ולבחור שוב.")
+        return self._restore(source)
+
+    def restore_upload(self, content: bytes) -> dict:
+        if not content:
+            raise AppException(422, "הקובץ ריק.")
+        folder = self._get_db_path().parent / "backups"
+        folder.mkdir(exist_ok=True)
+        uploaded = folder / f"upload_{uuid4().hex}.partial"
+        uploaded.write_bytes(content)
+        try:
+            return self._restore(uploaded)
+        finally:
+            uploaded.unlink(missing_ok=True)
+
+    def _restore(self, source: Path) -> dict:
+        """Checks and upgrades a copy of the backup, keeps the present data as a new backup, and only then
+        replaces the data through SQLite, so changes left in a -wal file cannot come back."""
+        live = self._get_db_path()
+        work = live.parent / "backups" / f"restore_{uuid4().hex}.partial"
+        try:
+            self._copy_checked(source, work)
+            try:
+                extra = upgrade.upgrade_file(work)
+                if extra:
+                    extra.unlink(missing_ok=True)  # a copy of the backup being restored; it already exists
+                if upgrade.missing_columns(work):
+                    raise RuntimeError(f"missing columns: {upgrade.missing_columns(work)}")
+            except Exception as exc:
+                logger.error(f"Restore: the backup cannot be upgraded: {exc}", exc_info=True)
+                raise AppException(422, "הגיבוי לא מתאים לגרסה הזאת של המערכת. הנתונים לא השתנו.") from exc
+            self.db.close()  # let go of this request's own read of the present data
+            before = upgrade.backup_beside(live, "before_restore") if live.is_file() else None
+            upgrade.copy_database(work, live)
+        finally:
+            for leftover in work.parent.glob(f"{work.name}*"):
+                leftover.unlink(missing_ok=True)
+        engine = self.db.get_bind()
+        engine.dispose()  # connections opened on the previous data
+        Base.metadata.create_all(bind=engine)
+        upgrade.prepare(self.settings.DATABASE_URL)
+        logger.info(f"שוחזר גיבוי {source.name}; הנתונים הקודמים נשמרו ב-{before}")
+        return {"success": True, "message": "הגיבוי שוחזר", "previous_backup": before.name if before else None}
+
+    @staticmethod
+    def _copy_checked(source: Path, work: Path) -> None:
+        not_ours = AppException(422, "הקובץ הזה הוא לא גיבוי של המערכת. הנתונים לא השתנו.")
+        try:
+            upgrade.copy_database(source, work)
+            conn = sqlite3.connect(work, timeout=30)
+            try:
+                healthy = conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+                tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            finally:
+                conn.close()
+        except sqlite3.DatabaseError as exc:
+            raise not_ours from exc
+        if not {"events", "products", "dishes", "tools"} <= tables:
+            raise not_ours
+        if not healthy:
+            raise AppException(422, "קובץ הגיבוי פגום. הנתונים לא השתנו.")
 
     def get_backup_info(self) -> dict:
         """Return info about the main database file."""

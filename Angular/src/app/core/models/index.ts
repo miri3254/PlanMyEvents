@@ -14,7 +14,7 @@ export * from './api.models';
 // ============================================
 
 import { EventStatus, MenuType, KosherType } from './enums';
-import type { SeatingSide } from './api.models';
+import type { ApiEvent, SeatingSide } from './api.models';
 
 export interface DishIngredient {
   id?: number;
@@ -170,6 +170,10 @@ export interface Event {
   isRealDishes?: boolean;  // כלים אמיתיים (לא חד"פ)
   isMorningSplit?: boolean;
   stockDeductedAt?: string | null;
+  /** Not empty: the event changed after its stock went down. */
+  stockDifference?: { name: string; amount: number; unit: string }[];
+  /** The server's answer this event was mapped from, to see what another window changed. */
+  source?: ApiEvent;
   splitExtraCharge?: number;
   // Pricing fields
   basePricePerGuest?: number;

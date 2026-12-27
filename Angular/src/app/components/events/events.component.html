@@ -309,6 +309,8 @@
               [icon]="getStatusIcon(event.status)"
               [severity]="getStatusSeverity(event.status)">
             </p-tag>
+            <p-tag *ngIf="isStockOutdated(event)" value="המלאי לא מעודכן" severity="warn"
+              pTooltip="האירוע השתנה אחרי שהמלאי שלו ירד. העדכון נמצא בפרטי האירוע."></p-tag>
           </td>
           <td>
             <p-badge [value]="event.guestCount" severity="info"></p-badge>
@@ -357,7 +359,8 @@
   </p-panel>
   </ng-template>
   <p-dialog
-    [(visible)]="detailVisible"
+    [visible]="detailVisible"
+    (visibleChange)="onDetailVisibleChange($event)"
     [modal]="true"
     [style]="{ width: '90vw', maxWidth: '1400px', maxHeight: '90vh' }"
     [contentStyle]="{ overflow: 'auto', maxHeight: '75vh' }"
@@ -497,7 +500,7 @@
               <div *ngIf="selectedEvent.isRealDishes && selectedEvent.realDishesExtraPerGuest"><dt>תוספת כלים אמיתיים</dt><dd>+&#x20AA;{{ selectedEvent.realDishesExtraPerGuest | number:'1.0-0' }} לסועד</dd></div>
               <div *ngIf="calculationSummary?.desserts?.client_charge"><dt>קינוחים</dt><dd>+&#x20AA;{{ calculationSummary?.desserts?.client_charge | number:'1.0-0' }}</dd></div>
               <div *ngIf="selectedEvent.calculatedPrice"><dt>מחיר מחושב</dt><dd class="pricing-calculated">&#x20AA;{{ selectedEvent.calculatedPrice | number:'1.0-0' }}</dd></div>
-              <div *ngIf="selectedEvent.finalPrice"><dt>מחיר סופי</dt><dd class="pricing-final">&#x20AA;{{ selectedEvent.finalPrice | number:'1.0-0' }}</dd></div>
+              <div *ngIf="selectedEvent.finalPrice != null"><dt>מחיר סופי</dt><dd class="pricing-final">&#x20AA;{{ selectedEvent.finalPrice | number:'1.0-0' }}</dd></div>
               <div *ngIf="selectedEvent.discountPercent && selectedEvent.discountPercent > 0"><dt>הנחה</dt><dd class="pricing-discount">
                 {{ selectedEvent.discountPercent | number:'1.1-1' }}% (&#x20AA;{{ selectedEvent.discountAmount | number:'1.0-0' }})</dd></div>
               <ng-container *ngIf="calculationSummary?.production_cost != null">
@@ -558,6 +561,13 @@
                 [outlined]="true" [disabled]="stockBusy" (onClick)="confirmStockAction('restore')"></p-button>
               <p-button *ngIf="canDeductStock(selectedEvent)" label="הורד מלאי" icon="pi pi-minus-circle" size="small"
                 [outlined]="true" [disabled]="stockBusy" (onClick)="confirmStockAction('deduct')"></p-button>
+            </div>
+            <div class="ov-stock-outdated" *ngIf="isStockOutdated(selectedEvent)" role="status">
+              <strong><i class="pi pi-exclamation-triangle"></i> המלאי לא מעודכן</strong>
+              <span>האירוע השתנה אחרי שהמלאי שלו ירד. ההפרש:</span>
+              <ul><li *ngFor="let row of selectedEvent.stockDifference">{{ stockDifferenceText(row) }}</li></ul>
+              <p-button label="עדכון המלאי" icon="pi pi-sync" size="small" [disabled]="stockBusy"
+                (onClick)="confirmStockAction('update')"></p-button>
             </div>
 
             <p-button label="הוספת מנות או כלים" icon="pi pi-plus-circle" styleClass="w-full ov-primary"

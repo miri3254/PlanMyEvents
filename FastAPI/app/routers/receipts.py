@@ -18,7 +18,6 @@ from app.schemas.receipt import (
     InventoryBulkUpdateRequest,
     InventoryProduct
 )
-from app.schemas.product import ProductCreate, ProductUpdate
 from app.utils.app_logging import logger
 from app.utils.validation_messages import with_reason
 
@@ -110,47 +109,6 @@ def bulk_update_inventory(
     
     - Updates stock for existing products
     - Creates new products if is_new=True
+    - All rows are saved together, or none of them
     """
-    try:
-        updated_count = 0
-        created_count = 0
-        
-        for item in request.items:
-            if item.matched_product_id:
-                # Update existing product stock
-                product = product_service.get_product(item.matched_product_id)
-                if product:
-                    new_stock = product.get("quantity_in_stock", 0) + item.quantity
-                    update_data = ProductUpdate(
-                        name=product.get("name"),
-                        package_quantity=product.get("package_quantity"),
-                        price_per_unit=product.get("price_per_unit"),
-                        estimated_price=product.get("estimated_price"),
-                        quantity_in_stock=new_stock,
-                        min_stock_level=product.get("min_stock_level"),
-                    )
-                    product_service.update_product(item.matched_product_id, update_data)
-                    updated_count += 1
-            elif item.is_new:
-                # Create new product
-                new_product = ProductCreate(
-                    name=(item.edited_name or "").strip() or item.name,
-                    package_quantity=None,
-                    quantity_in_stock=item.quantity,
-                    price_per_unit=item.unit_price,
-                    estimated_price=item.unit_price,
-                )
-                product_service.create_product(new_product)
-                created_count += 1
-        
-        logger.info(f"Bulk inventory update: {updated_count} updated, {created_count} created")
-        
-        return {
-            "success": True,
-            "updated": updated_count,
-            "created": created_count
-        }
-        
-    except Exception as e:
-        logger.error(f"Error in bulk inventory update: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=with_reason("שגיאה בעדכון המלאי", e))
+    return product_service.apply_receipt(request.items)

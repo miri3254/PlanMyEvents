@@ -12,6 +12,19 @@ export interface BackupInfo {
   path: string;
 }
 
+export interface BackupFile {
+  name: string;
+  size_mb: number;
+  created_at: string;
+}
+
+export interface RestoreResult {
+  success: boolean;
+  message: string;
+  /** The data as it was just before the restore. */
+  previous_backup: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -25,6 +38,21 @@ export class BackupService {
    */
   getBackupInfo(): Observable<BackupInfo> {
     return this.http.get<BackupInfo>(`${this.apiUrl}/info`);
+  }
+
+  /** The backups kept on this computer, newest first. */
+  getBackups(): Observable<BackupFile[]> {
+    return this.http.get<BackupFile[]>(this.apiUrl);
+  }
+
+  restore(name: string): Observable<RestoreResult> {
+    return this.http.post<RestoreResult>(`${this.apiUrl}/restore`, { name });
+  }
+
+  restoreFile(file: File): Observable<RestoreResult> {
+    return this.http.post<RestoreResult>(`${this.apiUrl}/restore-file`, file, {
+      headers: { 'Content-Type': 'application/octet-stream' }
+    });
   }
 
   /**

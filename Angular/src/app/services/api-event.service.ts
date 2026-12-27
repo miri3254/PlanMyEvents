@@ -92,6 +92,11 @@ export class ApiEventService extends BaseApiService {
     return this.post<{ success: boolean; message: string }>(`/events/${eventId}/deduct-stock`, {});
   }
 
+  /** Moves only the difference of an event that changed after its stock went down. */
+  updateStock(eventId: number): Observable<{ success: boolean; message: string }> {
+    return this.post<{ success: boolean; message: string }>(`/events/${eventId}/update-stock`, {});
+  }
+
   getStockTiming(): Observable<StockTiming> {
     return this.get<StockTiming>('/app-settings/stock-deduction');
   }
