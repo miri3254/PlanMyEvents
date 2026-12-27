@@ -149,10 +149,16 @@ def bring_data() -> None:
 
 
 def add_icon() -> None:
-    script = ("$s = New-Object -ComObject WScript.Shell; "
-              "$l = $s.CreateShortcut((Join-Path $s.SpecialFolders('Desktop') 'PlanMyEvents.lnk')); "
-              "$l.TargetPath = $env:PME_EXE; $l.Arguments = '\"' + $env:PME_LAUNCHER + '\"'; "
-              "$l.IconLocation = $env:PME_ICON; $l.WorkingDirectory = $env:PME_FOLDER; $l.Save()")
+    # WScript.Shell only makes the file: it fails on Hebrew in a path where Windows is set to another
+    # language. Shell.Application, which writes the details, does not.
+    script = ("$ErrorActionPreference = 'Stop'; $folder = [Environment]::GetFolderPath('Desktop'); "
+              "$file = Join-Path $folder 'PlanMyEvents.lnk'; "
+              "if (-not (Test-Path $file)) { [Environment]::CurrentDirectory = $folder; "
+              "$l = (New-Object -ComObject WScript.Shell).CreateShortcut('PlanMyEvents.lnk'); "
+              "$l.TargetPath = \"$env:WINDIR\\explorer.exe\"; $l.Save(); if (-not (Test-Path $file)) { throw $file } }; "
+              "$l = (New-Object -ComObject Shell.Application).NameSpace($folder).ParseName('PlanMyEvents.lnk').GetLink; "
+              "$l.Path = $env:PME_EXE; $l.Arguments = '\"' + $env:PME_LAUNCHER + '\"'; "
+              "$l.WorkingDirectory = $env:PME_FOLDER; $l.SetIconLocation($env:PME_ICON, 0); $l.Save($file)")
     subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True, env={
         **os.environ, "PME_EXE": str(python_of(TARGET, windowed=True)), "PME_LAUNCHER": str(TARGET / "launcher.pyw"),
         "PME_ICON": str(TARGET / "icon.ico"), "PME_FOLDER": str(TARGET)})
@@ -173,7 +179,10 @@ def main() -> None:
     replace(new)
     bring_data()
     if WINDOWS:
-        add_icon()
+        try:
+            add_icon()
+        except subprocess.CalledProcessError:
+            stop(f"התוכנה מוכנה, אבל לא נוצר אייקון על שולחן העבודה. אפשר לפתוח אותה מהקובץ {TARGET / 'launcher.pyw'}")
     print("\nהתוכנה מוכנה. האייקון PlanMyEvents נמצא על שולחן העבודה.")
 
 

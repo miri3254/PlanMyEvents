@@ -41,7 +41,7 @@ console.log('- built, data copied');
 let command = [path.join(target, 'python', 'bin', 'python'), path.join(target, 'launcher.pyw')];
 if (windows) {
   const link = execFileSync('powershell', ['-NoProfile', '-Command',
-    "$s = New-Object -ComObject WScript.Shell; $l = $s.CreateShortcut((Join-Path $s.SpecialFolders('Desktop') 'PlanMyEvents.lnk')); [Console]::OutputEncoding = [Text.Encoding]::UTF8; $l.TargetPath; $l.Arguments"]).toString().trim().split(/\r?\n/);
+    "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $l = (New-Object -ComObject Shell.Application).NameSpace([Environment]::GetFolderPath('Desktop')).ParseName('PlanMyEvents.lnk').GetLink; $l.Path; $l.Arguments"]).toString().trim().split(/\r?\n/);
   assert.match(link[0], /pythonw\.exe$/);
   assert.ok(link[1].includes('launcher.pyw'));
   command = [link[0], link[1].replaceAll('"', '')];

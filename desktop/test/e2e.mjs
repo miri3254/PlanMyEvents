@@ -124,6 +124,14 @@ const data = path.join(userData, 'data', 'planmyevents.db');
 }
 
 {
+  step('closing while the screens are still loading');
+  const { app } = await launch(userData);
+  await mainWindow(app);
+  const closed = app.close().then(() => 'closed');
+  assert.equal(await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 20_000, 'stuck'))]), 'closed');
+}
+
+{
   step('second start: opens straight to the saved data');
   assert.deepEqual(sql(data, 'SELECT COUNT(*) FROM products'), [[2]]);
   const { app } = await launch(userData);
@@ -151,3 +159,4 @@ seed.stdin.end();
 await new Promise((resolve) => seed.once('exit', resolve));
 fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 console.log('all good');
+process.exit(0);

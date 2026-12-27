@@ -187,6 +187,11 @@ async function startAndOpen() {
     await openMain();
     return { ok: true };
   } catch (error) {
+    if (stopping) return { ok: false };
+    if (server && !mainWindow) { // the window was closed while the screens were still loading
+      app.quit();
+      return { ok: false };
+    }
     if (!startWindow) await showStart('loading');
     startWindow?.webContents.send('start-failed', error.message);
     return { ok: false, message: error.message };

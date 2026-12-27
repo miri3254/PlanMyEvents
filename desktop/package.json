@@ -1,7 +1,7 @@
 {
   "name": "planmyevents-desktop",
   "productName": "PlanMyEvents",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "PlanMyEvents, desktop version that works without internet",
   "author": "PlanMyEvents",
   "private": true,
@@ -20,11 +20,30 @@
   "build": {
     "appId": "com.planmyevents.desktop",
     "productName": "PlanMyEvents",
-    "directories": { "output": "out", "buildResources": "build" },
-    "files": ["src/**/*", "package.json"],
-    "extraResources": [{ "from": "bundle", "to": "bundle", "filter": ["**/*"] }],
-    "electronLanguages": ["he", "en-US"],
-    "win": { "icon": "build/icon.png" },
+    "directories": {
+      "output": "out",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bundle",
+        "to": "bundle",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "electronLanguages": [
+      "he",
+      "en-US"
+    ],
+    "win": {
+      "icon": "build/icon.png"
+    },
     "nsis": {
       "artifactName": "PlanMyEvents-Setup-${version}.exe",
       "oneClick": true,
@@ -33,7 +52,9 @@
       "shortcutName": "PlanMyEvents",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
-      "installerLanguages": ["he_IL"],
+      "installerLanguages": [
+        "he_IL"
+      ],
       "language": "1037"
     }
   }
