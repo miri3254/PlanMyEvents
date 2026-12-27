@@ -75,6 +75,9 @@ export interface EventPricePreview {
 }
 
 /** GET /document-texts/driver — caterer-editable driver sheet text (Settings default). */
+export type EventDocumentKind = 'waiter' | 'packing' | 'shopping' | 'delivery' | 'return' | 'summary';
+export type DocumentFormat = 'pdf' | 'docx' | 'xlsx';
+
 export interface DriverTextSection {
   key: string;
   title: string;

@@ -58,7 +58,7 @@ def test_documents_show_the_order_quantity_once(db):
     rows = {r["name"]: r for group in svc.dishes(e, ctx).values() for r in group}
     assert rows["בלינצ'ס"]["quantity"] == "167 יחידות" and rows["בלינצ'ס"]["addons"] == ""
     assert rows["סלט חסה"]["quantity"] == "250 יחידות"  # not a row of the sheet
-    assert svc.packing_list_pdf(e).getvalue().startswith(b"%PDF")
+    assert svc.packing_list(e).getvalue().startswith(b"%PDF")
 
 
 def test_real_dishware_uses_the_real_tools_sheet():

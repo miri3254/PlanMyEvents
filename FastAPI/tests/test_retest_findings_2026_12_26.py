@@ -19,7 +19,7 @@ from app.models.product import Product
 from app.models.tool import Tool
 from app.services.backup_service import AUTO_KEEP, daily_backup
 from app.services.dashboard_service import DashboardService
-from app.services.event_documents_service import SETTING_REGULAR, EventDocumentsService
+from app.services.event_documents_service import EventDocumentsService
 from app.services.event_service import EventService
 from scripts.check_double_deductions import find
 
@@ -253,7 +253,7 @@ def test_table_setting_text_follows_the_menu(client):
         event, menu = type("E", (), {"is_real_dishes": False})(), MenuTemplate(name="m", menu_type="m", is_tray_menu=False)
         ctx = {"template": menu, "is_sweet": False}
         docs, sets = EventDocumentsService(db), TableSettingService(db)
-        assert docs._setting_text(event, ctx) == SETTING_REGULAR
+        assert docs._setting_text(event, ctx) is None  # the standard text of Settings
         menu.disposable_setting_id = sets.create({"name": "text", "group": "disposable", "items": [
             {"name": "צלחת גדולה", "quantity": 1}, {"name": "כוס", "quantity": 2}, {"name": "סכין", "quantity": 0}]})["id"]
         assert docs._setting_text(event, ctx) == "לכל מקום: צלחת גדולה + 2 כוס"

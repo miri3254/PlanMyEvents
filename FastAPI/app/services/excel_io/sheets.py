@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from app.core.dish_types import DISH_TYPES
 from app.core.driver_instructions import DRIVER_SECTIONS, DRIVER_TEXT_SECTIONS
+from app.core.waiter_instructions import WAITER_TEXT_SECTIONS
 from app.core.enums import KosherType, ProductCategory, ToolCategory, ToolSubCategory, UnitType
 from app.services.dessert_rules import PRICING_LABELS
 from app.services.excel_io.columns import Column as C
@@ -49,7 +50,7 @@ STOCK_TIMES = {"לפני תחילת האירוע": "before", "בשעת תחיל�
 DESSERT_PRICING = {label: key for key, label in PRICING_LABELS.items()}
 LISTS = {"קטגוריות אירועים": "event_categories", "יחידות תפוקה למנות": "dish_yield_units", "הערות משלוח מוכנות": "delivery_notes",
          **{title: key for key, (title, _lines) in DRIVER_SECTIONS.items()}}
-DRIVER_TEXTS = {title: key for key, (title, _html) in DRIVER_TEXT_SECTIONS.items()}
+DRIVER_TEXTS = {title: key for key, (title, _html) in {**DRIVER_TEXT_SECTIONS, **WAITER_TEXT_SECTIONS}.items()}
 
 # General settings: the label in the sheet -> (key, the kind of its value). See Handlers.general_setting.
 GENERAL = {

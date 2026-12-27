@@ -29,7 +29,7 @@ def _event_with_dishes(db, guests=80, menu="תפריט בשרי", kosher="בשר
     return e
 
 
-@pytest.mark.parametrize("method", ["serving_instructions_pdf", "packing_list_pdf", "delivery_sheet_pdf", "return_sheet_pdf"])
+@pytest.mark.parametrize("method", ["serving_instructions", "packing_list", "delivery_sheet", "return_sheet"])
 def test_documents_render_branded_and_small(db, method):
     e = _event_with_dishes(db)
     pdf = getattr(EventDocumentsService(db), method)(e).getvalue()
@@ -177,7 +177,7 @@ def test_driver_texts_default_settings_and_event_copy(db):
     assert svc.event_overrides(e.id) == {}
     svc.reset_default("driver_stage_3")
     assert "להאט בסיבובים" in svc.resolve("driver_stage_3", None)
-    for method in ("delivery_sheet_pdf", "return_sheet_pdf"):
+    for method in ("delivery_sheet", "return_sheet"):
         assert getattr(EventDocumentsService(db), method)(e).getvalue().startswith(b"%PDF")
 
 

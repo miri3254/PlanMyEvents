@@ -58,6 +58,7 @@ describe('EventsComponent', () => {
 
     mockEventService.getEvents.and.returnValue(of({ items: [], total: 0 } as any));
     mockEventService.getDeliveryNoteTemplates.and.returnValue(of([]));
+    (mockEventService as any).documentOptions = { plain: false, allMeals: false, procedures: true };
     mockEventService.getDriverTexts.and.returnValue(of([
       { key: 'driver_stage_1', title: 'שלב 1', html: '<ol><li>ברירת מחדל</li></ol>', is_custom: false }
     ]));
@@ -300,6 +301,20 @@ describe('EventsComponent', () => {
     component.fitSeatingToGuests();
     expect(component.eventForm.seatingSides.map(side => side.places)).toEqual([67, 33, null]);
     expect(component.seatingMismatch).toBeFalse();
+  });
+
+  describe('documents', () => {
+    it('opens the chosen document in the chosen format, and warns only on a delivery sheet with missing details', () => {
+      const openDocument = jasmine.createSpy('openDocument');
+      (mockEventService as any).openDocument = openDocument;
+      const event = { id: 7, dishes: [], owners: [] } as any;
+      component.openDocument(event, 'waiter', 'docx');
+      expect(openDocument).toHaveBeenCalledOnceWith(7, 'waiter', 'docx');
+      const confirm = spyOn((component as any).confirmationService, 'confirm');
+      component.openDocument(event, 'delivery', 'pdf');
+      expect(confirm).toHaveBeenCalled();
+      expect(openDocument).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('saving next to another window (2026-12-27)', () => {

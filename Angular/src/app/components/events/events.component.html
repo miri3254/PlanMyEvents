@@ -586,30 +586,32 @@
             <p-button label="הוספת מנות או כלים" icon="pi pi-plus-circle" styleClass="w-full ov-primary"
               (onClick)="navigateToAddDishes(selectedEvent)"></p-button>
 
-            <h4 class="ov-subhead">מסמכים להדפסה</h4>
-            <small class="status-hint" *ngIf="!selectedEvent.dishes || selectedEvent.dishes.length === 0">
-              <i class="pi pi-info-circle"></i> הוראות הגשה, רשימת אריזה ורשימת קניות זמינים אחרי בחירת מנות.
-            </small>
-            <label class="ov-plain-print"><input type="checkbox" [ngModel]="plainPrint" (ngModelChange)="setPlainPrint($event)">
-              הדפסה חסכונית, בלי רקע צבעוני</label>
-            <div class="ov-docs">
-              <button type="button" class="ov-doc" (click)="generateDeliverySheetPdf(selectedEvent)">
-                <i class="pi pi-truck"></i><span>דף מוביל הלוך</span></button>
-              <button type="button" class="ov-doc" (click)="generateReturnSheetPdf(selectedEvent)">
-                <i class="pi pi-replay"></i><span>דף מוביל חזור</span></button>
-              <button type="button" class="ov-doc" [disabled]="!selectedEvent.dishes?.length" (click)="generateWaiterPdf(selectedEvent)">
-                <i class="pi pi-file-pdf"></i><span>הוראות הגשה (מלצר)</span></button>
-              <button type="button" class="ov-doc" [disabled]="!selectedEvent.dishes?.length" (click)="generateCateringPdf(selectedEvent)">
-                <i class="pi pi-box"></i><span>רשימת אריזה</span></button>
-              <button type="button" class="ov-doc" [disabled]="!selectedEvent.dishes?.length" (click)="generateShoppingPdf(selectedEvent)">
-                <i class="pi pi-shopping-cart"></i><span>רשימת קניות</span></button>
-              <ng-container *ngIf="(selectedEvent.meals?.length || 0) > 1">
-                <button type="button" class="ov-doc" (click)="printAllMeals(selectedEvent, 'packing')">
-                  <i class="pi pi-clone"></i><span>רשימת אריזה – כל הסעודות</span></button>
-                <button type="button" class="ov-doc" (click)="printAllMeals(selectedEvent, 'waiter')">
-                  <i class="pi pi-clone"></i><span>הוראות הגשה – כל הסעודות</span></button>
-              </ng-container>
+            <h4 class="ov-subhead">מסמכים</h4>
+            <div class="ov-doc-options">
+              <div class="ov-switch" role="group" aria-label="רקע המסמכים">
+                <button type="button" [class.active]="!documentOptions.plain" [attr.aria-pressed]="!documentOptions.plain"
+                  (click)="documentOptions.plain = false">עם רקע</button>
+                <button type="button" [class.active]="documentOptions.plain" [attr.aria-pressed]="documentOptions.plain"
+                  (click)="documentOptions.plain = true">בלי רקע</button>
+              </div>
+              <label><input type="checkbox" [(ngModel)]="documentOptions.procedures"> לצרף לדף המלצר את נהלי העבודה</label>
+              <label *ngIf="(selectedEvent.meals?.length || 0) > 1"><input type="checkbox" [(ngModel)]="documentOptions.allMeals">
+                דף מלצר ורשימת אריזה לכל הסעודות יחד</label>
             </div>
+            <ul class="ov-docs">
+              <li class="ov-doc" *ngFor="let doc of documents" [class.disabled]="doc.needsDishes && !selectedEvent.dishes?.length">
+                <i [class]="doc.icon"></i><span>{{ doc.label }}</span>
+                <button type="button" [disabled]="doc.needsDishes && !selectedEvent.dishes?.length" [attr.aria-label]="doc.label + ' PDF'"
+                  (click)="openDocument(selectedEvent, doc.kind, 'pdf')">PDF</button>
+                <button type="button" [disabled]="doc.needsDishes && !selectedEvent.dishes?.length" [attr.aria-label]="doc.label + ' Word'"
+                  (click)="openDocument(selectedEvent, doc.kind, 'docx')">Word</button>
+                <button type="button" *ngIf="doc.excel" [disabled]="!selectedEvent.dishes?.length" [attr.aria-label]="doc.label + ' אקסל'"
+                  (click)="openDocument(selectedEvent, doc.kind, 'xlsx')">אקסל</button>
+              </li>
+            </ul>
+            <small class="status-hint" *ngIf="!selectedEvent.dishes?.length">
+              <i class="pi pi-info-circle"></i> דף למלצר, רשימת אריזה ורשימת קניות זמינים אחרי בחירת מנות.
+            </small>
 
             <div class="ov-danger">
               <p-button label="מחיקת האירוע" icon="pi pi-trash" severity="danger" size="small" [text]="true"

@@ -1585,6 +1585,20 @@ export class DishesComponent implements OnInit, OnDestroy {
     return index;
   }
 
+  /** Fills in the caterer's assembly wording; text that was already typed is kept above it. */
+  suggestAssemblyText(): void {
+    const dish = this.editingDish;
+    if (!dish) return;
+    this.dishService.getAssemblyText(dish.name).pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ text }) => {
+        const current = (dish.servingDescription || '').trim();
+        if (!text) this.messageService.add({ severity: 'info', summary: 'אין נוסח מוכן למנה הזאת', detail: 'אפשר לכתוב כאן כל נוסח.' });
+        else if (!current.includes(text)) dish.servingDescription = current ? `${current}\n${text}` : text;
+      },
+      error: () => this.messageService.add({ severity: 'error', summary: 'לא ניתן לטעון נוסח' })
+    });
+  }
+
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
