@@ -14,6 +14,8 @@ def default_desserts(client):
 
 def _save(client, **changes):
     config = assert_ok(client.get("/api/app-settings/desserts"), 200)
+    if "sets" not in changes:
+        config.pop("sets")  # no sets sent = one set of the desserts that are ticked in advance
     return assert_ok(client.put("/api/app-settings/desserts", json={**config, **changes}), 200)
 
 
@@ -204,3 +206,62 @@ def test_no_dessert_cost_when_desserts_are_off(client):
     e = create_event(client, name="dessert-cost-off", guest_count=80)
     assert _choose(client, e["id"])["desserts_cost"] == 60  # matched by name: 30 × 2
     assert _choose(client, e["id"], enabled=False)["desserts_cost"] == 0
+
+
+def _dessert_ids(client):
+    return {i["name"]: i["id"] for i in assert_ok(client.get("/api/app-settings/desserts"), 200)["items"]}
+
+
+def test_rules_percent_of_the_guests_is_always_rounded_up():
+    config = {**dessert_rules.DEFAULT_CONFIG, "sets": [
+        {"id": 1, "name": "א", "is_default": True, "items": [
+            {"dessert_id": 1, "percent": 50}, {"dessert_id": 2, "percent": 33.3}, {"dessert_id": 3, "percent": None}]},
+        {"id": 2, "name": "ב", "items": [{"dessert_id": 4, "percent": 100}, {"dessert_id": 1, "percent": 10}]}]}
+    def amounts(choice, guests=71):
+        return {r["item"]["id"]: r["quantity"] for r in dessert_rules.quantities(config, choice, guests)}
+    # total ceil(71 × 1.5) = 107; 35.5 -> 36, 23.643 -> 24, and the one without a percent gets the 47 that are left
+    assert amounts(None) == {1: 36, 2: 24, 3: 47}
+    assert amounts({"set_id": 2}) == {1: 8, 4: 71}
+    assert amounts({"set_id": 99}) == amounts(None)  # a deleted set
+    assert amounts({"set_id": 2, "quantities": {"1": 5}}) == {1: 5, 4: 71}
+    assert amounts(None, 100) == {1: 50, 2: 34, 3: 66}
+    assert amounts({"set_id": 2}, 0) == {1: 0, 4: 0}
+
+
+def test_sets_are_saved_chosen_in_the_event_and_frozen_on_approval(client):
+    before = assert_ok(client.get("/api/app-settings/desserts"), 200)
+    assert [s["is_default"] for s in before["sets"]] == [True] and len(before["sets"][0]["items"]) == 4
+    first = before["items"][0]
+    sets = [{**before["sets"][0], "name": "יומיומי", "is_default": False},
+            {"id": -1, "name": "חגיגי", "is_default": True, "items": [
+                {"dessert_id": first["id"], "percent": 30}, {"dessert_id": -5, "percent": 85}, {"dessert_id": 777, "percent": 1}]}]
+    items = [*before["items"], {"id": -5, "name": "פבלובה"}]
+    preview = assert_ok(client.post("/api/app-settings/desserts/preview", json={
+        "config": {**before, "items": items, "sets": sets}, "guests": 75}), 200)
+    assert preview[1] == {"set_id": -1, "total": 23 + 64, "quantities": {str(first["id"]): 23, "-5": 64}}
+    saved = _save(client, items=items, sets=sets)
+    new_id = _dessert_ids(client)["פבלובה"]
+    festive = saved["sets"][1]
+    assert festive["id"] > 1 and [e["dessert_id"] for e in festive["items"]] == [first["id"], new_id]
+    assert [i["name"] for i in saved["items"] if i["is_default"]] == [first["name"], "פבלובה"]
+
+    e = create_event(client, name="dessert-set", guest_count=75)
+    assert _rows(_choose(client, e["id"])) == {first["name"]: 23, "פבלובה": 64}
+    everyday = _choose(client, e["id"], set_id=saved["sets"][0]["id"])
+    assert sum(_rows(everyday).values()) == 113 and everyday["desserts"]["set_id"] == saved["sets"][0]["id"]
+    back = _choose(client, e["id"], set_id=festive["id"], selected_ids=None, quantities={})
+    assert {o["name"]: o["percent"] for o in back["desserts"]["options"] if o["selected"]} == {first["name"]: 30, "פבלובה": 85}
+    _status(client, e["id"], "מאושר")
+    _save(client, sets=[{"name": "אחר", "is_default": True, "items": [{"dessert_id": new_id, "percent": 1}]}])
+    assert _rows(assert_ok(client.get(f"/api/events/{e['id']}/calculations/summary"), 200)) == {first["name"]: 23, "פבלובה": 64}
+    again = assert_ok(client.get("/api/app-settings/desserts"), 200)
+    assert again["sets"][0]["id"] > festive["id"]  # an event that chose a deleted set never gets the new one
+
+
+@pytest.mark.parametrize("sets", [
+    [{"name": "א"}, {"name": "א"}], [{"name": " "}], [{"name": "א", "items": [{"dessert_id": 1, "percent": -1}]}],
+])
+def test_invalid_sets_are_refused(client, sets):
+    before = client.get("/api/app-settings/desserts").json()
+    assert client.put("/api/app-settings/desserts", json={**before, "sets": sets}).status_code == 422
+    assert client.get("/api/app-settings/desserts").json() == before

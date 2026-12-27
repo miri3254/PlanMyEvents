@@ -50,6 +50,11 @@ export class ApiEventService extends BaseApiService {
     return this.get<DeliveryNoteTemplate[]>('/events/delivery-note-templates');
   }
 
+  /** Settings: the whole list. Events that ticked a removed note keep it. */
+  saveDeliveryNoteTemplates(notes: string[]): Observable<DeliveryNoteTemplate[]> {
+    return this.put<DeliveryNoteTemplate[]>('/app-settings/delivery-notes', { notes });
+  }
+
   getDriverTexts(): Observable<DriverTextSection[]> {
     return this.get<DriverTextSection[]>('/document-texts/driver');
   }

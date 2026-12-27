@@ -332,6 +332,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       icon: 'pi pi-trash',
       acceptLabel: 'מחק',
       rejectLabel: 'ביטול',
+      acceptButtonStyleClass: 'p-button-danger',
       accept: () => {
         if (!menu.id) return;
         this.menuService.deleteMenuTemplate(menu.id)
@@ -649,6 +650,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'הסר',
       rejectLabel: 'ביטול',
+      acceptButtonStyleClass: 'p-button-danger',
       accept: () => {
         this.menuService.removeDishFromCategory(mappingId)
           .pipe(take(1))

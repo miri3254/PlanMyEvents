@@ -93,20 +93,46 @@ class DessertItem(BaseModel):
     is_default: bool = True  # ticked when desserts are added to an event
 
 
+class DessertSetItem(BaseModel):
+    dessert_id: int  # a dessert added in the same save is named by its temporary negative id
+    percent: Optional[float] = Field(None, ge=0, le=1000)  # of the guests; empty = an equal part of what is left
+
+
+class DessertSet(BaseModel):
+    """Desserts that go together (user 2026-12-27). An event picks a set; the default one unless changed."""
+    id: Optional[int] = None  # empty or negative for a new set
+    name: RequiredName = Field(max_length=100)
+    is_default: bool = False
+    items: list[DessertSetItem] = Field(default_factory=list, max_length=200)
+
+
 class DessertConfigPayload(BaseModel):
     per_guest: float = Field(1.5, ge=0, le=100)
     pricing_mode: str = Field("included", pattern="^(included|per_guest|per_unit|per_event)$")
     price: float = Field(0, ge=0, le=10_000_000)
     items: list[DessertItem] = Field(default_factory=list, max_length=200)
+    sets: Optional[list[DessertSet]] = Field(None, max_length=50)  # left out = one set of the ticked desserts
 
 
 class DessertConfigResponse(DessertConfigPayload):
     updated_drafts: int = 0  # draft events whose price was recalculated by this save
 
 
+class DessertPreviewRequest(BaseModel):
+    config: DessertConfigPayload
+    guests: int = Field(100, ge=0, le=100_000)
+
+
+class DessertSetPreview(BaseModel):
+    set_id: Optional[int] = None
+    total: int
+    quantities: dict[int, int]
+
+
 class EventDessertsUpdate(BaseModel):
     enabled: bool
-    # A field that is left out keeps what the event chose before; selected_ids null = the Settings defaults.
+    # A field that is left out keeps what the event chose before; selected_ids null = the desserts of the set.
+    set_id: Optional[int] = None  # null = the default set
     selected_ids: Optional[list[int]] = None
     quantities: dict[int, Optional[Annotated[int, Field(ge=0, le=1_000_000)]]] = {}  # typed units; the rest is computed
 
@@ -117,12 +143,20 @@ class EventDessertOption(BaseModel):
     selected: bool
     quantity: int
     manual: bool
+    percent: Optional[float] = None  # by the set; null = an equal part
     client_price: float = 0
+
+
+class EventDessertSetOption(BaseModel):
+    id: int
+    name: str
 
 
 class EventDessertsSummary(BaseModel):
     enabled: bool
     per_guest: float
+    set_id: Optional[int] = None  # the set in use; null for an event approved before sets existed
+    sets: list[EventDessertSetOption] = []
     pricing_mode: str
     pricing_label: str
     total_quantity: int

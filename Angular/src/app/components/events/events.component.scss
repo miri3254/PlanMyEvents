@@ -79,6 +79,7 @@
   font-weight: 700;
   font-size: 1.2rem;
   letter-spacing: -0.5px;
+  margin-inline-end: 0.6rem;
 }
 
 .filter-row {
@@ -92,11 +93,6 @@
 .events-search-panel {
   display: grid;
   gap: 14px;
-  margin: 0 0 14px;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
 }
 
 .search-top-row {
@@ -187,7 +183,7 @@
   }
 
   .advanced-filters {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .filter-summary {
@@ -1323,15 +1319,11 @@
 }
 
 @media (max-width: 768px) {
-  .page-header {
-    flex-direction: column;
-  }
-
   .header-actions {
     width: 100%;
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
   }
 
   .view-toggle {
@@ -1865,6 +1857,11 @@
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
+    // Menu, guests and dishware: the three dishware choices need the room
+    &.form-grid-menu {
+      grid-template-columns: minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.7fr);
+    }
+
     .field {
       min-width: 0;
       display: flex;
@@ -2135,6 +2132,7 @@
   @media (max-width: 980px) {
     .form-grid,
     .form-grid.form-grid-balanced,
+    .form-grid.form-grid-menu,
     .delivery-section .form-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -2153,6 +2151,7 @@
 
     .form-grid,
     .form-grid.form-grid-balanced,
+    .form-grid.form-grid-menu,
     .delivery-section .form-grid,
     .box-editor {
       grid-template-columns: 1fr;
@@ -2163,16 +2162,9 @@
     }
 
     .section-header,
-    .form-actions,
     .toggle-row {
       align-items: stretch;
       flex-direction: column;
-    }
-
-    .form-actions {
-      .p-button {
-        width: 100%;
-      }
     }
   }
 }
@@ -2248,15 +2240,14 @@
   }
 
   ::ng-deep .dishware-select {
-    display: flex;
-    flex-wrap: wrap;
-    .p-togglebutton { flex: 1 1 auto; min-width: 0; white-space: nowrap; padding: 0.55rem 0.6rem; font-size: 0.85rem; }
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    width: 100%;
+    .p-togglebutton { min-width: 0; white-space: nowrap; padding: 0.55rem 0; font-size: 0.78rem; border-radius: 0; }
+    .p-togglebutton-content { padding: 0; }
   }
 
   .form-summary-bar {
-    position: sticky;
-    bottom: 3.5rem;
-    z-index: 2;
     display: grid;
     gap: 0.25rem;
     padding: 0.6rem 1rem;
@@ -2272,16 +2263,32 @@
       gap: 0.4rem;
     }
 
-    .summary-total strong { font-size: 1.05rem; color: var(--primary-dark); }
+    .summary-total strong { font-size: 1.05rem; color: var(--primary-text); }
     .summary-parts { color: var(--muted-foreground); }
-    .summary-warn { color: var(--primary-dark); font-weight: 600; }
+    .summary-warn { color: var(--primary-text); font-weight: 600; }
   }
 
   .form-actions {
     position: sticky;
-    bottom: 0;
+    bottom: -1.25rem; // the popup's own bottom padding, so nothing shows under the buttons
     z-index: 2;
+    margin: 0 -1.5rem;
+    padding: 0.85rem 1.5rem;
+    border-top: 1px solid var(--border);
     background: var(--card-bg);
+    box-shadow: 0 3rem 0 var(--card-bg); // covers the fields that scroll below the buttons
+
+    @media (max-width: 640px) {
+      bottom: 0;
+      flex-wrap: nowrap;
+      gap: 0.4rem;
+      justify-content: center;
+      margin: 0 -1rem;
+      padding: 0.6rem 0.25rem;
+
+      ::ng-deep .p-button { padding: 0.5rem 0.5rem; font-size: 0.8rem; white-space: nowrap; }
+      ::ng-deep .p-button.p-button-text { display: none; } // the X closes the form
+    }
   }
 }
 
@@ -2387,7 +2394,7 @@
       gap: 0.45rem;
       margin: 0 0 0.75rem;
       font-size: 1rem;
-      color: var(--primary-dark);
+      color: var(--primary-text);
       i { font-size: 0.95rem; }
     }
   }
@@ -2409,7 +2416,7 @@
     }
     dt { color: var(--muted-foreground); font-size: 0.85rem; }
     dd { margin: 0; font-weight: 600; color: var(--foreground); display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; align-items: baseline; }
-    a { color: var(--primary-dark); font-weight: 600; text-decoration: none; direction: ltr; }
+    a { color: var(--primary-text); font-weight: 600; text-decoration: none; direction: ltr; }
   }
 
   .ov-stats {
@@ -2425,7 +2432,7 @@
     border-radius: var(--radius-sm);
     background: var(--primary-tint);
     cursor: help;
-    .ov-stat-value { font-size: 1.35rem; font-weight: 700; color: var(--primary-dark); line-height: 1.2; }
+    .ov-stat-value { font-size: 1.35rem; font-weight: 700; color: var(--primary-text); line-height: 1.2; }
     .ov-stat-label { font-size: 0.75rem; color: var(--muted-foreground); text-align: center; }
   }
 
@@ -2437,7 +2444,7 @@
     gap: 0.45rem;
   }
   .ov-split-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 0.88rem; }
-  .ov-warn { color: var(--primary-dark); font-size: 0.8rem; font-weight: 600; }
+  .ov-warn { color: var(--primary-text); font-size: 0.8rem; font-weight: 600; }
   .ov-split-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 9rem auto;
@@ -2460,7 +2467,7 @@
     background: var(--surface-subtle);
     i { color: var(--subtle-foreground); }
     .ov-owner-name { font-weight: 600; }
-    a { color: var(--primary-dark); font-weight: 600; text-decoration: none; direction: ltr; }
+    a { color: var(--primary-text); font-weight: 600; text-decoration: none; direction: ltr; }
   }
 
   .ov-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
@@ -2495,7 +2502,7 @@
     text-align: start;
     cursor: pointer;
     transition: background 0.15s, border-color 0.15s;
-    i { color: var(--primary-dark); }
+    i { color: var(--primary-text); }
     &:hover:not(:disabled) { background: var(--primary-tint-strong); border-color: var(--primary); }
     &:disabled { opacity: 0.45; cursor: not-allowed; }
   }
@@ -2602,10 +2609,6 @@
 }
 
 @media (max-width: 768px) {
-  .page-header .page-title {
-    flex: 0 0 auto;
-  }
-
   .month-controls {
     flex-wrap: wrap;
   }

@@ -232,7 +232,7 @@
                             <small class="text-muted">(₪{{unitPriceOf(tool) | number:'1.2-3'}} ליחידה)</small></span>
                         <ng-template #unitOnly>₪{{tool.pricePerUnit | number:'1.0-3'}} ליחידה</ng-template>
                     </td>
-                    <td *ngIf="!isDisposableTool(tool)">---</td>
+                    <td *ngIf="!isDisposableTool(tool)">—</td>
 
                     <td>
                         <div *ngIf="stockCount.active; else stockView" class="stock-count-cell"
@@ -248,7 +248,7 @@
                         </div>
                         <ng-template #stockView>
                             <span class="font-bold" [class.text-danger]="(tool.quantityInStock ?? 0) <= (tool.minStockLevel ?? 0)">
-                                {{tool.quantityInStock ?? 0}}
+                                {{ (tool.quantityInStock ?? 0) | number:'1.0-2' }}
                             </span>
                         </ng-template>
                     </td>
@@ -525,7 +525,7 @@
                     </div>
                     <div class="detail-item">
                         <span class="detail-label">כמות במלאי</span>
-                        <span class="detail-value">{{selectedTool.quantityInStock || 0}}</span>
+                        <span class="detail-value">{{ (selectedTool.quantityInStock || 0) | number:'1.0-2' }}</span>
                     </div>
                     <div class="detail-item">
                         <span class="detail-label">סטטוס מלאי</span>

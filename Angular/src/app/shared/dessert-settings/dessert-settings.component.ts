@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subject, takeUntil } from 'rxjs';
+import { EMPTY, Subject, catchError, debounceTime, switchMap, takeUntil } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
@@ -10,11 +10,11 @@ import { MessageService } from 'primeng/api';
 import { ApiDessertService } from '../../services/api-dessert.service';
 import { ApiProductService } from '../../services/api-product.service';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
-import { DessertConfig, DessertPricingMode } from '../../core/models/api.models';
+import { DessertConfig, DessertItem, DessertPricingMode, DessertSet, DessertSetItem, DessertSetPreview } from '../../core/models/api.models';
 
 /**
- * Settings → "קינוחים" (user 2026-12-26): which desserts exist, how many per guest, and what the client
- * pays. The server computes; a save reaches every draft with desserts, approved events keep their own copy.
+ * Settings → "קינוחים" (user 2026-12-26): which desserts exist, the sets and the percent of the guests that
+ * takes each one (user 2026-12-27), and what the client pays. The server computes; a save reaches every draft with desserts, approved events keep their own copy.
  */
 @Component({
   selector: 'app-dessert-settings',
@@ -22,89 +22,162 @@ import { DessertConfig, DessertPricingMode } from '../../core/models/api.models'
   imports: [CommonModule, FormsModule, ButtonModule, InputNumberModule, InputTextModule, SelectModule],
   template: `
   <div class="ds" dir="rtl">
-    <p class="ds-hint">כאן קובעים אילו קינוחים אפשר לבחור באירוע, כמה מחשבים לסועד וכמה הלקוח משלם.
-      שינוי מתעדכן באירועים שבטיוטה. אירוע מאושר נשאר עם מה שאושר בו.</p>
     <p *ngIf="!config && !loadFailed">טוען...</p>
     <p *ngIf="loadFailed">טעינת הקינוחים נכשלה. <button type="button" class="ds-link" (click)="load()">לנסות שוב</button></p>
 
     <ng-container *ngIf="config">
-      <div class="ds-fields">
-        <label class="ds-field">
-          <span>כמה קינוחים לסועד, בסך הכול</span>
-          <p-inputNumber [(ngModel)]="config.per_guest" (ngModelChange)="dirty = true" [min]="0" [max]="100" [maxFractionDigits]="2"
-            inputStyleClass="ds-number"></p-inputNumber>
-          <small>מתחלק שווה בין הקינוחים שנבחרו באירוע</small>
-        </label>
-        <label class="ds-field">
-          <span>איך הלקוח משלם</span>
-          <p-select [options]="pricingOptions" optionLabel="label" optionValue="value" [(ngModel)]="config.pricing_mode"
-            (ngModelChange)="dirty = true" appendTo="body" styleClass="ds-mode"></p-select>
-          <small>{{ pricingHint }}</small>
-        </label>
-        <label class="ds-field" *ngIf="config.pricing_mode === 'per_guest' || config.pricing_mode === 'per_event'">
-          <span>{{ config.pricing_mode === 'per_guest' ? 'מחיר לסועד (₪)' : 'מחיר לאירוע (₪)' }}</span>
-          <p-inputNumber [(ngModel)]="config.price" (ngModelChange)="dirty = true" [min]="0" [maxFractionDigits]="2"
-            inputStyleClass="ds-number"></p-inputNumber>
-        </label>
-      </div>
+      <section class="ds-card">
+        <h3>סטים של קינוחים</h3>
+        <p class="ds-hint">סט הוא הקינוחים שיוצאים יחד לאירוע. האחוז הוא כמה מהסועדים לוקחים מכל קינוח, והכמות תמיד מעוגלת למעלה.
+          קינוח בלי אחוז מקבל חלק שווה ממה שנשאר מהסך הכול. באירוע בוחרים סט, ואפשר לשנות בו כל כמות.</p>
 
-      <h4>הקינוחים</h4>
-      <p *ngIf="!config.items.length">אין קינוחים ברשימה. אפשר להוסיף בשורה שלמטה.</p>
-      <div class="ds-item" *ngFor="let item of config.items; let i = index">
-        <label class="ds-cell ds-name"><span>שם</span>
-          <input pInputText maxlength="255" [(ngModel)]="item.name" (ngModelChange)="dirty = true"></label>
-        <label class="ds-cell ds-product"><span>מוצר במלאי</span>
-          <p-select [options]="products" optionLabel="name" optionValue="id" [(ngModel)]="item.product_id" (ngModelChange)="dirty = true"
-            [filter]="true" filterBy="name" [showClear]="true" placeholder="לפי השם" emptyFilterMessage="לא נמצא מוצר" appendTo="body"></p-select></label>
-        <label class="ds-cell"><span>כמות משלו לסועד</span>
-          <p-inputNumber [(ngModel)]="item.units_per_guest" (ngModelChange)="dirty = true" [min]="0" [max]="100" [maxFractionDigits]="3"
-            placeholder="חלק שווה" inputStyleClass="ds-number"></p-inputNumber></label>
-        <label class="ds-cell" *ngIf="config.pricing_mode === 'per_unit'"><span>מחיר ליחידה (₪)</span>
-          <p-inputNumber [(ngModel)]="item.client_price" (ngModelChange)="dirty = true" [min]="0" [maxFractionDigits]="2"
-            inputStyleClass="ds-number"></p-inputNumber></label>
-        <label class="ds-check"><input type="checkbox" [(ngModel)]="item.is_default" (ngModelChange)="dirty = true"> מסומן מראש באירוע</label>
-        <p-button icon="pi pi-trash" severity="danger" [text]="true" [ariaLabel]="'הסרת ' + item.name" (onClick)="remove(i)"></p-button>
-      </div>
-      <div class="ds-add">
-        <input pInputText maxlength="255" placeholder="שם של קינוח חדש" aria-label="שם של קינוח חדש" [(ngModel)]="newName"
-          (keyup.enter)="add(); $event.preventDefault()">
-        <p-button label="הוספה" icon="pi pi-plus" [outlined]="true" [disabled]="!newName.trim()" (onClick)="add()"></p-button>
-      </div>
-      <p class="ds-hint">"כמות משלו לסועד" מיועדת לקינוח שלא מתחלק עם האחרים, והיא מתווספת לסך הכול. למשל 0.1 היא יחידה אחת לכל 10 סועדים.</p>
-      <p class="ds-hint">העלות שלך נלקחת ממחיר המוצר במלאי ונכנסת לעלות הייצור ולרווח המוערך. היא לא משנה את המחיר ללקוח.</p>
+        <div class="ds-sets" role="tablist" aria-label="סטים">
+          <button type="button" role="tab" *ngFor="let set of config.sets" [class.active]="set === current"
+            [attr.aria-selected]="set === current" (click)="current = set">
+            <i class="pi pi-star-fill" *ngIf="set.is_default" aria-label="הסט הרגיל"></i> {{ set.name || 'סט בלי שם' }}</button>
+          <p-button label="סט חדש" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addSet()"></p-button>
+        </div>
 
-      <div class="ds-save">
-        <p-button label="שמירת הקינוחים" icon="pi pi-save" [loading]="saving" [disabled]="!dirty" (onClick)="save()"></p-button>
-        <p-button *ngIf="dirty" label="ביטול השינויים" severity="secondary" [text]="true" [disabled]="saving" (onClick)="load()"></p-button>
-        <span *ngIf="dirty" class="ds-dirty">יש שינויים שלא נשמרו</span>
+        <div class="ds-set" *ngIf="current as set">
+          <div class="ds-set-head">
+            <label class="ds-field ds-set-name"><span>שם הסט</span>
+              <input pInputText maxlength="100" [(ngModel)]="set.name" (ngModelChange)="changed()"></label>
+            <label class="ds-check"><input type="radio" name="default-set" [checked]="set.is_default" (change)="makeDefault(set)"> הסט הרגיל, נבחר לבד באירוע חדש</label>
+            <p-button *ngIf="config.sets.length > 1" label="מחיקת הסט" icon="pi pi-trash" severity="danger" size="small" [text]="true" (onClick)="removeSet(set)"></p-button>
+          </div>
+          <div class="ds-table">
+            <div class="ds-row ds-head">
+              <span>קינוח</span><span>אחוז מהסועדים</span>
+              <label class="ds-guests">כמות ל־<input type="number" min="0" max="100000" [(ngModel)]="guests" (ngModelChange)="refreshPreview()" aria-label="מספר סועדים לדוגמה"> סועדים</label>
+            </div>
+            <div class="ds-row" *ngFor="let item of config.items" [class.off]="!entry(set, item)">
+              <label class="ds-check"><input type="checkbox" [ngModel]="!!entry(set, item)" (ngModelChange)="toggle(set, item, $event)"> {{ item.name || 'קינוח בלי שם' }}</label>
+              <ng-container *ngIf="entry(set, item) as chosen; else notChosen">
+                <p-inputNumber [(ngModel)]="chosen.percent" (ngModelChange)="changed()" [min]="0" [max]="1000" [maxFractionDigits]="1" suffix="%"
+                  placeholder="חלק שווה" [ariaLabel]="'אחוז ' + item.name" inputStyleClass="ds-number"></p-inputNumber>
+                <strong class="ds-quantity">{{ quantity(set, item) ?? '—' }}</strong>
+              </ng-container>
+              <ng-template #notChosen><span class="ds-none">לא בסט</span><span></span></ng-template>
+            </div>
+            <div class="ds-row ds-total"><span>סך הכול</span><span></span><strong class="ds-quantity">{{ total(set) ?? '—' }}</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ds-card">
+        <h3>רשימת הקינוחים</h3>
+        <p class="ds-hint">העלות שלך נלקחת ממחיר המוצר במלאי ונכנסת לרווח המוערך. היא לא משנה את המחיר ללקוח.</p>
+        <p *ngIf="!config.items.length">אין קינוחים ברשימה. אפשר להוסיף בשורה שלמטה.</p>
+        <div class="ds-item" *ngFor="let item of config.items; let i = index">
+          <label class="ds-field ds-name"><span>שם</span>
+            <input pInputText maxlength="255" [(ngModel)]="item.name" (ngModelChange)="changed()"></label>
+          <label class="ds-field ds-product"><span>מוצר במלאי</span>
+            <p-select [options]="products" optionLabel="name" optionValue="id" [(ngModel)]="item.product_id" (ngModelChange)="changed()"
+              [filter]="true" filterBy="name" [showClear]="true" placeholder="לפי השם" emptyFilterMessage="לא נמצא מוצר" appendTo="body"></p-select></label>
+          <label class="ds-field" *ngIf="hasOwnAmounts"><span>כמות משלו לסועד</span>
+            <p-inputNumber [(ngModel)]="item.units_per_guest" (ngModelChange)="changed()" [min]="0" [max]="100" [maxFractionDigits]="3"
+              placeholder="חלק שווה" inputStyleClass="ds-number"></p-inputNumber></label>
+          <label class="ds-field" *ngIf="config.pricing_mode === 'per_unit'"><span>מחיר ליחידה (₪)</span>
+            <p-inputNumber [(ngModel)]="item.client_price" (ngModelChange)="changed()" [min]="0" [maxFractionDigits]="2"
+              inputStyleClass="ds-number"></p-inputNumber></label>
+          <p-button icon="pi pi-trash" severity="danger" [text]="true" [ariaLabel]="'הסרת ' + item.name" (onClick)="remove(i)"></p-button>
+        </div>
+        <div class="ds-add">
+          <input pInputText maxlength="255" placeholder="שם של קינוח חדש" aria-label="שם של קינוח חדש" [(ngModel)]="newName"
+            (keyup.enter)="add(); $event.preventDefault()">
+          <p-button label="הוספה" icon="pi pi-plus" [outlined]="true" [disabled]="!newName.trim()" (onClick)="add()"></p-button>
+        </div>
+      </section>
+
+      <section class="ds-card">
+        <h3>כמות ומחיר</h3>
+        <div class="ds-fields">
+          <label class="ds-field">
+            <span>כמה קינוחים לסועד, בסך הכול</span>
+            <p-inputNumber [(ngModel)]="config.per_guest" (ngModelChange)="changed()" [min]="0" [max]="100" [maxFractionDigits]="2"
+              inputStyleClass="ds-number"></p-inputNumber>
+            <small>מתחלק בין הקינוחים שאין להם אחוז</small>
+          </label>
+          <label class="ds-field">
+            <span>איך הלקוח משלם</span>
+            <p-select [options]="pricingOptions" optionLabel="label" optionValue="value" [(ngModel)]="config.pricing_mode"
+              (ngModelChange)="changed()" appendTo="body" styleClass="ds-mode"></p-select>
+            <small>{{ pricingHint }}</small>
+          </label>
+          <label class="ds-field" *ngIf="config.pricing_mode === 'per_guest' || config.pricing_mode === 'per_event'">
+            <span>{{ config.pricing_mode === 'per_guest' ? 'מחיר לסועד (₪)' : 'מחיר לאירוע (₪)' }}</span>
+            <p-inputNumber [(ngModel)]="config.price" (ngModelChange)="changed()" [min]="0" [maxFractionDigits]="2"
+              inputStyleClass="ds-number"></p-inputNumber>
+          </label>
+        </div>
+      </section>
+
+      <div class="ds-save" *ngIf="dirty">
+        <span class="ds-dirty">יש שינויים שלא נשמרו. השמירה מעדכנת גם את הטיוטות; אירוע מאושר נשאר כמו שאושר.</span>
+        <p-button label="ביטול השינויים" severity="secondary" [text]="true" [disabled]="saving" (onClick)="load()"></p-button>
+        <p-button label="שמירת הקינוחים" icon="pi pi-save" [loading]="saving" (onClick)="save()"></p-button>
       </div>
     </ng-container>
   </div>`,
   styles: [`
-    .ds-hint, .ds small { color: var(--muted-foreground); }
-    .ds-fields { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; margin: 1rem 0; }
-    .ds-field, .ds-cell { display: flex; flex-direction: column; gap: .3rem; }
-    .ds-field { max-width: 20rem; }
-    .ds-cell > span { font-size: .85rem; color: var(--muted-foreground); }
-    .ds-item { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; padding: .75rem; margin-bottom: .5rem;
-      border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); }
+    .ds { display: grid; gap: 1rem; }
+    .ds-card { min-width: 0; padding: 1.25rem 1.4rem; border: 1px solid var(--border); border-radius: var(--radius-lg);
+      background: var(--card-bg); box-shadow: var(--shadow-xs); }
+    .ds-hint, .ds small, .ds-none { color: var(--muted-foreground); }
+    .ds-hint { max-width: 75ch; margin: .3rem 0 1rem; font-size: .92rem; line-height: 1.55; }
+    .ds-field { display: flex; flex-direction: column; gap: .3rem; max-width: 20rem; }
+    .ds-field > span { font-size: .85rem; font-weight: 600; color: var(--muted-foreground); }
+    .ds-fields { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin-top: 1rem; }
+    .ds-sets { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .9rem; }
+    .ds-sets button.active.active { border-color: var(--primary); background: var(--primary-light); color: var(--primary-text); }
+    .ds-sets .pi-star-fill { font-size: .75rem; color: var(--primary); }
+    .ds-set-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem 1.5rem; margin-bottom: .9rem; }
+    .ds-set-head p-button { margin-inline-start: auto; }
+    .ds-set-name { flex: 0 1 16rem; }
+    .ds-check { display: inline-flex; align-items: center; gap: .55rem; min-height: var(--control-h-sm); cursor: pointer; }
+    .ds-table { max-width: 46rem; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+    .ds-row { display: grid; grid-template-columns: minmax(0, 1fr) 9rem 12rem; align-items: center; gap: 1rem; min-height: 3.1rem;
+      padding: .3rem 1rem; border-top: 1px solid var(--border); }
+    .ds-row.off { color: var(--muted-foreground); background: var(--surface-sunken); }
+    .ds-head { border-top: 0; background: var(--table-header-bg); font-size: .88rem; font-weight: 700; }
+    .ds-total { background: var(--primary-tint); font-weight: 700; }
+    .ds-guests { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
+    .ds-guests input { width: 4.6rem; padding-inline: .4rem; text-align: center; }
+    .ds-quantity { font-size: 1.05rem; }
+    .ds-item { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; padding: .6rem 0; border-top: 1px solid var(--border); }
     .ds-name, .ds-product { flex: 1 1 11rem; min-width: 0; }
-    .ds-check { display: inline-flex; align-items: center; gap: .4rem; min-height: var(--control-h); }
-    .ds-add, .ds-save { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .75rem 0; }
-    .ds-dirty { color: var(--warning-dark); }
-    .ds-link { border: 0; background: transparent; color: var(--primary-dark); text-decoration: underline; cursor: pointer; }
-    :host ::ng-deep .ds-number { width: 7rem; }
+    .ds-add { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding-top: .9rem; border-top: 1px dashed var(--border); }
+    .ds-save { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .75rem 1.1rem;
+      border: 1px solid var(--primary-border); border-radius: var(--radius-lg); background: var(--card-bg); box-shadow: var(--shadow-md); }
+    .ds-dirty { flex: 1 1 14rem; color: var(--warning-dark); }
+    .ds-link { border: 0; background: transparent; color: var(--primary-text); text-decoration: underline; cursor: pointer; }
+    :host ::ng-deep .ds-number { width: 8rem; }
     :host ::ng-deep .ds-mode { min-width: 14rem; }
     :host ::ng-deep .ds-product .p-select { width: 100%; }
+    @media (max-width: 640px) {
+      .ds-card { padding: 1rem; }
+      .ds-row { grid-template-columns: minmax(0, 1fr) 6.5rem 3rem; gap: .5rem; padding-inline: .6rem; }
+      .ds-head { grid-template-columns: 1fr auto; }
+      .ds-head .ds-guests { grid-column: 1 / -1; }
+      :host ::ng-deep .ds-row .ds-number { width: 6.5rem; }
+    }
   `]
 })
 export class DessertSettingsComponent implements OnInit, OnDestroy {
   config: DessertConfig | null = null;
+  /** The set that is open for editing; one of config.sets. */
+  current: DessertSet | null = null;
   products: { id: number; name: string }[] = [];
   newName = '';
   dirty = false;
   saving = false;
   loadFailed = false;
+  /** The example the quantities are shown for. The server computes them, also before saving. */
+  guests: number | null = 100;
+  hasOwnAmounts = false; // desserts from before the percentages, with an amount of their own
+  private preview: DessertSetPreview[] = [];
+  private newId = 0; // temporary ids are negative; the server replaces them on save
+  private readonly previewAsked = new Subject<void>();
   readonly pricingOptions: { value: DessertPricingMode; label: string; hint: string }[] = [
     { value: 'included', label: 'כלול במחיר התפריט', hint: 'הלקוח לא מחויב בנפרד על קינוחים' },
     { value: 'per_guest', label: 'מחיר לסועד', hint: 'מתווסף למחיר האירוע לפי מספר הסועדים' },
@@ -125,6 +198,13 @@ export class DessertSettingsComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.previewAsked.pipe(
+      debounceTime(250),
+      switchMap(() => this.config
+        ? this.desserts.preview(this.payload(), Math.max(0, Math.round(this.guests || 0))).pipe(catchError(() => EMPTY)) // half-typed values
+        : EMPTY),
+      takeUntil(this.destroy$),
+    ).subscribe(preview => { this.preview = preview; this.cdr.markForCheck(); });
     this.load();
     this.productService.getProducts({ limit: 200 } as any).pipe(takeUntil(this.destroy$)).subscribe({
       next: page => { this.products = page.items.map(({ id, name }) => ({ id, name })); this.cdr.markForCheck(); },
@@ -136,20 +216,73 @@ export class DessertSettingsComponent implements OnInit, OnDestroy {
     this.loadFailed = false;
     this.desserts.getConfig().pipe(takeUntil(this.destroy$)).subscribe({
       next: config => {
-        const first = !this.config;
-        this.config = config;
-        this.dirty = false;
+        this.apply(config);
         this.newName = '';
         this.cdr.markForCheck();
-        // The event screen links to /settings#desserts
-        if (first && location.hash === '#desserts') {
-          setTimeout(() => document.getElementById('desserts')?.scrollIntoView({ block: 'start' }));
-        }
       },
       error: () => { this.loadFailed = !this.config; this.cdr.markForCheck(); },
     });
   }
 
+  private apply(config: DessertConfig): void {
+    const open = this.current && (config.sets.find(set => set.id === this.current!.id) || config.sets.find(set => set.name === this.current!.name));
+    this.config = config;
+    this.current = open || config.sets.find(set => set.is_default) || config.sets[0] || null;
+    this.hasOwnAmounts = config.items.some(item => item.units_per_guest != null);
+    this.dirty = false;
+    this.refreshPreview();
+  }
+
+  changed(): void {
+    this.dirty = true;
+    this.refreshPreview();
+  }
+
+  refreshPreview(): void {
+    this.previewAsked.next();
+  }
+
+  // ── sets ──
+  entry(set: DessertSet, item: DessertItem): DessertSetItem | undefined {
+    return set.items.find(row => row.dessert_id === item.id);
+  }
+
+  quantity(set: DessertSet, item: DessertItem): number | undefined {
+    return this.preview.find(row => row.set_id === set.id)?.quantities[item.id!];
+  }
+
+  total(set: DessertSet): number | undefined {
+    return this.preview.find(row => row.set_id === set.id)?.total;
+  }
+
+  toggle(set: DessertSet, item: DessertItem, chosen: boolean): void {
+    set.items = set.items.filter(row => row.dessert_id !== item.id);
+    if (chosen) set.items.push({ dessert_id: item.id!, percent: null });
+    this.changed();
+  }
+
+  makeDefault(set: DessertSet): void {
+    this.config!.sets.forEach(row => (row.is_default = row === set));
+    this.changed();
+  }
+
+  addSet(): void {
+    const names = new Set(this.config!.sets.map(set => set.name));
+    let number = this.config!.sets.length + 1;
+    while (names.has(`סט ${number}`)) number++;
+    this.current = { id: --this.newId, name: `סט ${number}`, is_default: false, items: [] };
+    this.config!.sets.push(this.current);
+    this.changed();
+  }
+
+  removeSet(set: DessertSet): void {
+    this.config!.sets = this.config!.sets.filter(row => row !== set);
+    if (set.is_default) this.config!.sets[0].is_default = true;
+    this.current = this.config!.sets.find(row => row.is_default) || this.config!.sets[0];
+    this.changed();
+  }
+
+  // ── the list ──
   add(): void {
     const name = this.newName.trim();
     if (!name || !this.config) return;
@@ -157,14 +290,27 @@ export class DessertSettingsComponent implements OnInit, OnDestroy {
       this.messages.add({ severity: 'warn', summary: 'הקינוח כבר ברשימה', detail: name });
       return;
     }
-    this.config.items.push({ id: null, name, product_id: null, units_per_guest: null, client_price: 0, is_default: true });
+    const item: DessertItem = { id: --this.newId, name, product_id: null, units_per_guest: null, client_price: 0, is_default: true };
+    this.config.items.push(item);
+    this.current?.items.push({ dessert_id: item.id!, percent: null }); // joins the set that is open
     this.newName = '';
-    this.dirty = true;
+    this.changed();
   }
 
   remove(index: number): void {
-    this.config?.items.splice(index, 1);
-    this.dirty = true;
+    const [removed] = this.config!.items.splice(index, 1);
+    this.config!.sets.forEach(set => (set.items = set.items.filter(row => row.dessert_id !== removed.id)));
+    this.changed();
+  }
+
+  private payload(): DessertConfig {
+    const config = this.config!;
+    return {
+      ...config,
+      per_guest: config.per_guest ?? 0,
+      price: config.price ?? 0,
+      items: config.items.map(item => ({ ...item, client_price: item.client_price ?? 0 })),
+    };
   }
 
   save(): void {
@@ -175,17 +321,15 @@ export class DessertSettingsComponent implements OnInit, OnDestroy {
       this.messages.add({ severity: 'warn', summary: 'יש קינוח בלי שם' });
       return;
     }
+    if (this.config.sets.some(set => !set.name.trim())) {
+      this.messages.add({ severity: 'warn', summary: 'יש סט בלי שם' });
+      return;
+    }
     this.saving = true;
-    const payload: DessertConfig = {
-      ...this.config,
-      per_guest: this.config.per_guest ?? 0,
-      price: this.config.price ?? 0,
-      items: this.config.items.map(item => ({ ...item, client_price: item.client_price ?? 0 })),
-    };
-    this.desserts.saveConfig(payload).pipe(takeUntil(this.destroy$)).subscribe({
+    this.desserts.saveConfig(this.payload()).pipe(takeUntil(this.destroy$)).subscribe({
       next: config => {
-        this.config = config;
-        this.dirty = this.saving = false;
+        this.apply(config);
+        this.saving = false;
         const drafts = config.updated_drafts || 0;
         this.messages.add({ severity: 'success', summary: 'הקינוחים נשמרו',
           detail: drafts === 1 ? 'טיוטה אחת עם קינוחים חושבה מחדש' : drafts ? `${drafts} טיוטות עם קינוחים חושבו מחדש` : undefined });

@@ -7,92 +7,117 @@
   </div>
 
 
-  <section class="extras-panel drinks-desserts-panel" *ngIf="!initialLoading && event">
-    <h2>שתייה</h2>
-    <button type="button" (click)="toggleDrinks()">{{ drinksOpen ? 'סגירה' : 'שתייה לאירוע' }}</button>
-    <div *ngIf="drinksOpen">
+  <section class="extras-panel" *ngIf="!initialLoading && event">
+    <div class="extras-bar">
+      <strong>מעבר לתפריט</strong>
+      <button type="button" class="extras-toggle" [class.active]="drinksOpen" [attr.aria-expanded]="drinksOpen" (click)="toggleDrinks()">
+        <i class="pi pi-filter-fill"></i> שתייה לאירוע <i class="pi" [class.pi-chevron-down]="!drinksOpen" [class.pi-chevron-up]="drinksOpen"></i></button>
+      <button type="button" class="extras-toggle" [class.active]="dessertsOpen" [attr.aria-expanded]="dessertsOpen" (click)="toggleDesserts()">
+        <i class="pi pi-star"></i> קינוחים לאירוע <i class="pi" [class.pi-chevron-down]="!dessertsOpen" [class.pi-chevron-up]="dessertsOpen"></i></button>
+      <button type="button" class="extras-toggle" [class.active]="extrasOpen" [attr.aria-expanded]="extrasOpen" (click)="openExtras()">
+        <i class="pi pi-plus-circle"></i> הוספה חופשית של מנות או כלים <i class="pi" [class.pi-chevron-down]="!extrasOpen" [class.pi-chevron-up]="extrasOpen"></i></button>
+      <span class="extras-note" *ngIf="!editable">האירוע סגור לעריכה (הסתיים או בוטל).</span>
+    </div>
+
+    <!-- שתייה -->
+    <div class="extras-body" *ngIf="drinksOpen">
       <p *ngIf="!calcSummary">טוען...</p>
       <ng-container *ngIf="calcSummary">
-        <h3>שתייה (מחושבת אוטומטית לפי התפריט)</h3>
-        <div class="extras-row">
-          <label *ngFor="let drink of drinkTypeLabels">
+        <p class="extras-hint">הכמות מחושבת לפי התפריט ומספר הסועדים. מסירים סימון ממה שלא יוצא לאירוע.</p>
+        <div class="check-pills">
+          <label class="check-pill" *ngFor="let drink of drinkTypeLabels" [class.on]="isDrinkEnabled(drink.key)">
             <input type="checkbox" [ngModel]="isDrinkEnabled(drink.key)" (ngModelChange)="setDrinkEnabled(drink.key, $event)" [disabled]="!editable || calcSaving">
             {{ drink.label }}
           </label>
         </div>
-        <div class="extras-row" *ngFor="let row of calcRows('drink')"><span>{{ row.name }}: {{ row.quantity }} {{ row.unit }}</span></div>
-        <h3>שתייה אחרת (כמות ידנית + הערות)</h3>
-        <div class="extras-row" *ngFor="let drink of otherDrinks; let i = index">
-          <input placeholder="שם השתייה" [(ngModel)]="drink.name" (change)="saveCalcSettings()" [disabled]="!editable">
-          <input type="number" min="0" placeholder="כמות" [(ngModel)]="drink.quantity" (change)="saveCalcSettings()" [disabled]="!editable">
-          <input placeholder="הערות" [(ngModel)]="drink.notes" (change)="saveCalcSettings()" [disabled]="!editable">
-          <button type="button" (click)="removeOtherDrink(i)" [disabled]="!editable">הסר</button>
+        <div class="amounts" *ngIf="calcRows('drink').length">
+          <span class="amount" *ngFor="let row of calcRows('drink')">{{ row.name }} <strong>{{ row.quantity | number:'1.0-2' }}</strong> {{ row.unit }}</span>
         </div>
-        <button type="button" (click)="addOtherDrink()" [disabled]="!editable">+ שתייה אחרת</button>
+        <h3>שתייה אחרת</h3>
+        <div class="extras-row" *ngFor="let drink of otherDrinks; let i = index">
+          <input class="grow" placeholder="שם השתייה" aria-label="שם השתייה" [(ngModel)]="drink.name" (change)="saveCalcSettings()" [disabled]="!editable">
+          <input class="number" type="number" min="0" placeholder="כמות" aria-label="כמות" [(ngModel)]="drink.quantity" (change)="saveCalcSettings()" [disabled]="!editable">
+          <input class="grow" placeholder="הערות" aria-label="הערות" [(ngModel)]="drink.notes" (change)="saveCalcSettings()" [disabled]="!editable">
+          <p-button icon="pi pi-trash" severity="danger" [text]="true" ariaLabel="הסרה" (onClick)="removeOtherDrink(i)" [disabled]="!editable"></p-button>
+        </div>
+        <p-button label="הוספת שתייה אחרת" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addOtherDrink()" [disabled]="!editable"></p-button>
       </ng-container>
     </div>
-  </section>
 
-  <section class="extras-panel drinks-desserts-panel" *ngIf="!initialLoading && event">
-    <h2>קינוחים</h2>
-    <button type="button" (click)="toggleDesserts()">{{ dessertsOpen ? 'סגירה' : 'קינוחים לאירוע' }}</button>
-    <div *ngIf="dessertsOpen">
+    <!-- קינוחים -->
+    <div class="extras-body" *ngIf="dessertsOpen">
       <p *ngIf="!calcSummary">טוען...</p>
-      <ng-container *ngIf="calcSummary">
-        <ng-container *ngIf="calcSummary.desserts as desserts">
-          <label><input type="checkbox" [ngModel]="desserts.enabled" (ngModelChange)="saveDesserts({ enabled: $event })" [disabled]="!editable || calcSaving"> לכלול קינוחים באירוע</label>
-          <ng-container *ngIf="desserts.enabled">
-            <p *ngIf="isApproved" class="approved-warning">האירוע מאושר: הקינוחים מחושבים לפי ההגדרות שהיו באישור. הוספה או הסרה יכולה לשנות את המחיר.</p>
-            <p>{{ desserts.per_guest }} לסועד, בחלוקה שווה בין הקינוחים המסומנים. אפשר להקליד כמות אחרת; שדה שמרוקנים חוזר לחישוב.</p>
-            <div class="extras-row" *ngFor="let option of desserts.options">
-              <label><input type="checkbox" [ngModel]="option.selected" (ngModelChange)="toggleDessert(option, $event)" [disabled]="!editable || calcSaving"> {{ option.name }}</label>
+      <ng-container *ngIf="calcSummary?.desserts as desserts">
+        <div class="extras-top">
+          <label class="check-line"><input type="checkbox" [ngModel]="desserts.enabled" (ngModelChange)="saveDesserts({ enabled: $event })" [disabled]="!editable || calcSaving"> לכלול קינוחים באירוע</label>
+          <label class="check-line" *ngIf="desserts.enabled && desserts.sets?.length">סט הקינוחים
+            <select [ngModel]="desserts.set_id" (ngModelChange)="chooseDessertSet($event)" [disabled]="!editable || calcSaving">
+              <option *ngFor="let set of desserts.sets" [ngValue]="set.id">{{ set.name }}</option>
+            </select></label>
+          <a routerLink="/settings" fragment="desserts">עריכת הסטים והמחיר בהגדרות</a>
+        </div>
+        <ng-container *ngIf="desserts.enabled">
+          <p *ngIf="isApproved" class="approved-warning">האירוע מאושר: הקינוחים מחושבים לפי ההגדרות שהיו באישור. הוספה או הסרה יכולה לשנות את המחיר.</p>
+          <p class="extras-hint">הכמות מחושבת לפי האחוז שנקבע בסט ומעוגלת למעלה. אפשר להקליד כמות אחרת; שדה שמרוקנים חוזר לחישוב.</p>
+          <div class="dessert-grid">
+            <div class="dessert-row" *ngFor="let option of desserts.options" [class.on]="option.selected">
+              <label class="check-line"><input type="checkbox" [ngModel]="option.selected" (ngModelChange)="toggleDessert(option, $event)" [disabled]="!editable || calcSaving"> {{ option.name }}</label>
               <ng-container *ngIf="option.selected">
+                <small>{{ option.manual ? 'הוזן ידנית' : option.percent != null ? option.percent + '% מהסועדים' : 'חלק שווה' }}<ng-container
+                  *ngIf="desserts.pricing_mode === 'per_unit'"> · ₪{{ option.client_price | number:'1.0-2' }} ליחידה</ng-container></small>
                 <input type="number" min="0" step="1" class="dessert-quantity" [attr.aria-label]="'כמות ' + option.name" [ngModel]="option.quantity"
                   [ngModelOptions]="{ updateOn: 'change' }" (ngModelChange)="setDessertQuantity(option, $event)" [disabled]="!editable || calcSaving">
-                <span>יחידות<ng-container *ngIf="option.manual"> · הוזן ידנית</ng-container></span>
-                <span *ngIf="desserts.pricing_mode === 'per_unit'">{{ option.client_price | number:'1.0-2' }} ₪ ליחידה</span>
               </ng-container>
             </div>
-            <p *ngIf="!desserts.options.length">אין קינוחים ברשימה. אפשר להוסיף במסך ההגדרות.</p>
-            <p><strong>סה"כ {{ desserts.total_quantity }} יחידות.</strong>
-              ללקוח: {{ desserts.client_charge ? (desserts.client_charge | number:'1.0-2') + ' ₪ (' + desserts.charge_formula + ')' : desserts.pricing_mode === 'included' ? desserts.pricing_label : 'לא הוגדר מחיר' }}</p>
-          </ng-container>
-          <a routerLink="/settings" fragment="desserts">עריכת רשימת הקינוחים והמחיר בהגדרות</a>
+          </div>
+          <p *ngIf="!desserts.options.length">אין קינוחים ברשימה. אפשר להוסיף במסך ההגדרות.</p>
+          <p class="extras-total"><strong>סה"כ {{ desserts.total_quantity }} יחידות.</strong>
+            ללקוח: {{ desserts.client_charge ? '₪' + (desserts.client_charge | number:'1.0-2') + ' (' + desserts.charge_formula + ')' : desserts.pricing_mode === 'included' ? desserts.pricing_label : 'לא הוגדר מחיר' }}</p>
         </ng-container>
       </ng-container>
     </div>
-  </section>
 
-  <section class="extras-panel" *ngIf="!initialLoading && event">
-    <h2>הוספת מנות או כלים</h2>
-    <p *ngIf="isApproved" class="approved-warning">שימי לב: האירוע מאושר. שינוי מנות יחשב מחדש כמויות ושריוני כלים, והמחירים יישארו כפי שאושרו.</p>
-    <p *ngIf="!editable">האירוע סגור לעריכה (הסתיים או בוטל).</p>
-    <button type="button" (click)="openExtras()">{{ extrasOpen ? 'סגירת התוספות' : '+ הוספה חופשית של מנות או כלים' }}</button>
-    <div *ngIf="extrasOpen">
+    <!-- מנות וכלים נוספים -->
+    <div class="extras-body" *ngIf="extrasOpen">
+      <p *ngIf="isApproved" class="approved-warning">האירוע מאושר. שינוי מנות יחשב מחדש כמויות ושריוני כלים, והמחירים יישארו כפי שאושרו.</p>
       <p *ngIf="extrasLoading">טוען תוספות...</p>
-      <h3>מנות מכל הקטלוג — גם מחוץ לתפריט</h3>
-      <p>מנה נוספת מחויבת לפי המחיר לסועד שבקטלוג. אפשר לסמן אותה כמתנה לאחר ההוספה.</p>
-      <label>חיפוש מנה <input [(ngModel)]="extraSearch" (keyup.enter)="searchExtraDishes()"></label>
-      <button type="button" (click)="searchExtraDishes()">חיפוש</button>
-      <div class="extras-row" *ngFor="let dish of extraResults">
-        <span>{{ dish.name }} · {{ dish.client_price || 0 }} ₪ לסועד</span>
-        <button type="button" (click)="addFreeDish(dish)" [disabled]="!editable || alreadySelected(dish.id) || savingDishIds.has(dish.id)">{{ alreadySelected(dish.id) ? 'כבר באירוע' : 'הוסף מנה' }}</button>
+      <div class="extras-columns">
+        <div>
+          <h3>מנה מכל הקטלוג</h3>
+          <p class="extras-hint">גם מנה שלא בתפריט. היא מחויבת לפי המחיר לסועד שבקטלוג, ואפשר לסמן אותה כמתנה.</p>
+          <div class="extras-row">
+            <input class="grow" placeholder="שם המנה" aria-label="חיפוש מנה" [(ngModel)]="extraSearch" (keyup.enter)="searchExtraDishes()">
+            <p-button label="חיפוש" icon="pi pi-search" size="small" [outlined]="true" (onClick)="searchExtraDishes()"></p-button>
+          </div>
+          <div class="extras-results"><div class="extras-row line" *ngFor="let dish of extraResults">
+            <span class="grow">{{ dish.name }}</span><small>₪{{ dish.client_price || 0 }} לסועד</small>
+            <p-button [label]="alreadySelected(dish.id) ? 'כבר באירוע' : 'הוספה'" size="small" [text]="true" (onClick)="addFreeDish(dish)"
+              [disabled]="!editable || alreadySelected(dish.id) || savingDishIds.has(dish.id)"></p-button>
+          </div></div>
+          <ng-container *ngIf="freeDishes.length">
+            <h4>נוספו מחוץ לתפריט</h4>
+            <div class="extras-row line" *ngFor="let dish of freeDishes">
+              <strong class="grow">{{ dish.dish_name }}</strong>
+              <label class="check-line"><input type="checkbox" [ngModel]="dish.is_gift" (ngModelChange)="setFreeGift(dish, $event)" [disabled]="!editable || savingDishIds.has(dish.dish_id)"> מתנה</label>
+              <select aria-label="הגשה" [ngModel]="dish.serving_mode || null" (ngModelChange)="setServingMode(dish.dish_id, $event, dish.id)" [disabled]="!editable || savingDishIds.has(dish.dish_id)"><option [ngValue]="null">הגשה לפי המנה</option><option value="personal">הגשה אישית</option><option value="central">במרכז השולחן</option></select>
+              <p-button icon="pi pi-trash" severity="danger" [text]="true" ariaLabel="הסרה מהאירוע" (onClick)="removeFreeDish(dish.dish_id)" [disabled]="!editable || savingDishIds.has(dish.dish_id)"></p-button>
+            </div>
+          </ng-container>
+        </div>
+        <div>
+          <h3>כלים נוספים מהמלאי</h3>
+          <p class="extras-hint">תוספת לכל האירוע, מעבר לכלים שמחושבים לבד.</p>
+          <div class="extras-row">
+            <p-select [options]="extraTools" optionLabel="name" optionValue="id" [(ngModel)]="newToolId" [filter]="true" filterBy="name"
+              placeholder="בחירת כלי" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="tool-picker" class="grow">
+              <ng-template let-tool pTemplate="item">{{ tool.name }} · {{ tool.sub_category }}</ng-template></p-select>
+            <input class="number" type="number" min="1" step="1" aria-label="כמות" [(ngModel)]="newToolQuantity">
+            <p-button label="הוספה" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addFreeTool()" [disabled]="!editable || !extrasLoaded || manualSaving || !newToolId"></p-button>
+          </div>
+          <div class="extras-row line" *ngFor="let tool of manualTools; let i = index"><span class="grow">{{ tool.name }}</span><strong>{{ tool.quantity }}</strong>
+            <p-button icon="pi pi-trash" severity="danger" [text]="true" ariaLabel="הסרת התוספת" (onClick)="removeFreeTool(i)" [disabled]="!editable || manualSaving"></p-button></div>
+        </div>
       </div>
-      <h3>מנות שנוספו מחוץ לתפריט</h3>
-      <div class="extras-row" *ngFor="let dish of freeDishes">
-        <strong>{{ dish.dish_name }}</strong>
-        <label><input type="checkbox" [ngModel]="dish.is_gift" (ngModelChange)="setFreeGift(dish, $event)" [disabled]="!editable || savingDishIds.has(dish.dish_id)"> מתנה</label>
-        <label>הגשה <select [ngModel]="dish.serving_mode || null" (ngModelChange)="setServingMode(dish.dish_id, $event, dish.id)" [disabled]="!editable || savingDishIds.has(dish.dish_id)"><option [ngValue]="null">לפי הגדרת המנה</option><option value="personal">אישית</option><option value="central">במרכז השולחן</option></select></label>
-        <button type="button" (click)="removeFreeDish(dish.dish_id)" [disabled]="!editable || savingDishIds.has(dish.dish_id)">הסר מהאירוע</button>
-      </div>
-      <h3>כלים נוספים מהמלאי</h3>
-      <p>הכמות כאן היא תוספת לכל האירוע, מעבר לכלים המחושבים אוטומטית.</p>
-      <label>כלי <p-select [options]="extraTools" optionLabel="name" optionValue="id" [(ngModel)]="newToolId" [filter]="true" filterBy="name"
-        placeholder="בחרו כלי" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="tool-picker">
-        <ng-template let-tool pTemplate="item">{{ tool.name }} · {{ tool.sub_category }}</ng-template></p-select></label>
-      <label>כמות <input type="number" min="1" step="1" [(ngModel)]="newToolQuantity"></label>
-      <button type="button" (click)="addFreeTool()" [disabled]="!editable || !extrasLoaded || manualSaving || !newToolId">הוסף כלי</button>
-      <div class="extras-row" *ngFor="let tool of manualTools; let i = index"><span>{{ tool.name }} × {{ tool.quantity }}</span><button type="button" (click)="removeFreeTool(i)" [disabled]="!editable || manualSaving">הסר תוספת</button></div>
     </div>
   </section>
 
@@ -228,7 +253,7 @@
 
           <!-- Standard Dishes -->
           <label class="dish-filter" *ngIf="currentStep.loaded && (currentStep.standardDishes.length + currentStep.upgradeDishes.length) > 0">
-            חיפוש מנה בקטגוריה <input [(ngModel)]="dishFilter" placeholder="הקלידו חלק משם המנה">
+            <i class="pi pi-search"></i><input [(ngModel)]="dishFilter" placeholder="חיפוש מנה בקטגוריה" aria-label="חיפוש מנה בקטגוריה">
           </label>
           <div class="dishes-section" *ngIf="currentStep.loaded && currentStep.standardDishes.length > 0">
             <div class="dishes-grid">
@@ -245,7 +270,7 @@
                   <span class="dish-name">{{ dish.dish_name }}</span>
                   <span class="dish-description" *ngIf="dish.dish_description">{{ dish.dish_description }}</span>
                   <label class="serving-set-select" *ngIf="isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
-                    צורת הגשה באירוע
+                    הגשה
                     <select [ngModel]="servingMode(dish.dish_id)" (ngModelChange)="setServingMode(dish.dish_id, $event)" [disabled]="!editable || savingDishIds.has(dish.dish_id)">
                       <option [ngValue]="null">לפי התפריט{{ dish.default_serving_mode ? (dish.default_serving_mode === 'personal' ? ' — אישית' : ' — במרכז השולחן') : '' }}</option>
                       <option value="personal">אישית</option><option value="central">במרכז השולחן</option>
@@ -271,7 +296,7 @@
                           [attr.aria-pressed]="isGiftDish(dish.dish_id)"
                           [pTooltip]="isGiftDish(dish.dish_id) ? 'בטל מנת מתנה' : 'הגדר כמנת מתנה'"
                           (click)="toggleGift(dish.dish_id, $event)">
-                    🎁 <span>{{ isGiftDish(dish.dish_id) ? 'מתנה' : 'הגדר כמתנה' }}</span>
+                    <i class="pi pi-gift"></i> <span>{{ isGiftDish(dish.dish_id) ? 'מתנה' : 'הגדר כמתנה' }}</span>
                   </button>
                   <span class="dish-price" *ngIf="dish.dish_client_price">₪{{ dish.dish_client_price }}</span>
                   <span class="dish-kosher" *ngIf="dish.dish_kosher_type">
@@ -309,12 +334,12 @@
                           *ngIf="dish.extra_charge"
                           pTooltip="תוספת זו תחושב אוטומטית לפי מספר הסועדים באירוע"
                           tooltipPosition="top">
-                      (+{{ dish.extra_charge }}₪ לסועד)
+                      (+₪{{ dish.extra_charge }} לסועד)
                     </span>
                   </div>
                   <span class="dish-description" *ngIf="dish.dish_description">{{ dish.dish_description }}</span>
                   <label class="serving-set-select" *ngIf="isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
-                    צורת הגשה באירוע
+                    הגשה
                     <select [ngModel]="servingMode(dish.dish_id)" (ngModelChange)="setServingMode(dish.dish_id, $event)" [disabled]="!editable || savingDishIds.has(dish.dish_id)">
                       <option [ngValue]="null">לפי התפריט{{ dish.default_serving_mode ? (dish.default_serving_mode === 'personal' ? ' — אישית' : ' — במרכז השולחן') : '' }}</option>
                       <option value="personal">אישית</option><option value="central">במרכז השולחן</option>
@@ -328,7 +353,7 @@
                           [attr.aria-pressed]="isGiftDish(dish.dish_id)"
                           [pTooltip]="isGiftDish(dish.dish_id) ? 'בטל מנת מתנה' : 'הגדר כמנת מתנה'"
                           (click)="toggleGift(dish.dish_id, $event)">
-                    🎁 <span>{{ isGiftDish(dish.dish_id) ? 'מתנה' : 'הגדר כמתנה' }}</span>
+                    <i class="pi pi-gift"></i> <span>{{ isGiftDish(dish.dish_id) ? 'מתנה' : 'הגדר כמתנה' }}</span>
                   </button>
                   <span class="dish-price" *ngIf="dish.dish_client_price">₪{{ dish.dish_client_price }}</span>
                 </div>
@@ -353,7 +378,7 @@
             <p-button
               [label]="isLastStep ? 'לסיכום' : 'הבא'"
               [icon]="isLastStep ? 'pi pi-flag' : 'pi pi-arrow-left'"
-              iconPos="left"
+              iconPos="right"
               (onClick)="nextStep()">
             </p-button>
           </div>

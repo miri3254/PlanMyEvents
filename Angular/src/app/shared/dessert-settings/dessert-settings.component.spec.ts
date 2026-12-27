@@ -10,12 +10,14 @@ describe('DessertSettingsComponent', () => {
   const config = (): DessertConfig => ({
     per_guest: 1.5, pricing_mode: 'included', price: 0,
     items: [{ id: 1, name: 'מוס', product_id: null, units_per_guest: null, client_price: 0, is_default: true }],
+    sets: [{ id: 1, name: 'הסט הקבוע', is_default: true, items: [{ dessert_id: 1, percent: null }] }],
   });
   let api: jasmine.SpyObj<ApiDessertService>;
   let component: DessertSettingsComponent;
 
   beforeEach(() => {
-    api = jasmine.createSpyObj('ApiDessertService', ['getConfig', 'saveConfig']);
+    api = jasmine.createSpyObj('ApiDessertService', ['getConfig', 'saveConfig', 'preview']);
+    api.preview.and.returnValue(of([{ set_id: 1, total: 150, quantities: { 1: 150 } }]));
     api.getConfig.and.callFake(() => of(config()));
     api.saveConfig.and.callFake(c => of({ ...c, updated_drafts: 2 }));
     TestBed.configureTestingModule({
@@ -53,5 +55,33 @@ describe('DessertSettingsComponent', () => {
     component.config!.items[0].name = ' ';
     component.save();
     expect(api.saveConfig).not.toHaveBeenCalled();
+  });
+
+  it('puts a new dessert in the open set and keeps the percent of each set apart', () => {
+    component.addSet();
+    const festive = component.current!;
+    component.toggle(festive, component.config!.items[0], true);
+    component.entry(festive, component.config!.items[0])!.percent = 30;
+    component.newName = 'עוגה';
+    component.save();
+    const saved = api.saveConfig.calls.mostRecent().args[0];
+    const cake = saved.items[1].id!;
+    expect(cake).toBeLessThan(0);
+    expect(saved.sets.map(set => set.items)).toEqual([
+      [{ dessert_id: 1, percent: null }], [{ dessert_id: 1, percent: 30 }, { dessert_id: cake, percent: null }]]);
+  });
+
+  it('always leaves one default set', () => {
+    component.addSet();
+    component.makeDefault(component.current!);
+    component.removeSet(component.current!);
+    expect(component.config!.sets.map(set => set.is_default)).toEqual([true]);
+    expect(component.current).toBe(component.config!.sets[0]);
+  });
+
+  it('removing a dessert takes it out of its sets', () => {
+    component.remove(0);
+    expect(component.config!.sets[0].items).toEqual([]);
+    expect(component.dirty).toBeTrue();
   });
 });

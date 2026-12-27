@@ -1,13 +1,15 @@
 """Small app-wide settings edited in the Settings screen."""
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.schemas.calculation import DessertConfigPayload, DessertConfigResponse
-from app.services import guest_limits, save_checks, stock_timing
+from app.schemas.calculation import DessertConfigPayload, DessertConfigResponse, DessertPreviewRequest, DessertSetPreview
+from app.schemas.event import DeliveryNoteTemplateResponse
+from app.schemas.names import RequiredName
+from app.services import delivery_notes, guest_limits, save_checks, stock_timing
 from app.services.dessert_service import DessertService
 from app.services.event_service import EventService
 
@@ -67,6 +69,21 @@ def get_desserts(db: Session = Depends(get_db)):
 @router.put("/desserts", response_model=DessertConfigResponse)
 def set_desserts(payload: DessertConfigPayload, db: Session = Depends(get_db)):
     return EventService(db).save_dessert_config(payload)
+
+
+@router.post("/desserts/preview", response_model=list[DessertSetPreview])
+def preview_desserts(payload: DessertPreviewRequest):
+    """Quantities of each set for a number of guests, before saving. Nothing is stored."""
+    return DessertService.preview(payload.config, payload.guests)
+
+
+class DeliveryNotesPayload(BaseModel):
+    notes: list[Annotated[RequiredName, Field(max_length=255)]] = Field(..., max_length=100)
+
+
+@router.put("/delivery-notes", response_model=list[DeliveryNoteTemplateResponse])
+def set_delivery_notes(payload: DeliveryNotesPayload, db: Session = Depends(get_db)):
+    return delivery_notes.save_notes(db, payload.notes)
 
 
 @router.get("/save-check")

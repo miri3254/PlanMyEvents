@@ -168,10 +168,10 @@
           </td>
 
           <!-- Base Price -->
-          <td class="price-cell">{{ dish.basePrice | number:'1.0-2' }} ₪</td>
+          <td class="price-cell">{{ dish.basePrice ? '₪' + (dish.basePrice | number:'1.0-2') : '—' }}</td>
 
           <!-- Client Price -->
-          <td class="price-cell">{{ dish.clientPrice | number:'1.0-2' }} ₪</td>
+          <td class="price-cell">{{ dish.clientPrice ? '₪' + (dish.clientPrice | number:'1.0-2') : '—' }}</td>
 
           <!-- Ingredients count -->
           <td class="center-cell">
@@ -231,7 +231,7 @@
   [modal]="true"
   [draggable]="false"
   [resizable]="false"
-  [style]="{ width: '85vw', maxWidth: '900px', direction: 'rtl' }"
+  [style]="{ width: '85vw', maxWidth: '1060px', direction: 'rtl' }"
   [contentStyle]="{ 'max-height': '75vh', 'overflow': 'auto' }"
   (onHide)="editingDish = null"
   styleClass="custom-dialog">
@@ -372,7 +372,7 @@
         <!-- ============================================ -->
         <p-tabpanel value="1">
           <div class="tab-header-actions">
-            <p-button label="הוסף מרכיב" icon="pi pi-plus" severity="success" [outlined]="true" (onClick)="handleAddIngredient()"></p-button>
+            <p-button label="הוסף מרכיב" icon="pi pi-plus" [outlined]="true" (onClick)="handleAddIngredient()"></p-button>
           </div>
 
           <!-- No-products warning -->
@@ -451,7 +451,7 @@
                 <ng-container *ngIf="getIngredientPriceInfo(ingredient) as priceInfo">
                   <div class="ingredient-price-breakdown">
                     <small class="price-calc">{{ priceInfo.pricePerUnit | number:'1.0-2' }} × {{ ingredient.quantity | number:'1.0-3' }}</small>
-                    <strong class="price-total">= {{ priceInfo.totalPrice | number:'1.0-2' }} ₪</strong>
+                    <strong class="price-total">= ₪{{ priceInfo.totalPrice | number:'1.0-2' }}</strong>
                   </div>
                 </ng-container>
               </div>
@@ -488,7 +488,7 @@
               <p-accordion-panel *ngFor="let group of allCategoriesGrouped" [value]="group.menu_type">
                 <p-accordion-header>
                   <div class="menu-group-header">
-                    <p-tag [value]="group.menu_type" [severity]="getMenuTypeSeverity(group.menu_type)"></p-tag>
+                    <p-tag *ngIf="group.menu_type !== group.template_name" [value]="group.menu_type" severity="secondary"></p-tag>
                     <span class="menu-template-name">{{ group.template_name }}</span>
                     <span class="kosher-badge small" *ngIf="group.kosher_type" [ngClass]="getKosherClass(group.kosher_type)">{{ group.kosher_type }}</span>
                     <span class="kosher-blocked-note" *ngIf="!isKosherAllowedInGroup(group)">

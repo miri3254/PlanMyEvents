@@ -196,7 +196,7 @@
   </section>
 
   <!-- ===== Table + Inventory / Actions ===== -->
-  <section class="row row-2-1">
+  <section class="row row-2-1 row-events">
     <div class="panel">
       <div class="panel-head">
         <div class="panel-title">
@@ -224,8 +224,8 @@
 
       <p-table
         [value]="profitability?.events_profitability || []"
-        [rows]="6"
-        [paginator]="(profitability?.events_profitability?.length || 0) > 6"
+        [rows]="10"
+        [paginator]="(profitability?.events_profitability?.length || 0) > 10"
         styleClass="dash-table"
         [tableStyle]="{ 'min-width': '40rem' }">
         <ng-template pTemplate="header">

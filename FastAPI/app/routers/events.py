@@ -11,6 +11,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.services import delivery_notes
 from app.services.event_service import EventService
 from app.services.event_calculation_service import EventCalculationService
 from app.schemas.calculation import (
@@ -32,7 +33,7 @@ from app.schemas.event import (
 )
 from app.core.enums import EventStatus
 from app.schemas.common import SuccessResponse, BulkOperationResponse
-from app.models.event import DeliveryNoteTemplate, Event
+from app.models.event import Event
 from app.utils.pdf_generator import generate_shopping_pdf
 from app.utils.errors import AppException
 from app.utils.validation_messages import with_reason
@@ -108,12 +109,7 @@ def get_events_in_range(
 
 @router.get("/delivery-note-templates", response_model=list[DeliveryNoteTemplateResponse])
 def get_delivery_note_templates(db: Session = Depends(get_db)):
-    return (
-        db.query(DeliveryNoteTemplate)
-        .filter(DeliveryNoteTemplate.is_deleted == False)  # noqa: E712
-        .order_by(DeliveryNoteTemplate.display_order, DeliveryNoteTemplate.id)
-        .all()
-    )
+    return delivery_notes.get_notes(db)
 
 
 @router.get("/{event_id}", response_model=EventResponse)

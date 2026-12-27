@@ -6,7 +6,7 @@
     </div>
     <div class="page-title">
       <h1>אירועים</h1>
-      <p>לוח שנה דואלי עם ניהול אירועים מלא.</p>
+      <p>כל האירועים, הלוח החודשי והמסמכים</p>
     </div>
     <div class="header-actions">
       <p-button
@@ -92,11 +92,11 @@
         severity="secondary"
         [outlined]="true"
         (onClick)="openGoToDateDialog()"
-        pTooltip="חזור לחודש הנוכחי">
+        pTooltip="מעבר לתאריך מסוים">
       </p-button>
     </div>
   </div>
-  
+
   <p-panel styleClass="events-panel">
     <ng-template pTemplate="header">
       <div class="panel-header">
@@ -317,7 +317,9 @@
           </td>
           <td class="text-center actions-cell" (click)="$event.stopPropagation()">
             <p-button
+              class="action-details"
               label="פרטים"
+              ariaLabel="פרטים"
               icon="pi pi-eye"
               size="small"
               [text]="true"
@@ -328,13 +330,15 @@
               icon="pi pi-plus-circle"
               size="small"
               [text]="true"
-              severity="success"
+              ariaLabel="הוסף מנות או כלים"
               (onClick)="navigateToAddDishes(event)">
             </p-button>
             <p-button
               icon="pi pi-pencil"
               size="small"
               [text]="true"
+              ariaLabel="עריכה"
+              pTooltip="עריכה"
               (onClick)="openEditForm(event)">
             </p-button>
             <p-button
@@ -342,6 +346,8 @@
               severity="danger"
               size="small"
               [text]="true"
+              ariaLabel="מחיקה"
+              pTooltip="מחיקה"
               (onClick)="deleteEvent(event, 'list')">
             </p-button>
           </td>
@@ -374,7 +380,6 @@
     <ng-template pTemplate="header">
       <div class="dialog-header-content">
         <span class="dialog-title">{{ selectedEvent ? 'פרטי אירוע - ' + eventDisplayName(selectedEvent.name, selectedEvent.eventCategory) : 'פרטי אירוע' }}</span>
-        <div class="header-actions event-detail-header-actions"></div>
       </div>
     </ng-template>
 
@@ -728,7 +733,7 @@
           </table>
           <app-equipment-list [rows]="summary.tool_requirements" [warnings]="summary.warnings" [dishes]="equipmentDishes"></app-equipment-list>
           <div class="calculation-charge" *ngFor="let charge of summary.charge_requirements">
-            <strong>{{ charge.name }}: {{ charge.amount | number:'1.2-2' }}₪</strong><span>{{ charge.formula_label }}</span>
+            <strong>{{ charge.name }}: ₪{{ charge.amount | number:'1.2-2' }}</strong><span>{{ charge.formula_label }}</span>
           </div>
         </div>
         <ng-template #calculationState><p class="status-hint">{{ calculationLoading ? 'מחשב נתונים…' : 'לא ניתן לטעון את החישובים' }}</p></ng-template>
@@ -842,7 +847,7 @@
 
             <div class="form-section">
               <h4><i class="pi pi-calculator"></i> תפריט, אורחים והושבה <small class="section-sub">משפיעים על המחיר ועל כל הכמויות</small></h4>
-              <div class="form-grid form-grid-balanced">
+              <div class="form-grid form-grid-balanced form-grid-menu">
                 <div class="field field-wide" [class.invalid]="fieldInvalid('menu')">
                   <label>תפריט * <app-field-hints [hints]="menuHints"></app-field-hints></label>
                   <p-select [options]="menuTemplateSelectItems" optionLabel="label" optionValue="value"
@@ -1016,7 +1021,7 @@
                     (change)="setChecklistValue(item.key, $any($event.target).checked)" />
                   {{ item.label }}
                 </label>
-                <label class="native-check" *ngFor="let note of deliveryNoteTemplates">
+                <label class="native-check" *ngFor="let note of deliveryNoteOptions; trackBy: trackById">
                   <input type="checkbox" [checked]="isDeliveryNoteSelected(note.id)"
                     (change)="toggleDeliveryNote(note.id, $any($event.target).checked)" />
                   {{ note.note }}

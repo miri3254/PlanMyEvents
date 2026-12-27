@@ -376,11 +376,12 @@ export class ProductsComponent implements OnInit, OnDestroy {
 
   deleteProduct(product: Product): void {
     this.confirmationService.confirm({
-      message: `האם אתה בטוח שברצונך למחוק את ${product.name}?`,
+      message: `למחוק את ${product.name}?`,
       header: 'אישור מחיקה',
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'כן',
-      rejectLabel: 'לא',
+      acceptLabel: 'מחק',
+      rejectLabel: 'ביטול',
+      acceptButtonStyleClass: 'p-button-danger',
       accept: () => {
         if (!product.id) return;
         this.productService.deleteProduct(product.id)
@@ -416,11 +417,12 @@ export class ProductsComponent implements OnInit, OnDestroy {
     }
 
     this.confirmationService.confirm({
-      message: `האם אתה בטוח שברצונך למחוק ${this.selectedProducts.length} מוצרים?`,
+      message: `למחוק ${this.selectedProducts.length} מוצרים?`,
       header: 'אישור מחיקה',
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'כן',
-      rejectLabel: 'לא',
+      acceptLabel: 'מחק',
+      rejectLabel: 'ביטול',
+      acceptButtonStyleClass: 'p-button-danger',
       accept: () => {
         const ids = this.selectedProducts.map(product => product.id).filter((id): id is number => id !== undefined);
         if (ids.length === 0) return;

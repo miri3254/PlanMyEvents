@@ -482,7 +482,7 @@
     min-height: 48px;
     background: var(--primary-light);
     border-color: var(--border);
-    color: var(--primary-dark);
+    color: var(--primary-text);
 
     &:hover { background: hsl(24, 95%, 90%); }
   }
@@ -506,9 +506,33 @@
 }
 
 // Table-setting rows in the menu dialog (2026-12-07: moved from inline styles)
+.table-setting {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+}
+
 .table-setting-item {
   display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--border);
+  grid-template-columns: repeat(6, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+
+  label { display: grid; gap: 0.25rem; font-size: 0.82rem; color: var(--muted-foreground); grid-column: span 2; min-width: 0; }
+  label.wide { grid-column: span 2; }
+  label.half { grid-column: span 3; }
+  input, select { width: 100%; min-width: 0; }
+
+  @media (max-width: 640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    label, label.wide, label.half { grid-column: 1 / -1; }
+  }
 }
+
+.kosher-badge.fit { align-self: flex-start; }
+.tray-yes { color: var(--success-dark); }

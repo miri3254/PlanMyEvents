@@ -1603,7 +1603,8 @@ class EventService:
             data.selected_ids if "selected_ids" in data.model_fields_set else stored.get("selected"),
             data.quantities if "quantities" in data.model_fields_set
             else {int(key): value for key, value in (stored.get("quantities") or {}).items()},
-            data.enabled)
+            data.enabled,
+            data.set_id if "set_id" in data.model_fields_set else stored.get("set_id"))
         old_total = event.calculated_price or 0
         self._recalc_total(event)  # an approved event is re-frozen here
         self.db.commit()

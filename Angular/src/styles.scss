@@ -31,6 +31,7 @@
   /* --- Brand --- */
   --primary: hsl(24, 95%, 53%);
   --primary-dark: hsl(14, 90%, 48%);
+  --primary-text: var(--primary-dark); /* orange words; lighter in dark mode */
   --primary-darker: hsl(14, 90%, 40%);
   --primary-light: hsl(24, 95%, 95%);
   --primary-tint: hsla(24, 95%, 53%, 0.08);
@@ -164,6 +165,10 @@
   --danger-soft: hsla(0, 84%, 60%, 0.16);
   --info-soft: hsla(217, 91%, 60%, 0.16);
   --warning-dark: hsl(45, 93%, 70%);
+  --success-dark: hsl(142, 55%, 62%);
+  --danger-dark: hsl(0, 85%, 72%);
+  --info-dark: hsl(214, 90%, 72%);
+  --primary-text: hsl(24, 95%, 64%);
 
   --table-header-bg: hsl(220, 15%, 15%);
   --table-row-hover: hsl(220, 15%, 22%);
@@ -222,15 +227,8 @@ th {
   color: inherit;
 }
 
-body p,
-body span,
-body div,
-body label {
-  color: var(--foreground);
-}
-
 a {
-  color: var(--primary-dark);
+  color: var(--primary-text);
 }
 
 ::selection {
@@ -313,7 +311,13 @@ a {
   display: flex;
   align-items: center;
   gap: 1rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.header-content,
+.event-header-left {
+  flex: 1 1 260px;
 }
 
 .page-title,
@@ -492,7 +496,7 @@ a {
 .filter-stat-card.active {
   border-color: var(--primary) !important;
   background: var(--primary-light) !important;
-  color: var(--primary-dark) !important;
+  color: var(--primary-text) !important;
 }
 
 /* ============================================================
@@ -652,7 +656,7 @@ a {
 .clear-btn:hover,
 .clear-filters-btn:hover {
   border-color: var(--primary) !important;
-  color: var(--primary-dark) !important;
+  color: var(--primary-text) !important;
   background: var(--primary-light) !important;
 }
 
@@ -677,6 +681,17 @@ a {
 
 .p-button:not(.p-button-icon-only) {
   border-radius: var(--radius-md);
+}
+
+/* A plain filled button (no severity) is the same orange as the rest */
+.p-button:not([class*='p-button-s']):not(.p-button-danger):not(.p-button-warn):not(.p-button-help):not(.p-button-info):not(.p-button-contrast):not(.p-button-outlined):not(.p-button-text):not(.p-button-link):not(.p-button-icon-only) {
+  background: var(--gradient-primary);
+  border-color: transparent;
+  color: var(--on-primary);
+}
+
+.p-button:disabled {
+  opacity: 0.5;
 }
 
 /* PrimeNG focus ring, same everywhere */
@@ -728,13 +743,18 @@ a {
 }
 
 .p-button-icon-left {
-  margin-left: 0.5rem;
+  margin-left: 0;
   margin-right: 0;
 }
 
 .p-button-icon-right {
-  margin-right: 0.5rem;
+  margin-right: 0;
   margin-left: 0;
+}
+
+/* The icon comes before the text, on the right (PrimeNG flips it in RTL) */
+.p-button:not(.p-button-vertical) .p-button-icon.p-button-icon-left:dir(rtl) {
+  order: 0 !important;
 }
 
 /* Native controls used by screens that were never converted to
@@ -785,7 +805,7 @@ a {
 .app-main button:not([class*='p-']):not(.banner-close):hover:not(:disabled) {
   border-color: var(--primary);
   background: var(--primary-light);
-  color: var(--primary-dark);
+  color: var(--primary-text);
 }
 
 .app-main button:not([class*='p-']):not(.banner-close):disabled {
@@ -860,6 +880,11 @@ a {
 .p-tag.p-tag-danger { background: var(--danger-soft); color: var(--danger-dark); }
 .p-tag.p-tag-secondary { background: var(--surface-subtle); color: var(--muted-foreground); }
 
+.p-badge.p-badge-info {
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+
 .p-badge {
   border-radius: var(--radius-pill);
   font-weight: 700;
@@ -904,16 +929,19 @@ a {
   font-size: 1.2rem !important;
 }
 
-.p-dialog .p-dialog-header-icons button,
-.p-dialog .p-dialog-header-icons .p-dialog-header-icon {
+.p-dialog .p-dialog-header-actions .p-button,
+.p-dialog .p-dialog-header-actions .p-button:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: transparent !important;
   color: var(--on-primary) !important;
 }
 
-.p-dialog .p-dialog-header-icons button:hover {
-  background: rgba(255, 255, 255, 0.16) !important;
+.p-dialog .p-dialog-header-actions .p-button:hover {
+  background: rgba(255, 255, 255, 0.3) !important;
 }
 
 .p-dialog .p-dialog-content {
+  padding: 1.25rem 1.5rem;
   background: var(--surface-subtle) !important;
   color: var(--foreground) !important;
 }
@@ -961,9 +989,21 @@ a {
   color: var(--primary) !important;
 }
 
+/* Tabs: the active tab carries its own underline (PrimeNG's moving bar is
+   measured from the left and lands under the wrong tab in RTL). */
+.p-tablist-active-bar {
+  display: none !important;
+}
+
+.p-tab {
+  border-bottom: 2px solid transparent !important;
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+
 .p-tab.p-tab-active,
 .p-tab-active {
-  color: var(--primary-dark) !important;
+  color: var(--primary-text) !important;
   border-bottom-color: var(--primary) !important;
 }
 
@@ -1097,8 +1137,7 @@ a {
 .top-section {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  margin-bottom: var(--page-gap) !important;
+  margin-bottom: 0 !important;
 }
 
 .p-toast {
@@ -1143,6 +1182,10 @@ a {
   .gradient-text {
     font-size: 1.35rem !important;
   }
+
+  .page-header .page-title,
+  .title-text,
+  .header-content { flex: 1 1 0; min-width: 9rem; }
 
   .page-icon,
   .title-icon {
@@ -1236,11 +1279,11 @@ a {
 }
 
 .menu-support-dialog .p-dialog-header-actions .p-button {
-  color: #fff !important;
+  color: var(--on-primary) !important;
 }
 
 .menu-support-dialog .p-dialog-footer {
-  background: #fff !important;
+  background: var(--card-bg) !important;
   border-top: 1px solid var(--border) !important;
   padding: 1rem 1.5rem !important;
   display: flex;
@@ -1257,9 +1300,9 @@ a {
 }
 
 .menu-support-dialog .p-dialog-footer .p-button:not(.p-button-text) {
-  background: linear-gradient(135deg, var(--primary), var(--primary-dark)) !important;
+  background: var(--gradient-primary) !important;
   border: 0 !important;
-  color: #fff !important;
+  color: var(--on-primary) !important;
 }
 
 /* Stock count mode (products/tools tables) */
@@ -1269,9 +1312,10 @@ a {
   gap: 0.5rem;
   margin-bottom: 0.75rem;
   padding: 0.6rem 0.9rem;
-  border-radius: 8px;
-  background: var(--p-blue-50, #eff6ff);
-  color: var(--p-blue-800, #1e40af);
+  border: 1px solid var(--primary-border);
+  border-radius: var(--radius-sm);
+  background: var(--primary-tint);
+  color: var(--foreground);
   font-size: 0.9rem;
 }
 .stock-count-cell {
@@ -1281,16 +1325,168 @@ a {
   border-radius: 6px;
   padding: 2px;
   .stock-count-input { width: 6.5rem; text-align: center; font-weight: 600; }
-  .stock-count-unit { font-size: 0.8rem; color: var(--p-text-muted-color, #64748b); }
+  .stock-count-unit { font-size: 0.8rem; color: var(--muted-foreground); }
   &.changed .stock-count-input {
-    background: var(--p-yellow-50, #fefce8);
-    border-color: var(--p-yellow-500, #eab308);
+    background: var(--warning-soft) !important;
+    border-color: var(--warning) !important;
   }
 }
 
 /* "ביטול" in a question is quiet, so it is not taken for the action itself. */
 .p-confirmdialog .p-confirmdialog-reject-button.p-button {
-  background: var(--card-bg);
-  border-color: var(--border);
-  color: var(--foreground);
+  background: var(--card-bg) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: none !important;
+  color: var(--foreground) !important;
 }
+
+/* The delete answer in a question is red, never the orange of a normal step */
+.p-confirmdialog .p-confirmdialog-accept-button.p-button-danger {
+  background: var(--danger);
+  border-color: transparent;
+  color: var(--on-primary);
+}
+
+.p-confirmdialog .p-dialog-content {
+  padding: 1.5rem !important;
+  line-height: 1.6;
+}
+
+/* Fields in a popup: the label sits above the control */
+.p-dialog .form-field:not(.checkbox-field) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 0.9rem;
+
+  > label { font-size: 0.9rem; font-weight: 600; }
+}
+
+.p-dialog .checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+/* PrimeNG controls fill the place they are given */
+.p-dialog p-inputnumber.w-full,
+.p-dialog p-select.w-full,
+.p-dialog p-inputnumber.w-full .p-inputnumber-input {
+  display: flex;
+  width: 100%;
+}
+
+/* Event form: label above the field in every tab, and text areas like the other fields */
+.event-form .field {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  min-width: 0;
+
+  > label { font-size: 0.88rem; font-weight: 600; }
+}
+
+textarea.p-inputtext {
+  width: 100%;
+  min-height: 4.2rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+/* Filters inside a framed list have no second frame of their own */
+.events-panel .events-search-panel,
+.events-panel .filter-row {
+  margin-bottom: 0.9rem !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.events-panel .p-panel-content { padding: 1rem 1.1rem; }
+
+/* Row actions stay on one line */
+.p-datatable .actions-cell {
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  /* On a phone a row action is its icon */
+  .p-datatable .actions-cell .p-button-label { display: none; }
+  .p-datatable .actions-cell .p-button { padding: 0.45rem; }
+
+  .p-datatable .p-datatable-thead > tr > th,
+  .p-datatable .p-datatable-tbody > tr > td { padding: 0.45rem 0.5rem; }
+
+  .filter-row,
+  .status-filters {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    > * { flex: 0 0 auto; }
+  }
+
+  .p-tablist-tab-list { overflow-x: auto; }
+  .p-tab { white-space: nowrap; }
+
+  .p-dialog .p-dialog-content { padding: 1rem; }
+}
+
+/* A number field has one frame: the wrapper gets none of the input's own look */
+p-inputnumber.field-input,
+.p-inputnumber.field-input {
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* The chosen value of a select has no frame of its own inside the field */
+.p-select .p-select-label {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+@media (max-width: 768px) {
+  /* Page title first, its buttons in one row below, all from the right */
+  .top-section .header-card .header-actions {
+    flex-direction: row !important;
+    flex-wrap: wrap;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.5rem;
+    width: 100%;
+  }
+  .top-section .header-card .header-actions .p-button,
+  .page-header .header-actions .p-button { min-height: 38px !important; padding: 0.5rem 0.9rem !important; font-size: 0.88rem; }
+
+  .advanced-filters .p-select-label { padding-inline: 0.7rem 0; font-size: 0.85rem; }
+
+  /* A dish in a menu: the name has the first line to itself */
+  .p-dialog .dish-item .dish-name { flex: 1 1 100% !important; }
+  .p-dialog .dish-item { flex-wrap: wrap; gap: 4px 6px; }
+  .p-dialog .dish-item .p-button { padding: 0.25rem; width: auto; }
+
+  .p-dialog .p-dialog-header .p-dialog-title,
+  .p-dialog .p-dialog-header .dialog-title { font-size: 1.05rem; line-height: 1.35; }
+  .p-dialog .p-dialog-header .dialog-header-content { flex: 1; min-width: 0; }
+
+  .p-toast { width: calc(100vw - 2rem) !important; right: 1rem !important; left: 1rem !important; }
+}
+
+.category-quota,
+.dishes-count-badge,
+.mapping-count-badge,
+.p-badge { white-space: nowrap; }
