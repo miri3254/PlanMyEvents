@@ -13,7 +13,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.services.cost_rules import product_unit_price
-from app.services import guest_limits, stock_timing
+from app.services import product_categories, guest_limits, stock_timing
 from app.services.contact_checks import check_contacts, known_contacts
 from app.services.kosher_rules import is_dish_allowed_in_menu, kosher_conflict_message
 from app.repositories.event_repo import EventRepository
@@ -561,7 +561,7 @@ class EventService:
                 "price": round(self._meal_price(meal), 2), "is_current": meal.id == event.id,
             })
         return {"parent_event_id": event.parent_event_id, "meals": rows,
-                "meals_total_price": round(sum(r["price"] for r in rows), 2)}
+                "meals_total_price": round(sum(r["price"] for r in rows if r["status"] != EventStatus.CANCELLED.value), 2)}
 
     _MEAL_COPY_SKIP = {"name", "menu_type", "date", "event_time", "hebrew_date", "guest_count", "owners",
                        "selected_delivery_note_template_ids", "boxes", "driver_texts", "notes"}
@@ -1842,7 +1842,7 @@ class EventService:
                 name=req.name,
                 quantity=req.quantity,
                 unit=req.unit,
-                category=req.category,
+                category=req.category or product_categories.heading(req.source_type, bool((req.details or {}).get("order_quantity"))),
                 estimated_price=req.estimated_price,
                 package_quantity=req.package_quantity,
                 quantity_in_stock=req.available_in_stock,
@@ -1852,9 +1852,9 @@ class EventService:
                 formula_label=req.formula_label,
                 raw_quantity=req.raw_quantity,
             ))
-            total_price += req.estimated_price
 
         items = self._merge_shopping_items(items)
+        self._add_reserve(event, items)
         # Price follows the MERGED need-to-buy. Each part used to subtract the whole stock on
         # its own, so a merged item could need 10 units yet cost 0.
         products = self._lookup_by_ids(Product, [item.product_id for item in items])
@@ -1873,6 +1873,18 @@ class EventService:
         ).model_dump()
 
     # ── serving dishes list ───────────────────────────────────────────
+
+    def _add_reserve(self, event: Event, items: list[ShoppingListItem]) -> None:
+        """The spare percent of Settings: only what to buy grows, never what leaves the stock."""
+        percent = float(self.calculations.config(event)["shopping"]["reserve_percent"] or 0)
+        if not percent:
+            return
+        for item in items:
+            wanted = item.quantity * (1 + percent / 100)
+            if float(item.quantity).is_integer():
+                wanted = math.ceil(round(wanted, 6))
+            item.need_to_buy_quantity = max(0, round(wanted - item.quantity_in_stock, 4))
+            item.packages_to_buy = math.ceil(item.need_to_buy_quantity / (item.package_quantity or 1))
 
     def _merge_shopping_items(self, items: list[ShoppingListItem]) -> list[ShoppingListItem]:
         """Merge regular ingredients and calculated requirements for the same product."""

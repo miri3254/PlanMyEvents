@@ -352,8 +352,9 @@ def get_equipment_list(event_id: int, svc: EventService = Depends(_svc)):
 @router.get("/{event_id}/documents/{kind}")
 def get_event_document(event_id: int, kind: str, output: Literal["pdf", "docx", "xlsx"] = Query("pdf", alias="format"),
                        plain: bool = False, all_meals: bool = False, procedures: bool = True, db: Session = Depends(get_db)):
-    """waiter / packing / delivery / return / summary / shopping, with or without the letterhead."""
-    options = {"all_meals": all_meals} if kind in ("waiter", "packing") else {}
+    """waiter / packing / delivery / return / summary / shopping, with or without the letterhead.
+    `all_meals` puts every meal (menu) of the event in one file."""
+    options = {"all_meals": all_meals}
     if kind == "waiter":
         options["procedures"] = procedures
     return _document_response(event_id, db, kind, plain, output, **options)

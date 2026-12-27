@@ -25,7 +25,7 @@ class Product(BaseModel):
 
     name = Column(String(255), nullable=False)
     drink_type = Column(String(30), nullable=True)
-    category = Column(SAEnum(ProductCategory), default=ProductCategory.DRY, nullable=False)
+    category = Column(String(255), default=ProductCategory.DRY.value, nullable=False)  # a name of the list in Settings
     unit = Column(SAEnum(UnitType), default=UnitType.UNIT, nullable=False)
     package_quantity = Column(Float, nullable=True)
     price_per_unit = Column(Float, nullable=True)

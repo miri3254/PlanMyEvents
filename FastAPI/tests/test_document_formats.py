@@ -77,3 +77,32 @@ def test_shopping_excel_is_one_flat_list(client):
 def test_assembly_text_is_offered_only_for_known_dishes(client):
     assert client.get("/api/dishes/assembly-text", params={"name": "סלט כרוב"}).json()["text"].startswith("לשים בקערת גלאס")
     assert assembly_text("צ'ולנט") and assembly_text("מרק עגבניות") is None and assembly_text("עוף בשרי") is None
+
+
+def test_two_menus_in_one_event_share_every_document(client):
+    first, stock = event_with_stock(client, "friday")
+    from tests.test_deep_crud_flows import create_menu_template
+    menu = create_menu_template(client, "shabbat day")
+    second = client.post(f"/api/events/{first['id']}/meals", json={"menu_type": menu["menu_type"], "guest_count": 40}).json()
+    with TestingSession() as db:
+        dish = db.get(Event, first["id"]).dishes[0].dish_id
+    assert client.post(f"/api/events/{second['id']}/dishes", json={"dish_id": dish, "quantity": 1}).status_code in (200, 201)
+
+    def bought(**params) -> dict:
+        sheet = load_workbook(BytesIO(get(client, first, "shopping", format="xlsx", **params))).active
+        return {row[1]: row[2:7] for row in sheet.iter_rows(min_row=2, values_only=True)}
+
+    one, both = bought(), bought(all_meals=True)
+    other = {i["name"]: i["quantity"] for i in client.get(f"/api/events/{second['id']}/shopping-list").json()["items"]}
+    assert both["לחמניות"][0] == one["לחמניות"][0] + other["לחמניות"]
+    for quantity, _unit, in_stock, buy, _packages in both.values():
+        assert buy == pytest.approx(max(0, quantity - in_stock))  # the stock is taken off once, not per meal
+    for kind in EVENT_DOCUMENTS:
+        text = words(get(client, first, kind, format="docx", all_meals=True))
+        assert "40 סועדים" in text, kind
+        assert get(client, first, kind, all_meals=True).startswith(b"%PDF")
+
+    total = client.get(f"/api/events/{first['id']}").json()["meals_total_price"]
+    price = next(m["price"] for m in client.get(f"/api/events/{first['id']}").json()["meals"] if m["id"] == second["id"])
+    assert client.patch(f"/api/events/{second['id']}/status", json={"status": "בוטל"}).status_code == 200
+    assert client.get(f"/api/events/{first['id']}").json()["meals_total_price"] == pytest.approx(total - price)

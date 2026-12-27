@@ -12,7 +12,7 @@ import { ApiLookupService } from '../../services/api-lookup.service';
 import { ApiSaveCheckService } from '../../services/api-save-check.service';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { Product } from '../../core/models';
-import { KOSHER_TYPES } from '../../core/models/enums';
+import { KOSHER_TYPES, PRODUCT_CATEGORIES } from '../../core/models/enums';
 import { ApiProduct, ProductCreate, ProductUpdate, LookupValue } from '../../core/models/api.models';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
@@ -32,7 +32,7 @@ import { DividerModule } from 'primeng/divider';
 import { TooltipModule } from 'primeng/tooltip';
 
 const FALLBACK_INVENTORY_STATUSES = ['במלאי', 'מלאי נמוך', 'אין במלאי'];
-const FALLBACK_PRODUCT_CATEGORIES = ['ירקות', 'בצק', 'ירקות עלים ועשבי תיבול', 'פירות', 'קטניות', 'דגנים', 'פסטה וקמחים', 'מוצרים יבשים', 'ביצים', 'מוצרי בשר ועוף', 'דגים', 'מוצרי חלב', 'שמנים ושומנים', 'תבלינים ואבקות מרק', 'רטבים ממרחים', 'שימורים', 'אגוזים זרעים ופירות יבשים', 'אפייה קינוחים וממתיקים', 'נוזלים', 'שתיה', 'ניקיון ועזרים', 'אחר', 'קפואים'];
+const FALLBACK_PRODUCT_CATEGORIES: string[] = [...PRODUCT_CATEGORIES];
 
 @Component({
   selector: 'app-products',
@@ -75,7 +75,7 @@ export class ProductsComponent implements OnInit, OnDestroy {
   onDrinkTypeChange(): void {
     if (this.product.drinkType) {
       this.product.unit = 'יחידות';
-      this.product.category = 'שתיה';
+      if (this.categories.some(category => category.value === 'שתיה')) this.product.category = 'שתיה';
       if (!this.product.name?.trim()) {
         this.product.name = this.product.drinkType === 'orange_flavored' ? 'מיץ'
           : this.drinkTypes.find(t => t.value === this.product.drinkType)?.label || '';
@@ -715,7 +715,7 @@ export class ProductsComponent implements OnInit, OnDestroy {
   }
 
   isDisposableProduct(product: Product): boolean {
-    return product.category === 'חד"פ';
+    return (product.category || '').startsWith('חד"פ');
   }
 
   getComputedInventoryStatus(product: Product): string {
@@ -802,11 +802,11 @@ export class ProductsComponent implements OnInit, OnDestroy {
     const headers = ['שם מוצר', 'כמות במלאי', 'כמות מינימום'];
 
     const productShortages = this.products
-      .filter(p => p.category !== 'חד"פ' && isShortage(p))
+      .filter(p => !this.isDisposableProduct(p) && isShortage(p))
       .map(p => [p.name, p.quantityInStock ?? 0, p.minStockLevel ?? 0]);
 
     const equipmentShortages = this.products
-      .filter(p => p.category === 'חד"פ' && isShortage(p))
+      .filter(p => this.isDisposableProduct(p) && isShortage(p))
       .map(p => [p.name, p.quantityInStock ?? 0, p.minStockLevel ?? 0]);
 
     this.excelExportService.exportSheets(
