@@ -20,6 +20,7 @@ class EventCalculationSettingsBase(BaseModel):
     table_overrides: Optional[list[dict[str, Any]]] = None
     event_tool_set_items: Optional[list[dict[str, Any]]] = None
     tablecloth_split: Optional[dict[str, Any]] = None  # {"rectangle": n, "square": m, "extra": [{"name", "quantity"}]}
+    tray_tablecloths: Optional[int] = Field(None, ge=0, le=1000)  # tray event; null = the Settings default
     desserts_enabled: bool = False
     other_drinks: Optional[list[dict[str, Any]]] = None  # [{"name", "quantity", "notes"}]
     dish_order_quantities: Optional[dict[str, Optional[float]]] = None  # {"<dish_id>": quantity}

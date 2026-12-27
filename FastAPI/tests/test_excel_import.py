@@ -236,10 +236,16 @@ def test_tray_menu_event(client):
         תפריטים=[["שם התפריט", "תפריט מגשים"], ["xl-מגשים", "כן"]],
         קטגוריות_בתפריט=[["שם התפריט", "שם הקטגוריה", "מחיר למגש"], ["xl-מגשים", "סלטים", 90]],
         מנות_בתפריט=[["שם התפריט", "קטגוריה", "שם המנה"], ["xl-מגשים", "סלטים", "xl-מגש סלטים"]],
-        אירועים=[["שם האירוע", "תפריט", "תאריך", "מספר אורחים"], ["xl-אירוע מגשים", "xl-מגשים", "15/03/2030", 20]],
+        אירועים=[["שם האירוע", "תפריט", "תאריך", "מספר אורחים", "מספר מפות"], ["xl-אירוע מגשים", "xl-מגשים", "15/03/2030", 20, 3]],
         מנות_באירוע=[["שם האירוע", "שם המנה", "כמות"], ["xl-אירוע מגשים", "xl-מגש סלטים", 3]]))
     event = assert_ok(client.get(f"/api/events/{items(client, 'events', 'xl-אירוע מגשים')[0]['id']}"), 200)
     assert [(t["tray_count"], t["price_per_tray"]) for t in event["tray_selections"]] == [(3, 90)]
+    assert event["calculation_settings"]["tray_tablecloths"] == 3
+    saved(client, book(אירועים=[["שם האירוע", "מספר אורחים"], ["xl-אירוע מגשים", 25]]))
+    event = assert_ok(client.get(f"/api/events/{event['id']}"), 200)
+    assert event["calculation_settings"]["tray_tablecloths"] == 3  # an empty cell or missing column changes nothing
+    answer = send(client, book(אירועים=[["שם האירוע", "מספר מפות"], ["xl-אירוע מגשים", -1]]))
+    assert not answer["applied"]
 
 
 def test_a_dish_that_does_not_fit_the_menu_is_refused_by_the_same_rule_as_the_screen(client):
@@ -280,7 +286,7 @@ def test_settings_lists_and_desserts(client):
         קינוחים=[["שם הקינוח", "מחיר ללקוח ליחידה"], ["xl-מוס", 6], ["xl-עוגה", 9]],
         סטים_של_קינוחים=[["שם הסט", "שם הקינוח", "אחוז מהסועדים", "ברירת מחדל"], ["xl-סט", "xl-מוס", 50, "כן"], ["xl-סט", "xl-עוגה", None, None]],
         הגדרות_כלליות=[["ההגדרה", "ערך"], ["מתי המלאי יורד", "לפני תחילת האירוע"], ["כמה שעות לפני או אחרי תחילת האירוע המלאי יורד", 5],
-                        ["אזהרה על מספר אורחים מעל", 777], ["קינוחים: כמה יחידות לסועד", 2], ["קינוחים: מה הלקוח משלם", None]],
+                        ["אזהרה על מספר אורחים מעל", 777], ["מפות לאירוע מגשים", 4], ["קינוחים: כמה יחידות לסועד", 2], ["קינוחים: מה הלקוח משלם", None]],
         רשימות=[["הרשימה", "ערך"], ["קטגוריות אירועים", "xl-קטגוריה"], ["קטגוריות אירועים", "xl-קטגוריה"], ["הערות משלוח מוכנות", "xl-הערה"]],
         המרות_יחידות=[["מיחידה", "ליחידה", "כמה זה"], ["צרור", "אריזה", 3]],
         הוראות_למוביל=[["הקטע", "הטקסט"], ["לפני היציאה", "שורה < אחת\nשורה שתיים"]])
@@ -295,6 +301,8 @@ def test_settings_lists_and_desserts(client):
     timing = assert_ok(client.get("/api/app-settings/stock-deduction"), 200)
     assert (timing["mode"], timing["hours"]) == ("before", 5)
     assert assert_ok(client.get("/api/app-settings/guest-warning"), 200)["limit"] == 777
+    assert assert_ok(client.get("/api/app-settings/tray-tablecloths"), 200)["quantity"] == 4
+    assert_ok(client.put("/api/app-settings/tray-tablecloths", json={"quantity": 2}), 200)
     assert assert_ok(client.get("/api/lookup"), 200)["event_categories"].count("xl-קטגוריה") == 1
     assert "xl-הערה" in [n["note"] for n in assert_ok(client.get("/api/events/delivery-note-templates"), 200)]
     text = next(t for t in assert_ok(client.get("/api/document-texts/driver"), 200) if t["key"] == "driver_before")

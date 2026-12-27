@@ -182,6 +182,30 @@ export class SettingsComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Tablecloths of a tray event, unless the event has its own number (user 2026-12-27). */
+  trayTablecloths: number | null = null;
+  private savedTrayTablecloths: number | null = null;
+
+  private loadTrayTablecloths(): void {
+    this.apiEventService.getTrayTablecloths().pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ quantity }) => { this.trayTablecloths = this.savedTrayTablecloths = quantity; this.cdr.markForCheck(); },
+      error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את מספר המפות.'),
+    });
+  }
+
+  saveTrayTablecloths(): void {
+    if (this.trayTablecloths == null) this.trayTablecloths = this.savedTrayTablecloths; // an empty field goes back; 0 is a value
+    if (this.trayTablecloths == null || this.trayTablecloths === this.savedTrayTablecloths) return;
+    this.apiEventService.setTrayTablecloths(this.trayTablecloths).pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ quantity }) => {
+        this.trayTablecloths = this.savedTrayTablecloths = quantity;
+        this.notify('success', 'נשמר', `ברירת המחדל לאירוע מגשים: ${quantity} מפות.`);
+        this.cdr.markForCheck();
+      },
+      error: err => this.notify('error', 'שגיאה', typeof err?.error?.detail === 'string' ? err.error.detail : 'לא ניתן לשמור.'),
+    });
+  }
+
   /** Item 38: above this quantity in stock a save asks first. */
   stockWarningLimit: number | null = null;
   private savedStockWarning: number | null = null;
@@ -288,6 +312,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   private loadAll(): void {
     this.loadStockTiming();
     this.loadGuestWarning();
+    this.loadTrayTablecloths();
     this.loadStockWarning();
     this.loadUnitConversions();
     this.loadDeliveryNotes();

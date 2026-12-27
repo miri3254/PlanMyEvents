@@ -115,6 +115,15 @@ export class ApiEventService extends BaseApiService {
     return this.put<{ limit: number }>('/app-settings/guest-warning', { limit });
   }
 
+  /** Tablecloths of a tray event that has no number of its own. */
+  getTrayTablecloths(): Observable<{ quantity: number }> {
+    return this.get<{ quantity: number }>('/app-settings/tray-tablecloths');
+  }
+
+  setTrayTablecloths(quantity: number): Observable<{ quantity: number }> {
+    return this.put<{ quantity: number }>('/app-settings/tray-tablecloths', { quantity });
+  }
+
   setStockTiming(timing: Pick<StockTiming, 'mode' | 'hours'>): Observable<StockTiming> {
     return this.put<StockTiming>('/app-settings/stock-deduction', timing);
   }

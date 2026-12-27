@@ -9,7 +9,7 @@ from app.db.session import get_db
 from app.schemas.calculation import DessertConfigPayload, DessertConfigResponse, DessertPreviewRequest, DessertSetPreview
 from app.schemas.event import DeliveryNoteTemplateResponse
 from app.schemas.names import RequiredName
-from app.services import delivery_notes, guest_limits, save_checks, stock_timing
+from app.services import delivery_notes, guest_limits, save_checks, stock_timing, tray_tablecloths
 from app.services.dessert_service import DessertService
 from app.services.event_service import EventService
 
@@ -45,6 +45,20 @@ def get_guest_warning(db: Session = Depends(get_db)):
 @router.put("/guest-warning")
 def set_guest_warning(payload: GuestWarningPayload, db: Session = Depends(get_db)):
     return {"limit": guest_limits.set_limit(db, payload.limit)}
+
+
+class TrayTableclothsPayload(BaseModel):
+    quantity: int = Field(..., ge=0, le=tray_tablecloths.MAXIMUM)
+
+
+@router.get("/tray-tablecloths")
+def get_tray_tablecloths(db: Session = Depends(get_db)):
+    return {"quantity": tray_tablecloths.get_default(db)}
+
+
+@router.put("/tray-tablecloths")
+def set_tray_tablecloths(payload: TrayTableclothsPayload, db: Session = Depends(get_db)):
+    return {"quantity": tray_tablecloths.set_default(db, payload.quantity)}
 
 
 class StockWarningPayload(BaseModel):

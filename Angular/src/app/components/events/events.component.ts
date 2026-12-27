@@ -491,6 +491,10 @@ export class EventsComponent implements OnInit, OnDestroy {
       { type: 'print', text: 'מודפס ברשימת האריזה ובדף מוביל הלוך (עם עמודה "נספר בפועל" וסה"כ).' },
     ],
     deliveryNotes: [{ type: 'print', text: 'מודפס בדף מוביל הלוך, בפרק "הערות למשלוח".' }],
+    trayTablecloths: [
+      { type: 'info', text: 'בתפריט מגשים המפות לא מחושבות לפי מספר הסועדים. המספר מתחיל מברירת המחדל שבהגדרות ואפשר לשנות אותו כאן. אם מוחקים אותו, חוזרים לברירת המחדל. נשמר אוטומטית.' },
+      { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות). באירוע מאושר הכמויות והשריונים מתעדכנים, המחירים לא.' },
+    ],
     tableclothSplit: [
       { type: 'info', text: 'בוחרים את סוג השולחנות העיקרי באירוע, וכל המפות לפי החישוב (מנות ÷ 8 + ספייר) הן מהסוג הזה. אם יש גם שולחנות מסוג אחר: "מתוך הסה"כ" מוריד אותם מהסוג העיקרי, "בנוסף" מוסיף אותם מעל הסה"כ (למשל שולחן מזרח). השרת מחשב, ונשמר אוטומטית.' },
       { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות) ומופיע בחישובי הכמויות. באירוע מאושר הכמויות והשריונים מתעדכנים, המחירים לא.' },
@@ -915,6 +919,19 @@ export class EventsComponent implements OnInit, OnDestroy {
     const row = this.getTableclothRequirement();
     const details = (row?.details || {}) as Record<string, number>;
     return Number(details['base_quantity'] || 0) + Number(details['spare_quantity'] || 0) || Number(row?.quantity || 0);
+  }
+
+  /** Tray menu: the number of tablecloths is typed, not calculated from the guests (user 2026-12-27). */
+  isTrayTablecloths(): boolean {
+    return !!(this.getTableclothRequirement()?.details as Record<string, unknown> | undefined)?.['tray'];
+  }
+
+  /** An emptied field goes back to the Settings default. */
+  onTrayTableclothsChange(quantity: number | null): void {
+    const settings = this.calculationSummary?.settings;
+    if (!settings) return;
+    settings.tray_tablecloths = quantity;
+    this.tableclothSave$.next();
   }
 
   addSeatingSide(): void {

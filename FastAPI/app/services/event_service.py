@@ -490,6 +490,7 @@ class EventService:
                 "table_overrides": calc_settings.table_overrides,
                 "event_tool_set_items": calc_settings.event_tool_set_items,
                 "tablecloth_split": calc_settings.tablecloth_split,
+                "tray_tablecloths": calc_settings.tray_tablecloths,
                 "desserts_enabled": calc_settings.desserts_enabled,
                 "other_drinks": calc_settings.other_drinks,
                 "dish_order_quantities": calc_settings.dish_order_quantities,

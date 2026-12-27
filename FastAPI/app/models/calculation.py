@@ -30,6 +30,8 @@ class EventCalculationSettings(BaseModel):
     event_tool_set_items = Column(JSON, nullable=True)
     # Caterer: total tablecloths = portions/8 (+spare); user marks how many rectangle vs square
     tablecloth_split = Column(JSON, nullable=True)
+    # Tray events only: typed number of tablecloths; null = the Settings default (services/tray_tablecloths.py)
+    tray_tablecloths = Column(Integer, nullable=True)
     # Caterer list 2026-11-24: desserts 1.5/guest split between 4 types; free 'other' drinks with notes
     desserts_enabled = Column(Boolean, default=False, server_default='1', nullable=False)  # new events: off (user 2026-12-10)
     other_drinks = Column(JSON, nullable=True)
