@@ -67,12 +67,36 @@ WORKBOOK_SERVING_GUIDE = [
 WORKBOOK_HAMOTZI = "המוציא: לחמניות בקערה; מצות בקסרול שקוף."
 
 
-def workbook_serving_guide(dish_name: str):
+# Sheet "חישוב כלים אמיתיים" C11:C57: where a real-dishware event uses another vessel than the
+# disposable one above. Same first-match rule; rows not listed here are the same in both sheets.
+REAL_SERVING_VESSELS = [
+    (("כרוב",), "קערה לכרוב + כף יפה"),
+    (("חסה",), "קערה לחסה + כף יפה"),
+    (("חציל",), "צלחת לחציל סירות + סכין ומזלג יפים"),
+    (("חומוס",), "צלחת חומוס + כפית יפה"),
+    (("גזר", "חמוצ", "שרי"), "מרקית לסלט + כפית יפה"),
+    (("בטטה",), "קסרול לסלט + כפית יפה"),
+    (("אורז",), "קערה לאורז + כף יפה"),
+    (("תפוא", "תפוחי אדמה"), 'קערה לתפו"א + כף יפה'),
+    (("שעועית",), "מרקית או קערה דומה לשעועית + כף יפה"),
+    (("פסטה",), "קערה לפסטה + כף יפה"),
+    (("צולנט", "צונט", "חמין"), "קערה לצ'ונט"),
+]
+
+
+def workbook_serving_guide(dish_name: str, real: bool = False):
     name = (dish_name or "").replace('"', "").replace("״", "").replace("'", "").replace("׳", "")
     words = name.split()
-    for tokens, contents, central, personal in WORKBOOK_SERVING_GUIDE:
+
+    def matches(tokens) -> bool:
         # Word-start match: "שרי" must not match "בשרי".
-        if any((t in name) if " " in t else any(w.startswith(t) for w in words) for t in tokens):
+        return any((t in name) if " " in t else any(w.startswith(t) for w in words) for t in tokens)
+
+    for tokens, contents, central, personal in WORKBOOK_SERVING_GUIDE:
+        if matches(tokens):
+            if real:
+                central = next((vessel for real_tokens, vessel in REAL_SERVING_VESSELS if real_tokens == tokens), central)
+                personal = personal and personal.replace("צלחת שקופה פשוטה", "צלחת פשוטה")
             return contents, central, personal
     return None
 
@@ -81,6 +105,8 @@ PER_EVENT_WAITER_TOOLS = ["פלטה", "כף שטוחה למלצר מטבח", "כ
                           "מחתה עמוקה לאורז וכדומה", "מצקת לרוטב"]
 PER_WAITER_TOOLS = ["מגש שחור למנה ראשונה ואיסוף", "מלקחיים"]
 EXTRAS = ["כפפות", "אשפתונים", "מלחיות", "מלח", "ברכונים"]
+
+
 def _fmt(value) -> str:
     try:
         number = float(value)
@@ -159,9 +185,13 @@ class EventDocumentsService:
         tools_by_dish = self.calc.serving_tools_for_document(event)
         selections = self.calc._selection_map(event.id, "serving")
         addons: dict[int, list[str]] = {}
+        order_quantities: dict[int, Any] = {}
         for row in ctx["summary"].product_requirements:
-            dish_id = (_get(row, "details") or {}).get("dish_id")
-            if dish_id:
+            details = _get(row, "details") or {}
+            dish_id = details.get("dish_id")
+            if dish_id and details.get("order_quantity"):
+                order_quantities[dish_id] = _get(row, "quantity")  # sweet table: the dish itself, not an add-on
+            elif dish_id:
                 addons.setdefault(dish_id, []).append(f"{_get(row, 'name')} {_fmt(_get(row, 'quantity'))} {_get(row, 'unit') or ''}".strip())
         rows = []
         for ed in event.dishes:
@@ -186,12 +216,12 @@ class EventDocumentsService:
             # Only the vessel/utensil fallback is taken from the workbook guide. Its "contents" line
             # was guessed from words in the dish name and printed wrong text (e.g. croutons for a
             # tomato soup), so the waiter sees only what was typed on the dish itself.
-            _contents, workbook_serving = self._workbook_line(dish.name, mode)
+            _contents, workbook_serving = self._workbook_line(dish.name, mode, bool(event.is_real_dishes))
             flags = [label for flag, label in ((ed.is_gift, "מתנה"), (ed.is_upgrade, "שדרוג")) if flag]
             rows.append({
                 "order": order, "category": f"{sub_meal} – {category}" if sub_meal else category,
                 "name": dish.name + (f" ({', '.join(flags)})" if flags else ""),
-                "quantity": f"{_fmt(ed.quantity)} יחידות" + (f"\n(יחידה = {_fmt(serving_size)} סועדים)" if serving_size != 1 else ""),
+                "quantity": f"{_fmt(order_quantities[dish.id])} יחידות" if dish.id in order_quantities else f"{_fmt(ed.quantity)} יחידות" + (f"\n(יחידה = {_fmt(serving_size)} סועדים)" if serving_size != 1 else ""),
                 "mode": {"personal": "אישי", "central": "מרכזי"}.get(mode or "", ""),
                 # No tool linked at all: fall back to the workbook's vessel + utensil text.
                 "vessels": "\n".join(vessels) or ("" if tools else workbook_serving), "cutlery": "\n".join(cutlery),
@@ -205,9 +235,9 @@ class EventDocumentsService:
         return grouped
 
     @staticmethod
-    def _workbook_line(dish_name: str, mode: str | None) -> tuple[str, str]:
+    def _workbook_line(dish_name: str, mode: str | None, real: bool = False) -> tuple[str, str]:
         """(contents line, serving vessel + utensil) from the workbook guide; empty when unknown."""
-        guide = workbook_serving_guide(dish_name)
+        guide = workbook_serving_guide(dish_name, real)
         if not guide:
             return "", ""
         contents, central, personal = guide
