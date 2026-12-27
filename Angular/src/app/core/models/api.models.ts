@@ -810,7 +810,7 @@ export interface CalculationRequirement {
 export type DessertPricingMode = 'included' | 'per_guest' | 'per_unit' | 'per_event';
 
 export interface DessertItem {
-  id: number | null;                 // null = new
+  id: number | null;                 // negative = new
   name: string;
   product_id?: number | null;        // null = a product of the same name
   units_per_guest?: number | null;   // null = an equal part of the common total
@@ -818,11 +818,30 @@ export interface DessertItem {
   is_default: boolean;
 }
 
+export interface DessertSetItem {
+  dessert_id: number;                // of DessertItem; negative for a dessert that is not saved yet
+  percent: number | null;            // of the guests, rounded up; null = an equal part of what is left
+}
+
+export interface DessertSet {
+  id: number | null;                 // null or negative = new
+  name: string;
+  is_default: boolean;
+  items: DessertSetItem[];
+}
+
+export interface DessertSetPreview {
+  set_id: number | null;
+  total: number;
+  quantities: Record<number, number>;
+}
+
 export interface DessertConfig {
   per_guest: number;
   pricing_mode: DessertPricingMode;
   price: number;
   items: DessertItem[];
+  sets: DessertSet[];
   updated_drafts?: number;
 }
 
@@ -832,12 +851,15 @@ export interface EventDessertOption {
   selected: boolean;
   quantity: number;
   manual: boolean;
+  percent?: number | null;
   client_price: number;
 }
 
 export interface EventDessertsSummary {
   enabled: boolean;
   per_guest: number;
+  set_id?: number | null;
+  sets?: { id: number; name: string }[];
   pricing_mode: DessertPricingMode;
   pricing_label: string;
   total_quantity: number;
@@ -848,7 +870,8 @@ export interface EventDessertsSummary {
 
 export interface EventDessertsUpdate {
   enabled: boolean;
-  selected_ids?: number[] | null;    // left out = keep the event's choice; null = the default desserts
+  set_id?: number | null;            // null = the default set
+  selected_ids?: number[] | null;    // left out = keep the event's choice; null = the desserts of the set
   quantities?: Record<number, number | null>;
 }
 

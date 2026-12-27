@@ -83,6 +83,7 @@ import { toolOptionsFor } from '../serving-templates/serving-templates.component
     :host ::ng-deep .ts-tool { min-width: 14rem; }
     .ts-saved { font-size: .85rem; color: var(--success-dark, #1f7a3a); align-self: center; }
     .ts-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .5rem; }
+    @media (max-width: 760px) { .ts-card { overflow-x: auto; } .ts-table { min-width: 46rem; } }
   `]
 })
 export class TableSettingsEditorComponent implements OnInit, OnDestroy {

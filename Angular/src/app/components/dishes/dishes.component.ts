@@ -1109,6 +1109,7 @@ export class DishesComponent implements OnInit, OnDestroy {
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'מחק',
       rejectLabel: 'ביטול',
+      acceptButtonStyleClass: 'p-button-danger',
       accept: () => this.handleDeleteDish(id)
     });
   }

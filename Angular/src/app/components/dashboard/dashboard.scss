@@ -365,6 +365,7 @@
 }
 
 .row-2-1 > .panel { align-self: stretch; }
+.row-events > .panel { align-self: start; }
 
 .panel-head {
   display: flex;
@@ -421,7 +422,7 @@
   font-size: 0.8rem;
 }
 
-.chart-wrap { position: relative; height: 320px; }
+.chart-wrap { position: relative; flex: 1 1 320px; min-height: 320px; }
 
 .empty {
   height: 100%;

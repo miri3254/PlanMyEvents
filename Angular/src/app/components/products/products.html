@@ -210,7 +210,7 @@
                         </div>
                         <ng-template #stockView>
                             <span class="font-bold" [class.text-danger]="product.quantityInStock <= product.minStockLevel">
-                            {{product.quantityInStock | number:'1.1-3'}} {{product.unit}}
+                            {{product.quantityInStock | number:'1.0-3'}} {{product.unit}}
                             </span>
                         </ng-template>
                     </td>

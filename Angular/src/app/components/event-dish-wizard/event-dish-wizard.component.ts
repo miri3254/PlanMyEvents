@@ -131,12 +131,12 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
   /** User 2026-12-07: drinks and desserts are separate panels; both read the same server summary. */
   toggleDrinks(): void {
     this.drinksOpen = !this.drinksOpen;
-    if (this.drinksOpen) this.ensureCalcSummary();
+    if (this.drinksOpen) { this.dessertsOpen = this.extrasOpen = false; this.ensureCalcSummary(); }
   }
 
   toggleDesserts(): void {
     this.dessertsOpen = !this.dessertsOpen;
-    if (this.dessertsOpen) this.ensureCalcSummary();
+    if (this.dessertsOpen) { this.drinksOpen = this.extrasOpen = false; this.ensureCalcSummary(); }
   }
 
   private calcSummaryLoading = false;
@@ -199,6 +199,11 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     option.manual = value !== null && value !== '';
     if (option.manual) option.quantity = Math.max(0, Math.round(Number(value)));
     this.saveDessertChoice();
+  }
+
+  /** Another set starts clean: its own desserts and percentages. */
+  chooseDessertSet(setId: number): void {
+    this.saveDesserts({ enabled: true, set_id: setId, selected_ids: null, quantities: {} });
   }
 
   private saveDessertChoice(): void {
@@ -510,6 +515,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
 
   openExtras(): void {
     this.extrasOpen = !this.extrasOpen;
+    if (this.extrasOpen) this.drinksOpen = this.dessertsOpen = false;
     if (!this.extrasOpen || this.extrasLoaded || this.extrasLoading) return;
     this.extrasLoading = true;
     forkJoin({tools: this.toolService.getAllTools(), rows: this.eventService.getManualTools(this.eventId)})
@@ -595,7 +601,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
 
   nextStep(): void {
     if (this.isLastStep) {
-      this.showSummary = true;
+      this.goToSummary();
     } else {
       this.goToStep(this.activeStepIndex + 1);
     }
@@ -611,6 +617,8 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
 
   goToSummary(): void {
     this.showSummary = true;
+    // The summary names the chosen dishes, also of steps that were not opened yet
+    this.steps.filter(step => step.selectedDishIds.size > 0).forEach(step => this.loadStepDishes(step));
   }
 
   // ========================================

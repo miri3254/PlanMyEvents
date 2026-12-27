@@ -26,15 +26,19 @@ class DessertService:
 
     def get_config(self) -> dict:
         row = self._config_row()
-        return deepcopy(row.payload if row else dessert_rules.DEFAULT_CONFIG)
+        config = deepcopy(row.payload if row else dessert_rules.DEFAULT_CONFIG)
+        if not config.get("sets"):
+            config["sets"] = [dessert_rules.default_set(config)]
+        return config
 
     def save_config(self, data) -> dict:
-        """Replaces the whole list. An existing dessert keeps its id; ids of deleted ones are never reused."""
+        """Replaces the whole list. An existing dessert or set keeps its id; ids of deleted ones are never reused.
+        A set may point at a dessert of the same save by the temporary (negative) id the screen gave it."""
         row = self._config_row()
         current = row.payload if row else dessert_rules.DEFAULT_CONFIG
         known = {item["id"] for item in current["items"]}
         next_id = max([current.get("next_id", 1), *(i + 1 for i in known)])
-        names, used, items = set(), set(), []
+        names, used, items, saved_ids = set(), set(), [], {}
         for item in data.items:
             values = item.model_dump()
             if values["name"] in names:
@@ -48,14 +52,54 @@ class DessertService:
                 values["id"], next_id = next_id, next_id + 1
             used.add(values["id"])
             items.append(values)
+            if item.id is not None:
+                saved_ids.setdefault(item.id, values["id"])
         payload = {"per_guest": data.per_guest, "pricing_mode": data.pricing_mode, "price": data.price,
                    "items": items, "next_id": next_id}
+        payload["sets"], payload["next_set_id"] = self._saved_sets(data.sets, current, payload, saved_ids)
+        in_default = {entry["dessert_id"] for s in payload["sets"] if s["is_default"] for entry in s["items"]}
+        for values in items:
+            values["is_default"] = values["id"] in in_default
         if row:
             row.payload = payload
         else:
             self.db.add(DessertConfig(payload=payload))
         self.db.flush()
         return deepcopy(payload)
+
+    @staticmethod
+    def _saved_sets(sets, current: dict, payload: dict, saved_ids: dict[int, int]) -> tuple[list[dict], int]:
+        if not sets:
+            return [dessert_rules.default_set(payload)], current.get("next_set_id", 2)
+        known = {s["id"] for s in current.get("sets") or [dessert_rules.default_set(current)]}
+        next_id = max([current.get("next_set_id", 2), *(i + 1 for i in known)])
+        names, used, saved = set(), set(), []
+        default = next((index for index, s in enumerate(sets) if s.is_default), 0)
+        for index, item in enumerate(sets):
+            if item.name in names:
+                raise AppException(422, f"הסט '{item.name}' מופיע פעמיים")
+            names.add(item.name)
+            set_id = item.id
+            if set_id not in known or set_id in used:
+                set_id, next_id = next_id, next_id + 1
+            used.add(set_id)
+            # A dessert that was deleted from the list leaves its sets too.
+            entries = {saved_ids[e.dessert_id]: e.percent for e in item.items if e.dessert_id in saved_ids}
+            saved.append({"id": set_id, "name": item.name, "is_default": index == default,
+                          "items": [{"dessert_id": key, "percent": value} for key, value in entries.items()]})
+        return saved, next_id
+
+    @staticmethod
+    def preview(data, guests: int) -> list[dict]:
+        """What each set of the (not yet saved) settings gives for a number of guests."""
+        config = data.model_dump()
+        config["items"] = [item for item in config["items"] if item["id"] is not None]
+        result = []
+        for entry in config["sets"] or []:
+            rows = dessert_rules.quantities({**config, "sets": [entry]}, None, guests)
+            result.append({"set_id": entry["id"], "total": sum(row["quantity"] for row in rows),
+                           "quantities": {row["item"]["id"]: row["quantity"] for row in rows}})
+        return result
 
     # ── one event ─────────────────────────────────────────────────────
     def _choice_row(self, event_id: int | None) -> EventDessertChoice | None:
@@ -95,12 +139,16 @@ class DessertService:
         if choice.pop("config", None):
             self._write(event_id, choice)
 
-    def set_choice(self, event_id: int, selected: list[int] | None, quantities: dict[int, int | None], enabled: bool) -> None:
-        known = {item["id"] for item in self.config_for(event_id, enabled)["items"]}
+    def set_choice(self, event_id: int, selected: list[int] | None, quantities: dict[int, int | None], enabled: bool,
+                   set_id: int | None = None) -> None:
+        config = self.config_for(event_id, enabled)
+        known = {item["id"] for item in config["items"]}
+        if set_id is not None and set_id not in {s["id"] for s in config.get("sets") or []}:
+            set_id = None  # the set was deleted meanwhile: the default one
         chosen = None if selected is None else [i for i in dict.fromkeys(selected) if i in known]
         typed = {str(key): value for key, value in quantities.items()
                  if value is not None and key in known and (chosen is None or key in chosen)}
-        self._write(event_id, {**self.choice(event_id), "selected": chosen, "quantities": typed})
+        self._write(event_id, {**self.choice(event_id), "set_id": set_id, "selected": chosen, "quantities": typed})
 
     def charge(self, event_id: int | None, settings: EventCalculationSettings | None, guests: int) -> dict | None:
         if not settings or not settings.desserts_enabled:
@@ -120,9 +168,13 @@ class DessertService:
         guests = event.guest_count or 0
         rows = {row["item"]["id"]: row for row in dessert_rules.quantities(config, choice, guests)}
         charge = dessert_rules.client_charge(config, choice, guests)
+        active = dessert_rules.active_set(config, choice)
+        percents = dessert_rules.percents(config, choice)
         return {
             "enabled": enabled,
             "per_guest": config["per_guest"],
+            "set_id": active["id"] if active else None,
+            "sets": [{"id": s["id"], "name": s["name"]} for s in config.get("sets") or []],
             "pricing_mode": config["pricing_mode"],
             "pricing_label": dessert_rules.PRICING_LABELS[config["pricing_mode"]],
             "total_quantity": sum(row["quantity"] for row in rows.values()) if enabled else 0,
@@ -132,6 +184,7 @@ class DessertService:
                 "id": item["id"], "name": item["name"], "selected": item["id"] in rows,
                 "quantity": rows[item["id"]]["quantity"] if item["id"] in rows else 0,
                 "manual": item["id"] in rows and rows[item["id"]]["manual"],
+                "percent": percents.get(item["id"]),
                 "client_price": item.get("client_price") or 0,
             } for item in config["items"]],
         }

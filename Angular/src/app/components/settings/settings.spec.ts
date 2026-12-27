@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { SettingsComponent } from './settings';
 
@@ -14,7 +15,7 @@ describe('SettingsComponent saving (2026-12-27)', () => {
     TestBed.overrideComponent(SettingsComponent, { set: { template: '' } });
     TestBed.configureTestingModule({
       imports: [SettingsComponent, NoopAnimationsModule],
-      providers: [MessageService, provideHttpClient(), provideHttpClientTesting()],
+      providers: [MessageService, provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     });
     component = TestBed.createComponent(SettingsComponent).componentInstance;
     http = TestBed.inject(HttpTestingController);

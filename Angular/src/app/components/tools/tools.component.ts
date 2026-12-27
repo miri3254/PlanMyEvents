@@ -425,11 +425,12 @@ export class ToolsComponent implements OnInit, OnDestroy {
 
   deleteTool(tool: Tool): void {
     this.confirmationService.confirm({
-      message: `האם אתה בטוח שברצונך למחוק את ${tool.name}?`,
+      message: `למחוק את ${tool.name}?`,
       header: 'אישור מחיקה',
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'כן',
-      rejectLabel: 'לא',
+      acceptLabel: 'מחק',
+      rejectLabel: 'ביטול',
+      acceptButtonStyleClass: 'p-button-danger',
       accept: () => {
         this.toolService.deleteTool(tool.id)
           .pipe(
@@ -464,11 +465,12 @@ export class ToolsComponent implements OnInit, OnDestroy {
     }
 
     this.confirmationService.confirm({
-      message: `האם אתה בטוח שברצונך למחוק ${this.selectedTools.length} כלים?`,
+      message: `למחוק ${this.selectedTools.length} כלים?`,
       header: 'אישור מחיקה',
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'כן',
-      rejectLabel: 'לא',
+      acceptLabel: 'מחק',
+      rejectLabel: 'ביטול',
+      acceptButtonStyleClass: 'p-button-danger',
       accept: () => {
         const ids = this.selectedTools.map(tool => tool.id);
         

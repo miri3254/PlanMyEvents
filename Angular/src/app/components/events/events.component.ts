@@ -283,6 +283,7 @@ interface EventFormModel {
   checkRolls: boolean;
   deliverySpecialNotes?: string;
   selectedDeliveryNoteTemplateIds: number[];
+  earlierDeliveryNotes?: { templateId: number; note: string }[]; // as saved in this event
   /** This event's own copy of driver sheet text blocks; null/missing = Settings default. */
   driverTexts: Record<string, string | null>;
   boxes: { boxType: string; quantity: number; notes?: string }[];
@@ -1543,6 +1544,7 @@ export class EventsComponent implements OnInit, OnDestroy {
       checkRolls: !!event.checkRolls,
       deliverySpecialNotes: event.deliverySpecialNotes || '',
       selectedDeliveryNoteTemplateIds: event.selectedDeliveryNoteTemplateIds || [],
+      earlierDeliveryNotes: event.deliveryNotes || [],
       driverTexts: { ...(event.driverTexts || {}) },
       boxes: event.boxes?.length
         ? event.boxes.map(box => ({ boxType: box.boxType, quantity: box.quantity, notes: box.notes || '' }))
@@ -1621,6 +1623,7 @@ export class EventsComponent implements OnInit, OnDestroy {
       icon: 'pi pi-trash',
       acceptLabel: 'מחק',
       rejectLabel: 'ביטול',
+      acceptButtonStyleClass: 'p-button-danger',
       reject: () => { this.deleteAsksForStock = false; },
       accept: () => {
         this.deleteAsksForStock = false;
@@ -2882,6 +2885,15 @@ export class EventsComponent implements OnInit, OnDestroy {
     }
     this.eventForm.selectedDeliveryNoteTemplateIds = Array.from(ids);
   }
+
+  /** The list of Settings, and a note this event ticked before it was removed or reworded there. */
+  get deliveryNoteOptions(): { id: number; note: string }[] {
+    const listed = this.deliveryNoteTemplates;
+    const earlier = (this.eventForm.earlierDeliveryNotes || []).filter(n => !listed.some(t => t.id === n.templateId));
+    return earlier.length ? [...listed, ...earlier.map(n => ({ id: n.templateId, note: n.note }))] : listed;
+  }
+
+  trackById(_: number, row: { id: number }): number { return row.id; }
 
   isDeliveryNoteSelected(templateId: number): boolean {
     return (this.eventForm.selectedDeliveryNoteTemplateIds || []).includes(templateId);

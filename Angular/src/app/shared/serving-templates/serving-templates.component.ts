@@ -114,9 +114,9 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
       <tbody>
         <tr *ngFor="let row of defaults">
           <td class="st-type">{{ row.dish_type }}</td>
-          <td><p-select [options]="templateOptions('personal')" optionLabel="label" optionValue="value" [(ngModel)]="row.personal_template_id" (ngModelChange)="saveDefaults()"
+          <td data-label="הגשה אישית"><p-select [options]="templateOptions('personal')" optionLabel="label" optionValue="value" [(ngModel)]="row.personal_template_id" (ngModelChange)="saveDefaults()"
             [filter]="true" filterBy="label" [showClear]="true" placeholder="ללא" appendTo="body" styleClass="st-tool"></p-select></td>
-          <td><p-select [options]="templateOptions('central')" optionLabel="label" optionValue="value" [(ngModel)]="row.central_template_id" (ngModelChange)="saveDefaults()"
+          <td data-label="הגשה מרכזית"><p-select [options]="templateOptions('central')" optionLabel="label" optionValue="value" [(ngModel)]="row.central_template_id" (ngModelChange)="saveDefaults()"
             [filter]="true" filterBy="label" [showClear]="true" placeholder="ללא" appendTo="body" styleClass="st-tool"></p-select></td>
         </tr>
       </tbody>
@@ -149,6 +149,18 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
     .st-saved { font-size: .85rem; color: var(--success-dark, #1f7a3a); }
     .st-defaults { border-collapse: collapse; margin-bottom: .75rem; }
     .st-defaults th, .st-defaults td { padding: .35rem .5rem; text-align: start; border-bottom: 1px solid var(--border); }
+    @media (max-width: 640px) {
+      .st-search, .st-name { min-width: 0; flex: 1 1 100%; width: 100%; }
+      .st-kinds { grid-template-columns: minmax(0, 1fr); }
+      :host ::ng-deep .st-tool { min-width: 0; flex: 1; }
+      .st-defaults, .st-defaults tbody { display: block; }
+      .st-defaults thead { display: none; }
+      .st-defaults tr { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .5rem; padding: .6rem 0; border-bottom: 1px solid var(--border); }
+      .st-defaults td { display: block; min-width: 0; padding: 0; border: 0; }
+      .st-defaults .st-type { grid-column: 1 / -1; }
+      .st-defaults td[data-label]::before { content: attr(data-label); display: block; font-size: .8rem; color: var(--muted-foreground); }
+      :host ::ng-deep .st-defaults .st-tool { min-width: 0; width: 100%; }
+    }
   `]
 })
 export class ServingTemplatesComponent implements OnInit, OnDestroy {
