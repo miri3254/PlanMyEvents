@@ -1,4 +1,5 @@
-import { ApiToolService } from '../../services/api-tool.service';
+import { provideRouter } from '@angular/router';
+import { ApiTableSettingService } from '../../services/api-table-setting.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { of, throwError } from 'rxjs';
@@ -48,12 +49,16 @@ describe('MenusComponent', () => {
         NoopAnimationsModule
       ],
       providers: [
-        { provide: ApiToolService, useValue: { getAllTools: () => of([]) } },
+        { provide: ApiTableSettingService, useValue: { list: () => of([
+          { id: 1, name: 'רגיל', group: 'disposable', is_default: true, items: [], menu_names: [] },
+          { id: 4, name: 'חגיגי', group: 'disposable', is_default: false, items: [], menu_names: [] },
+        ]) } },
         { provide: ApiMenuService, useValue: mockMenuService },
         { provide: ApiDishService, useValue: mockDishService },
         MessageService,
         { provide: ApiSaveCheckService, useValue: { confirmThen: (_c: unknown, _checks: unknown, save: () => void) => save() } },
-        ConfirmationService
+        ConfirmationService,
+        provideRouter([])
       ]
     }).compileComponents();
 
@@ -62,14 +67,16 @@ describe('MenusComponent', () => {
     fixture.detectChanges();
   });
 
-  it('edits place settings without mutating the loaded menu before save', () => {
-    const menu = makeMenuTemplate({table_setting_items: [{name: 'כוס', quantity: 1, disposable_tool_id: 4, real_tool_id: 5}]});
+  it('keeps the table-setting kind of the menu and saves another choice', () => {
+    const menu = makeMenuTemplate({ disposable_setting_id: 4 });
     component.openEditForm(menu);
-    component.menuForm.tableSettingItems![0].quantity = 2;
-    expect(menu.table_setting_items![0].quantity).toBe(1);
+    expect(component.settingOptions.disposable.map(o => o.value)).toEqual([null, 1, 4]);
+    expect(component.settingOptions.tray).toEqual([{ label: 'ברירת מחדל', value: null }]);
+    component.menuForm.settingIds.real = 7;
     mockMenuService.updateMenuTemplate.and.returnValue(of(menu));
     component.submitForm();
-    expect(mockMenuService.updateMenuTemplate.calls.mostRecent().args[1].table_setting_items![0].quantity).toBe(2);
+    expect(mockMenuService.updateMenuTemplate.calls.mostRecent().args[1]).toEqual(
+      jasmine.objectContaining({ disposable_setting_id: 4, real_setting_id: 7, tray_setting_id: null }));
   });
 
   it('should create', () => {

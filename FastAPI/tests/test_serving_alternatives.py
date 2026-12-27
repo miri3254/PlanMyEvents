@@ -3,6 +3,8 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 import app.models
+from app.services.table_setting_rules import MENU_FIELDS
+from app.services.table_setting_service import TableSettingService
 from app.db.base import Base
 from app.models.menu import MenuTemplate
 from app.models.dish import Dish
@@ -67,14 +69,18 @@ def test_sweet_groups_and_category_does_not_override_menu(setup):
     menu.tablecloth_profile = 'regular'; event.event_category = 'שולחן מתוק'
     assert svc._calculate_serving_sets(event, None, [], [])[0].quantity == 11
 
+def use_set(db, menu, group, items):
+    kind = TableSettingService(db).create({'name': 'set', 'group': group, 'items': items})
+    setattr(menu, MENU_FIELDS[group], kind['id'])
+
 def test_place_settings_automatic_and_explicit_inventory_only(setup):
     db, menu, dish, tool, event, ed = setup
     svc = EventCalculationService(db)
     warnings = []
     rows = svc._calculate_table_settings(event, warnings)
-    assert len(rows) == 5 and all(row.quantity == 41 for row in rows)
-    assert len(warnings) == 5
-    menu.table_setting_items = [dict(name='אובל', quantity=2, disposable_tool_id=tool.id)]
+    assert rows == [] and len(warnings) == 1  # nothing is made up: the default sets start empty
+    use_set(db, menu, 'disposable', [dict(name='', quantity=2, tool_id=tool.id)])
+    use_set(db, menu, 'real', [dict(name='אובל', quantity=2)])
     result = svc.summarize(event, use_snapshot=False)
     row = next(row for row in result.tool_requirements if row.source_type == 'table_setting')
     assert row.tool_id == tool.id and row.quantity == 82
@@ -85,7 +91,7 @@ def test_place_settings_automatic_and_explicit_inventory_only(setup):
 def test_aggregation_retains_each_dish_for_documents(setup):
     db, menu, dish, tool, event, ed = setup
     variant(db, dish, tool)
-    menu.table_setting_items = [dict(name='אובל', quantity=1, disposable_tool_id=tool.id)]
+    use_set(db, menu, 'disposable', [dict(name='', quantity=1, tool_id=tool.id)])
     svc = EventCalculationService(db)
     result = svc.summarize(event, use_snapshot=False)
     row = next(row for row in result.tool_requirements if row.tool_id == tool.id)
@@ -130,10 +136,13 @@ def test_menu_inventory_mapping_persists(setup):
     from app.routers.menus import MenuTemplateUpdateSchema
     from app.services.menu_service import MenuService
     db, menu, dish, tool, event, ed = setup
-    payload = MenuTemplateUpdateSchema(table_setting_items=[dict(name='כוס', quantity=2, real_tool_id=tool.id)])
+    kind = TableSettingService(db).create({'name': 'חגיגי', 'group': 'real', 'items': [dict(quantity=2, tool_id=tool.id)]})
+    payload = MenuTemplateUpdateSchema(real_setting_id=kind['id'])
     MenuService(db).update_template(menu.id, payload.model_dump(exclude_unset=True))
     db.expire_all()
-    assert MenuService(db).get_template_by_id(menu.id)['table_setting_items'][0]['real_tool_id'] == tool.id
+    assert MenuService(db).get_template_by_id(menu.id)['real_setting_id'] == kind['id']
+    with pytest.raises(Exception):  # a set of another group
+        MenuService(db).update_template(menu.id, {'disposable_setting_id': kind['id']})
 
 
 def test_menu_default_and_event_override_survive_dishware_switch(setup):

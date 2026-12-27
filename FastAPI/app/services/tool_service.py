@@ -11,6 +11,7 @@ from app.repositories.audit_repo import AuditRepository
 from app.models.tool import Tool
 from app.core.enums import AuditAction
 from app.schemas.tool import ToolCreate, ToolUpdate, ToolResponse
+from app.services.table_setting_service import TableSettingService
 from app.services.usage_service import UsageService, bulk_delete_message, ensure_unused
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
@@ -89,7 +90,6 @@ class ToolService:
         from app.models.calculation import (DishServingSetItem, EventCalculationSettings, EventManualToolRow,
                                             ServingTemplateItem, ToolReservation)
         from app.models.dish import ServingDish
-        from app.models.menu import MenuTemplate
 
         if source_id == target_id:
             raise AppException(422, "יש לבחור כלי אחר לאיחוד")
@@ -130,11 +130,7 @@ class ToolService:
                         changed = True
             return changed
 
-        for menu in self.db.query(MenuTemplate).filter(MenuTemplate.table_setting_items.isnot(None)):
-            items = [dict(row) for row in menu.table_setting_items or []]
-            if repoint(items, ("disposable_tool_id", "real_tool_id")):
-                menu.table_setting_items = items
-                moved += 1
+        moved += TableSettingService(self.db).repoint_tool(source_id, target_id)
         for settings in self.db.query(EventCalculationSettings).filter(EventCalculationSettings.event_tool_set_items.isnot(None)):
             items = [dict(row) for row in settings.event_tool_set_items or []]
             if repoint(items, ("tool_id",)):

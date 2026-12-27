@@ -251,13 +251,13 @@ describe('EventsComponent', () => {
       expect((component as any).buildDeliveryPayload().driver_texts).toEqual({ driver_stage_1: null });
     });
 
-    it('warns when seating places differ from guests and flags the combined dishware', () => {
+    it('warns when seating places differ from guests; dishware is disposable or real only', () => {
       component.eventForm.guestCount = 100;
       component.eventForm.seatingSides = [{ side: 'גברים', places: 60, arrangement: '' }];
       expect(component.seatingHints.some(h => h.type === 'warn')).toBeTrue();
-      component.onDishwareTypeChange('משולב');
+      expect(component.dishwareTypeOptions.map(o => o.value)).toEqual(['כלים אמיתיים', 'חד פעמי']);
+      component.onDishwareTypeChange('חד פעמי');
       expect(component.eventForm.isRealDishes).toBeFalse();
-      expect(component.dishwareHints.some(h => h.type === 'warn')).toBeTrue();
     });
   });
 

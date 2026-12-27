@@ -19,6 +19,7 @@ from app.models.dish import Dish, DishIngredient, ServingDish
 from app.models.event import Event, EventDish, EventTraySelection
 from app.models.menu import MenuCategory, MenuTemplate
 from app.services.dessert_service import DessertService
+from app.services.table_setting_service import TableSettingService
 from app.utils.errors import ConflictError
 
 OPEN_STATUSES = (EventStatus.DRAFT, EventStatus.APPROVED)
@@ -82,10 +83,7 @@ class UsageService:
         dish_ids = {r.dish_id for r in self.db.query(DishServingSet.dish_id).join(DishServingSetItem).filter(
             DishServingSetItem.tool_id == tool_id, DishServingSet.template_id.is_(None))}
         dish_ids |= {r.dish_id for r in self.db.query(ServingDish.dish_id).filter(ServingDish.tool_id == tool_id)}
-        menus = [m.name for m in self.db.query(MenuTemplate).filter(
-            MenuTemplate.is_deleted == False, MenuTemplate.table_setting_items.isnot(None))  # noqa: E712
-            if any(isinstance(row, dict) and tool_id in (row.get("disposable_tool_id"), row.get("real_tool_id"))
-                   for row in m.table_setting_items or [])]
+        settings_sets = TableSettingService(self.db).names_using_tool(tool_id)
         event_ids = {r.event_id for r in self.db.query(EventManualToolRow.event_id).filter(EventManualToolRow.tool_id == tool_id)}
         for settings in self.db.query(EventCalculationSettings).filter(or_(
                 EventCalculationSettings.tablecloth_tool_id == tool_id,
@@ -97,7 +95,7 @@ class UsageService:
         return [p for p in (
             self._part(kits, "ערכת הגשה", "ערכות הגשה"),
             self._part(self._dish_names(dish_ids), "מנה", "מנות"),
-            self._part(menus, "עריכת שולחן בתפריט", "תפריטים (עריכת שולחן)"),
+            self._part(settings_sets, "סט כלים לסועד", "סטים של כלים לסועד"),
             self._event_part(events),
         ) if p]
 

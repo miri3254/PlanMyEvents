@@ -6,10 +6,11 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401
+from app.models.table_setting import TableSettingKind
+from app.services.table_setting_service import TableSettingService
 from app.db.base import Base
 from app.models.calculation import EventManualToolRow, ServingTemplate, ServingTemplateItem
 from app.models.event import Event
-from app.models.menu import MenuTemplate
 from app.models.tool import Tool
 from app.schemas.tool import ToolCreate
 from app.services.tool_service import ToolService
@@ -38,8 +39,7 @@ def test_merge_moves_every_link_and_adds_stock(db):
     kit.items = [ServingTemplateItem(tool_id=dup["id"], dishware_type="disposable"),
                  ServingTemplateItem(tool_id=keep["id"], dishware_type="disposable")]
     db.add(kit)
-    db.add(MenuTemplate(menu_type="m", name="m", table_setting_items=[
-        {"name": "צלחת קטנה", "quantity": 1, "disposable_tool_id": dup["id"], "real_tool_id": None}]))
+    TableSettingService(db).create({"name": "סט", "group": "disposable", "items": [{"tool_id": dup["id"], "quantity": 1}]})
     event = Event(name="א", event_category="אירוע רגיל", menu_type="m", guest_count=10, date=datetime(2026, 7, 1, 18))
     db.add(event)
     db.flush()
@@ -53,7 +53,7 @@ def test_merge_moves_every_link_and_adds_stock(db):
     assert kept.price_per_unit == pytest.approx(0.4)  # the kept tool had no price: the duplicate's is taken
     assert db.get(Tool, dup["id"]).is_deleted
     assert [i.tool_id for i in db.query(ServingTemplateItem).all()] == [keep["id"]]  # one row per tool per kit
-    assert db.query(MenuTemplate).one().table_setting_items[0]["disposable_tool_id"] == keep["id"]
+    assert db.query(TableSettingKind).filter_by(name="סט").one().items[0]["tool_id"] == keep["id"]
     assert db.query(EventManualToolRow).one().tool_id == keep["id"]
 
 

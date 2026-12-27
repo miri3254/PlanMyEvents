@@ -26,7 +26,7 @@ class DessertService:
 
     def get_config(self) -> dict:
         row = self._config_row()
-        config = deepcopy(row.payload if row else dessert_rules.DEFAULT_CONFIG)
+        config = deepcopy(row.payload if row else dessert_rules.EMPTY_CONFIG)
         if not config.get("sets"):
             config["sets"] = [dessert_rules.default_set(config)]
         return config
@@ -35,7 +35,7 @@ class DessertService:
         """Replaces the whole list. An existing dessert or set keeps its id; ids of deleted ones are never reused.
         A set may point at a dessert of the same save by the temporary (negative) id the screen gave it."""
         row = self._config_row()
-        current = row.payload if row else dessert_rules.DEFAULT_CONFIG
+        current = row.payload if row else dessert_rules.EMPTY_CONFIG
         known = {item["id"] for item in current["items"]}
         next_id = max([current.get("next_id", 1), *(i + 1 for i in known)])
         names, used, items, saved_ids = set(), set(), [], {}

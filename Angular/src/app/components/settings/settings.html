@@ -106,13 +106,6 @@
           <app-table-settings-editor *ngIf="toolsTab === 'table-setting'"></app-table-settings-editor>
           <app-serving-templates *ngIf="toolsTab === 'defaults'" section="defaults"></app-serving-templates>
         </section>
-        <section class="setting-card setting-line">
-          <div>
-            <h3>השלמת הערכות הבסיסיות</h3>
-            <p class="setting-hint">מוסיף ערכות הגשה בסיסיות שחסרות ברשימה, למשל אחרי שנמחקה ערכה בטעות. ערכה קיימת לא משתנה, וכלי שחסר נוסף למלאי בכמות 0.</p>
-          </div>
-          <p-button label="השלמת הערכות" icon="pi pi-replay" [outlined]="true" [loading]="restoringKits" (onClick)="restoreBasicKits()"></p-button>
-        </section>
       </div>
 
       <!-- משלוח ומוביל -->

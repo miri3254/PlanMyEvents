@@ -23,7 +23,7 @@ Note: local DB data is dummy data; the user allows overwriting it when needed (s
 | Rolls | roll_rules.py C3:C6, Fraction, final ceil, no spare; by menu profile; shown in event overview | 22 |
 | Tablecloths | tablecloth_rules.py; profile auto-assigned per menu, not user-editable, not event category; ceil + ceil(base/6) spare | 21 |
 | Serving tools | 2026-11-23: per-menu mapping default + nullable event dish override, personal/central; wizard also adds catalogue dishes and manual tools outside menu; approved snapshots preserved | 24, 25 |
-| Table settings | MenuTemplate.table_setting_items (bases place_setting / serving_group), editable in menu UI | 24, 25 |
+| Table settings | 2026-12-27: table_setting_kinds (default + kinds for disposable / real / tray spare), edited in Settings / Tools, chosen in the menu dialog; no ready-made desserts or kits button in an empty system | 24, 25 |
 | Workbook presets | 23 formulas in workbook_rules.py (sides, sauces, live salads, salads to send), editable in dish UI; g↔kg, ml↔l normalized before stock | 25 |
 | Crackers (מציות) | sweet menu: ceil(N/16) packages | 25 |
 | Credit fee | 2026-12-07: 2.2% × VAT, 1–3 installments; alternative rate in settings | 25 |
@@ -79,6 +79,5 @@ Proposal (not approved): `docs/catering-todo/inventory-simplification-review.md`
 - O12 DECIDED 2026-11-30: parve menu = parve dishes only. Data gap: most templates carry default "פרווה" though they hold meat (ליל שבת ×2 mappings, MEAT_EVENTS) — user must set real kosher per menu; existing mappings/draft event dishes are not removed, only new ones blocked.
 - O13 (2026-11-30) REMINDER: user wants to rework dish tab "הכלים הנדרשים להגשת המנה" (serving sets + workbook calc rules) — simplify UX; not started.
 - O12 DECIDED 2026-12-07: 15% labor cost removed from dashboard (was invented).
-- Q151 (2026-11-30) dishware "משולב": pricing/tools undecided (calculated as disposable); asked caterer.
 - O13 Upgrade dish added in wizard with quantity 1 unit (not ceil(guests/serving_size)) — confirm.
 - Other source conflicts: cigars 125 not in dish summary; snacks 0.05 vs "1 package".

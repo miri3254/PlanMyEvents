@@ -70,7 +70,7 @@ export class ToolsComponent implements OnInit, OnDestroy {
   readonly tabs = [
     { key: 'inventory', label: 'מלאי', icon: 'pi pi-box', hint: 'כל הכלים והציוד: כמה יש, מינימום, ומחיר אריזה לחד פעמי.' },
     { key: 'templates', label: 'ערכות הגשה', icon: 'pi pi-th-large', hint: 'אילו כלים הולכים יחד להגשת מנה (למשל קערה + כף). במנה בוחרים ערכה.' },
-    { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-users', hint: 'מה עורכים לכל סועד בלי קשר למנות: צלחות, כוס, מפית וסכו״ם.' },
+    { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-users', hint: 'הכלים של כל סועד: עריכה בחד פעמי, עריכה בכלים אמיתיים, וחד פעמי ספייר לתפריט מגשים.' },
     { key: 'defaults', label: 'ברירות מחדל לפי סוג מנה', icon: 'pi pi-sliders-h', hint: 'איזו ערכה מקבלת מנה שלא נבחרה לה ערכה, להגשה אישית ולהגשה מרכזית.' },
   ] as const;
   activeTab: string = 'inventory';

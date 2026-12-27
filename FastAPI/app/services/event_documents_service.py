@@ -20,6 +20,8 @@ from app.services import stock_timing
 from app.services.event_calculation_service import EventCalculationService
 from app.core.driver_instructions import DRIVER_STAGE_KEYS, driver_lines, driver_title
 from app.services.document_text_service import DocumentTextService
+from app.services.table_setting_rules import group_for
+from app.services.table_setting_service import TableSettingService
 from app.utils import branded_pdf as B
 from app.utils.pdf_generator import _is_waiter_cutlery
 
@@ -100,6 +102,7 @@ class EventDocumentsService:
         self.db = db
         self.plain = plain  # ink-saving print: no coloured background
         self.calc = EventCalculationService(db)
+        self.settings_sets = TableSettingService(db)
 
     @staticmethod
     def display_name(event: Event) -> str:
@@ -243,6 +246,9 @@ class EventDocumentsService:
         return _get(req, "name") or "", _fmt(_get(req, "quantity")), _get(req, "unit") or "יחידות"
 
     def _spare_rows(self, event: Event, ctx: dict) -> list[tuple[str, str, str]]:
+        spare = [self._row(r) for r in self._reqs(ctx, "tool", ("tray_spare",))]
+        if spare:  # tray menu: counted by its own set (user 2026-12-27)
+            return spare
         if ctx["is_sweet"]:
             extra = max(0, (event.guest_count or 0) - ctx["places"])
             rows = [(f"{name} (פשוטים) – לכל מנה מעבר לעריכה", _fmt(extra), "יחידות") for name in ("צלחות", "מזלגות", "כוסות")]
@@ -284,11 +290,14 @@ class EventDocumentsService:
         f.append(B.paragraph("בהצלחה!", "label"))
         return B.build(f, footer_text=f"{meals[0].name} – הוראות הגשה", plain=self.plain)
 
-    @staticmethod
-    def _setting_text(event: Event, ctx: dict) -> str:
+    def _setting_text(self, event: Event, ctx: dict) -> str:
         """The menu's own table setting when it was edited there; otherwise the caterer's standard text."""
-        items = ctx["template"].table_setting_items if ctx["template"] else None
-        if items is None:
+        template = ctx["template"]
+        if template and template.is_tray_menu:
+            return "תפריט מגשים: לא עורכים שולחן ללקוח."
+        kind = self.settings_sets.for_menu(template, group_for(False, event.is_real_dishes)) if template else None
+        items = self.settings_sets.rows(kind) if kind else []
+        if not kind or (kind.is_default and not items):
             return SETTING_SWEET if ctx["is_sweet"] else SETTING_REGULAR
         def text(basis: str) -> str:
             return " + ".join(item["name"] if float(item.get("quantity") or 0) == 1 else f"{_fmt(item.get('quantity'))} {item['name']}"
