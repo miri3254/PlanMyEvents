@@ -8,6 +8,7 @@
       <p>ניהול תבניות תפריטים לאירועים</p>
     </div>
     <div class="header-actions">
+      <app-excel-import group="menus" title="תפריטים" (imported)="loadMenus()"></app-excel-import>
       <p-button
         label="תפריט חדש"
         icon="pi pi-plus"

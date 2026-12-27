@@ -226,7 +226,12 @@
         </section>
       </div>
 
-      <p class="settings-save-note"><i class="pi pi-info-circle"></i>
+      <!-- ייבוא מאקסל -->
+      <div class="settings-group" *ngIf="opened.excel" [hidden]="section !== 'excel'">
+        <app-excel-settings (imported)="reloadAfterImport()"></app-excel-settings>
+      </div>
+
+      <p class="settings-save-note" *ngIf="section !== 'excel'"><i class="pi pi-info-circle"></i>
         מה שמשנים נשמר מיד. במועד הורדת המלאי, בקינוחים ובהוראות למוביל, שמשפיעים על אירועים קיימים, מופיע כפתור שמירה ליד השינוי.</p>
     </main>
   </div>

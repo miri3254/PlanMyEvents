@@ -21,10 +21,11 @@ import { DriverTextSection, StockTiming } from '../../core/models/api.models';
 import { InstructionTextComponent } from '../../shared/instruction-text/instruction-text.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DessertSettingsComponent } from '../../shared/dessert-settings/dessert-settings.component';
+import { ExcelSettingsComponent } from '../../shared/excel-import/excel-settings.component';
 import { ServingTemplatesComponent } from '../../shared/serving-templates/serving-templates.component';
 import { TableSettingsEditorComponent } from '../../shared/table-settings/table-settings-editor.component';
 
-type SettingsSectionKey = 'events' | 'stock' | 'desserts' | 'tools' | 'delivery' | 'units' | 'display';
+type SettingsSectionKey = 'events' | 'stock' | 'desserts' | 'tools' | 'delivery' | 'units' | 'excel' | 'display';
 type ToolsTab = 'templates' | 'table-setting' | 'defaults';
 interface SettingsSection { key: SettingsSectionKey; label: string; icon: string; hint: string; }
 
@@ -41,7 +42,7 @@ interface SettingsSection { key: SettingsSectionKey; label: string; icon: string
     ToastModule,
     TooltipModule,
     InstructionTextComponent, RouterLink, DessertSettingsComponent,
-    ServingTemplatesComponent, TableSettingsEditorComponent
+    ExcelSettingsComponent, ServingTemplatesComponent, TableSettingsEditorComponent
   ],
   templateUrl: './settings.html',
   styleUrls: ['./settings.scss'],
@@ -58,6 +59,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     { key: 'tools', label: 'כלים', icon: 'pi pi-wrench', hint: 'ערכות הגשה, עריכת שולחן וברירות מחדל לפי סוג מנה' },
     { key: 'delivery', label: 'משלוח ומוביל', icon: 'pi pi-truck', hint: 'הערות מוכנות, הוראות למוביל ופריטים שחוזרים' },
     { key: 'units', label: 'יחידות מידה', icon: 'pi pi-calculator', hint: 'יחידות תפוקה למנות והמרות בין יחידות' },
+    { key: 'excel', label: 'ייבוא מאקסל', icon: 'pi pi-file-excel', hint: 'הורדת תבניות מוכנות והעלאת נתונים מאקסל, לכל נושא או לכל המערכת יחד' },
     { key: 'display', label: 'תצוגה וגיבוי', icon: 'pi pi-palette', hint: 'מצב בהיר או כהה, וקישור לגיבוי הנתונים' },
   ];
   section: SettingsSectionKey = 'events';
@@ -277,10 +279,23 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.saveDeliveryNotes(this.deliveryNotes.filter((_, i) => i !== index));
   }
 
-  ngOnInit(): void {
+  /** An import may change any setting: the other sections are built again when they are opened. */
+  reloadAfterImport(): void {
+    this.opened = { excel: true };
+    this.loadAll();
+  }
+
+  private loadAll(): void {
     this.loadStockTiming();
     this.loadGuestWarning();
     this.loadStockWarning();
+    this.loadUnitConversions();
+    this.loadDeliveryNotes();
+    this.loadEventCategories();
+  }
+
+  ngOnInit(): void {
+    this.loadAll();
     // The event screen links to /settings#desserts
     this.route.fragment.pipe(takeUntil(this.destroy$)).subscribe(fragment => {
       const found = this.sections.find(s => s.key === fragment);
@@ -293,10 +308,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
         this.isDarkMode = theme === 'dark';
         this.cdr.markForCheck();
       });
-
-    this.loadUnitConversions();
-    this.loadDeliveryNotes();
-    this.loadEventCategories();
   }
 
   /** Return sheet fixed item rows (backend lookup driver_return_fixed). */

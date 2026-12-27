@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { ApiTableSettingService } from '../../services/api-table-setting.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -49,6 +51,7 @@ describe('MenusComponent', () => {
         NoopAnimationsModule
       ],
       providers: [
+        provideHttpClient(), provideHttpClientTesting(),
         { provide: ApiTableSettingService, useValue: { list: () => of([
           { id: 1, name: 'רגיל', group: 'disposable', is_default: true, items: [], menu_names: [] },
           { id: 4, name: 'חגיגי', group: 'disposable', is_default: false, items: [], menu_names: [] },

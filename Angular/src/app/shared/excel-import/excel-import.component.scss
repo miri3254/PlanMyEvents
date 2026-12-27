@@ -1,0 +1,84 @@
+:host { display: contents; }
+
+.excel-import { display: grid; gap: 0.9rem; }
+
+.step {
+  display: flex;
+  gap: 0.9rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  h4 { margin: 0; }
+  p { margin: 0.2rem 0 0.8rem; color: var(--muted-foreground); }
+}
+
+.step-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-pill);
+  background: var(--primary-light);
+  color: var(--primary-text);
+  font-weight: 700;
+}
+
+.rule, .waiting, .banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0;
+  line-height: 1.55;
+  i { flex: none; margin-top: 0.25rem; }
+}
+.rule { color: var(--muted-foreground); }
+.waiting { justify-content: center; padding: 2rem 0; }
+
+.banner {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  &.success { background: var(--success-soft); i, span { color: var(--success-dark); } }
+  &.error { background: var(--danger-soft); i, span { color: var(--danger-dark); } }
+  &.info { background: var(--info-soft); i, span { color: var(--info-dark); } }
+}
+
+.messages {
+  display: grid;
+  gap: 0.4rem;
+  max-height: 16rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  li {
+    display: grid;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-inline-start: 3px solid var(--warning);
+    border-radius: var(--radius-xs);
+    span { color: var(--muted-foreground); }
+  }
+  &.errors li { border-inline-start-color: var(--danger); }
+}
+.notes-title { margin: 0.25rem 0 -0.4rem; }
+
+.sheet {
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  summary { cursor: pointer; }
+  p { margin: 0.5rem 0 0; color: var(--muted-foreground); }
+}
+
+.count {
+  margin-inline-start: 0.6rem;
+  padding: 0.1rem 0.6rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+  font-size: 0.85rem;
+  &.new { background: var(--success-soft); color: var(--success-dark); }
+}
+
+.excel-import-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.6rem; }

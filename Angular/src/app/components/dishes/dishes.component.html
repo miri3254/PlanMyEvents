@@ -44,6 +44,7 @@
           </div>
         </div>
         <div class="header-actions">
+          <app-excel-import group="dishes" title="מנות" (imported)="loadDishes()"></app-excel-import>
           <p-button
             label="מנה חדשה"
             icon="pi pi-plus"

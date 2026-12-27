@@ -42,6 +42,7 @@
                   pTooltip="עדכון מהיר של המלאי לכל השורות בטבלה"
                   tooltipPosition="bottom">
               </p-button>
+              <app-excel-import group="tools" title="כלים" (imported)="loadTools()"></app-excel-import>
           </ng-container>
           <ng-template #stockCountActions>
               <p-button
@@ -67,6 +68,9 @@
             (onClick)="openNew()"
             styleClass="add-tool-btn">
           </p-button>
+        </div>
+        <div class="header-actions" *ngIf="activeTab !== 'inventory'">
+          <app-excel-import group="table_settings" title="סטים של עריכה והגשה" (imported)="reloadTab()"></app-excel-import>
         </div>
       </div>
     </div>
