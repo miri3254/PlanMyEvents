@@ -254,20 +254,23 @@ export class ToolsComponent implements OnInit, OnDestroy {
   private mapToolToCreatePayload(tool: Tool): ToolCreate {
     return {
       name: tool.name.trim(),
-      brand: tool.brand?.trim() || undefined,
+      brand: tool.brand?.trim() || null,
       category: tool.category,
-      sub_category: tool.subCategory || undefined,
+      sub_category: tool.subCategory || null,
       quantity_in_stock: tool.quantityInStock,
       min_stock_level: tool.minStockLevel || 0,
       price_per_unit: tool.pricePerUnit,
       package_quantity: Math.max(1, Math.round(tool.packageQuantity || 1)),
       package_price: tool.packagePrice ?? null,
-      description: tool.description || undefined
+      description: tool.description || null
     };
   }
 
   private mapToolToUpdatePayload(tool: Tool): ToolUpdate {
-    return this.mapToolToCreatePayload(tool);
+    const payload: ToolUpdate = this.mapToolToCreatePayload(tool);
+    // An unchanged quantity is not sent: an event may have taken stock while the form was open.
+    if (tool.quantityInStock === (this.clonedTools[tool.id!] ?? this.tools.find(t => t.id === tool.id))?.quantityInStock) delete payload.quantity_in_stock;
+    return payload;
   }
 
   applyFilters(): void {

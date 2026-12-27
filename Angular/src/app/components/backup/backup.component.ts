@@ -37,7 +37,11 @@ import { MessageService } from 'primeng/api';
           </div>
           <div class="info-row" *ngIf="backupInfo.last_modified">
             <i class="pi pi-clock"></i>
-            <span><strong>עודכן לאחרונה:</strong> {{ backupInfo.last_modified }}</span>
+            <span><strong>עודכן לאחרונה:</strong> {{ backupInfo.last_modified | date:'dd/MM/yyyy HH:mm' }}</span>
+          </div>
+          <div class="info-row" *ngIf="backupInfo.last_auto_backup">
+            <i class="pi pi-shield"></i>
+            <span><strong>גיבוי אוטומטי אחרון:</strong> {{ backupInfo.last_auto_backup | date:'dd/MM/yyyy HH:mm' }}</span>
           </div>
         </div>
 
@@ -66,7 +70,8 @@ import { MessageService } from 'primeng/api';
             <i class="pi pi-info-circle"></i>
             <p>
               הגיבוי כולל את כל הנתונים במערכת: אירועים, מנות, מוצרים וכלים.
-              מומלץ לבצע גיבוי קבוע של הנתונים.
+              בכל יום שבו המערכת פועלת נשמר גיבוי אוטומטי במחשב הזה, בתיקייה FastAPI/data/backups, ל־14 הימים האחרונים.
+              מומלץ להוריד מדי פעם גיבוי ולשמור אותו גם מחוץ למחשב.
             </p>
           </div>
         </ng-template>

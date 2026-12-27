@@ -244,6 +244,7 @@
                                 [useGrouping]="false"
                                 inputStyleClass="stock-count-input">
                             </p-inputNumber>
+                            <small class="stock-count-diff" *ngIf="stockCount.isChanged(tool.id)">{{ stockCount.difference(tool.id) }}</small>
                         </div>
                         <ng-template #stockView>
                             <span class="font-bold" [class.text-danger]="(tool.quantityInStock ?? 0) <= (tool.minStockLevel ?? 0)">

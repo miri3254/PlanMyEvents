@@ -8,6 +8,7 @@ export interface BackupInfo {
   size_bytes: number;
   size_mb: number;
   last_modified: string | null;
+  last_auto_backup?: string | null;
   path: string;
 }
 

@@ -321,6 +321,12 @@ class EventCalculationService:
         self.db.query(ToolReservation).filter(ToolReservation.event_id == event_id).delete()
         self.db.flush()
 
+    def move_reservations(self, event: Event) -> None:
+        """The event moved to another date: its reservations go with it, same quantities."""
+        self.db.query(ToolReservation).filter(ToolReservation.event_id == event.id).update(
+            {ToolReservation.reserved_for_date: event.date}, synchronize_session=False)
+        self.db.flush()
+
     def rule_covered_ingredients(self, event: Event) -> set[tuple[int, int]]:
         """(dish_id, product_id) recipe lines that the dish's own active calculation rule
         already supplies — either the product it replaces or the product it computes.

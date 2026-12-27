@@ -5,6 +5,7 @@ Application-wide error classes and FastAPI exception handler.
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.utils.app_logging import logger
@@ -32,6 +33,21 @@ class ValidationError(AppException):
 class ConflictError(AppException):
     def __init__(self, detail: str = "פעולה סותרת"):
         super().__init__(409, detail)
+
+
+async def unexpected_error_middleware(request: Request, call_next):
+    """An unexpected failure answered from inside the CORS layer. Before, the browser could not read the
+    answer and the screens said 'אין חיבור לשרת'. The technical part goes to the log."""
+    try:
+        return await call_next(request)
+    except IntegrityError as exc:
+        logger.error(f"409 {request.method} {request.url.path}: {exc.orig}")
+        return JSONResponse(status_code=409, content={
+            "detail": "הנתונים לא נשמרו: חסר מידע חובה, או שיש קישור לפריט שכבר לא קיים."})
+    except Exception as exc:
+        logger.error(f"500 {request.method} {request.url.path}: {exc}", exc_info=True)
+        return JSONResponse(status_code=500, content={
+            "detail": "אירעה תקלה בשרת והפעולה לא הושלמה. הפרטים נרשמו ביומן."})
 
 
 async def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:

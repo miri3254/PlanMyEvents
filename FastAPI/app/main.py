@@ -4,6 +4,7 @@ PlanMyEvents — FastAPI application entry point.
 Creates tables, registers routers, and sets up global error handling.
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -30,15 +31,26 @@ from app.routers.receipts import router as receipts_router
 from app.routers.document_texts import router as document_texts_router
 from app.routers.serving_templates import router as serving_templates_router
 from app.routers.app_settings import router as app_settings_router
+from app.services.backup_service import daily_backup
 from app.services.unit_conversion_service import UnitConversionService
 from app.utils.errors import (
     AppException, RequestValidationError, StarletteHTTPException,
-    app_exception_handler, http_exception_handler, validation_exception_handler,
+    app_exception_handler, http_exception_handler, unexpected_error_middleware, validation_exception_handler,
 )
 from app.utils.app_logging import logger
 
 
 settings = get_settings()
+
+
+async def _daily_backups():
+    """At startup and then hourly: the first check of each day makes that day's backup."""
+    while True:
+        try:
+            await asyncio.to_thread(daily_backup, settings.DATABASE_URL)
+        except Exception as e:  # a full disk must not stop the app
+            logger.error(f"הגיבוי היומי נכשל: {e}", exc_info=True)
+        await asyncio.sleep(3600)
 
 
 @asynccontextmanager
@@ -62,8 +74,10 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
     
+    backups = asyncio.create_task(_daily_backups())
     logger.info("Application ready")
     yield
+    backups.cancel()
     # ── Shutdown ──────────────────────────────────────────────────────
     logger.info("Application shutting down")
 
@@ -74,6 +88,9 @@ app = FastAPI(
     version="2.0.0",
     lifespan=lifespan,
 )
+
+# Added before CORS, so CORS wraps it and its answers carry the headers the browser needs.
+app.middleware("http")(unexpected_error_middleware)
 
 # ── CORS ──────────────────────────────────────────────────────────────
 app.add_middleware(

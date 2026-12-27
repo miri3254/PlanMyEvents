@@ -2,7 +2,7 @@ import { RouterLink } from '@angular/router';
 import { ApiToolService } from '../../services/api-tool.service';
 import { ApiTool } from '../../core/models/api.models';
 import { TableSettingItem, TableclothProfile } from '../../models/menu.model';
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, takeUntil, take } from 'rxjs';
@@ -25,7 +25,6 @@ import { DividerModule } from 'primeng/divider';
 import { MessageService, ConfirmationService } from 'primeng/api';
 
 import { ApiMenuService } from '../../services/api-menu.service';
-import { ApiSaveCheckService } from '../../services/api-save-check.service';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiDishService } from '../../services/api-dish.service';
 import {
@@ -148,7 +147,6 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   private readonly destroy$ = new Subject<void>();
 
-  private readonly saveCheck = inject(ApiSaveCheckService);
 
   constructor(
     private readonly toolService: ApiToolService,
@@ -245,9 +243,7 @@ export class MenusComponent implements OnInit, OnDestroy {
   submitForm(): void {
     if (!this.isFormValid()) return;
 
-    this.saveCheck.confirmThen(this.confirmationService,
-      [{ kind: 'menu', item_id: this.menuFormMode === 'create' ? null : this.menuForm.id, name: this.menuForm.name }],
-      () => this.sendMenu());
+    this.sendMenu();  // the server refuses a name that another menu has
   }
 
   private sendMenu(): void {
@@ -257,10 +253,10 @@ export class MenusComponent implements OnInit, OnDestroy {
       const payload: MenuTemplateCreate = {
         table_setting_items: this.menuForm.tableSettingItems,
         name: this.menuForm.name,
-        description: this.menuForm.description || undefined,
+        description: this.menuForm.description?.trim() || null,
         min_guests: this.menuForm.minGuests,
-        base_price_per_guest: this.menuForm.basePricePerGuest ?? undefined,
-        real_dishes_extra_per_guest: this.menuForm.realDishesExtraPerGuest ?? undefined,
+        base_price_per_guest: this.menuForm.basePricePerGuest ?? null,
+        real_dishes_extra_per_guest: this.menuForm.realDishesExtraPerGuest ?? null,
         is_tray_menu: this.menuForm.isTrayMenu,
         kosher_type: this.menuForm.kosherType,
         tablecloth_profile: this.menuForm.calcProfile
@@ -293,10 +289,10 @@ export class MenusComponent implements OnInit, OnDestroy {
       const payload: MenuTemplateUpdate = {
         table_setting_items: this.menuForm.tableSettingItems,
         name: this.menuForm.name,
-        description: this.menuForm.description || undefined,
+        description: this.menuForm.description?.trim() || null,
         min_guests: this.menuForm.minGuests,
-        base_price_per_guest: this.menuForm.basePricePerGuest ?? undefined,
-        real_dishes_extra_per_guest: this.menuForm.realDishesExtraPerGuest ?? undefined,
+        base_price_per_guest: this.menuForm.basePricePerGuest ?? null,
+        real_dishes_extra_per_guest: this.menuForm.realDishesExtraPerGuest ?? null,
         is_tray_menu: this.menuForm.isTrayMenu,
         kosher_type: this.menuForm.kosherType,
         tablecloth_profile: this.menuForm.calcProfile

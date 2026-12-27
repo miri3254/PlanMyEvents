@@ -486,6 +486,7 @@ type EventFormState = {
       text-decoration: none;
       color: var(--foreground);
       font-weight: 600;
+      white-space: nowrap;
       transition: all 0.25s ease;
       border: 2px solid transparent;
     }

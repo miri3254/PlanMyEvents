@@ -27,6 +27,13 @@
 .wizard-page {
   // page padding / width come from the app shell (app.scss)
   direction: rtl;
+  display: flex;
+  flex-direction: column;
+}
+
+// The event's name comes first, above the drinks and desserts panels.
+.wizard-page > .wizard-header {
+  order: -1;
 }
 
 /* ============================================

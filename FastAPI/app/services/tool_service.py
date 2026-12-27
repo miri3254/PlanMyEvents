@@ -85,7 +85,7 @@ class ToolService:
     def merge_into(self, source_id: int, target_id: int) -> dict:
         """Fold a duplicate tool into the one that stays: its stock is added, every kit, dish, menu
         table setting, event row and reservation that used it now uses the kept tool, and the duplicate
-        is deleted (soft). Approved events' snapshots are not touched."""
+        is deleted (soft). Approved events keep their frozen amounts; only the tool they point at changes."""
         from app.models.calculation import (DishServingSetItem, EventCalculationSettings, EventManualToolRow,
                                             ServingTemplateItem, ToolReservation)
         from app.models.dish import ServingDish
@@ -141,12 +141,41 @@ class ToolService:
                 settings.event_tool_set_items = items
                 moved += 1
 
+        self._repoint_events(source_id, target_id)
         self.repo.soft_delete(source)
         self.audit.log("tool", source_id, AuditAction.DELETED.value)
         self.audit.log("tool", target_id, AuditAction.UPDATED.value)
         self.db.commit()
         logger.info(f"כלי אוחד: {source.name} (ID={source_id}) → {target.name} (ID={target_id}), {moved} קישורים")
         return {"success": True, "message": f'"{source.name}" אוחד לתוך "{target.name}"', "count": moved}
+
+    def _repoint_events(self, source_id: int, target_id: int) -> None:
+        """Approved events froze which tools they will take: from now on that is the kept tool, otherwise
+        its stock would never go down (and 'החזר מלאי' would return units to the deleted one)."""
+        from app.models.calculation import EventCalculationSnapshot
+        from app.models.event import Event
+
+        def moved(tools: dict | None) -> dict | None:
+            if not tools or str(source_id) not in tools:
+                return tools
+            result = {k: v for k, v in tools.items() if k != str(source_id)}
+            result[str(target_id)] = result.get(str(target_id), 0) + tools[str(source_id)]
+            return result
+
+        for event in self.db.query(Event).filter(Event.stock_plan.isnot(None)):
+            plan = dict(event.stock_plan or {})
+            if "tools" in plan:
+                plan["tools"] = moved(plan["tools"])
+            if plan.get("deducted"):
+                plan["deducted"] = {**plan["deducted"], "tools": moved(plan["deducted"].get("tools"))}
+            if plan != (event.stock_plan or {}):
+                event.stock_plan = plan
+        for snapshot in self.db.query(EventCalculationSnapshot).filter(
+                EventCalculationSnapshot.calculation_type == "tool_requirements"):
+            rows = [dict(row) for row in snapshot.payload or []]
+            if any(row.get("tool_id") == source_id for row in rows):
+                snapshot.payload = [{**row, "tool_id": target_id} if row.get("tool_id") == source_id else row for row in rows]
+        self.db.flush()
 
     # ── BULK ──────────────────────────────────────────────────────────
 

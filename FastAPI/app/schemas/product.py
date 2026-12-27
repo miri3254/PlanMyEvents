@@ -104,6 +104,7 @@ class ProductResponse(BaseModel):
 
     @staticmethod
     def from_model(product) -> "ProductResponse":
+        from app.services.cost_rules import package_price  # local: services import the schemas
         return ProductResponse(
             id=product.id,
             name=product.name,
@@ -112,7 +113,7 @@ class ProductResponse(BaseModel):
             unit=product.unit.value if hasattr(product.unit, "value") else str(product.unit),
             package_quantity=product.package_quantity,
             price_per_unit=product.price_per_unit,
-            estimated_price=product.estimated_price,
+            estimated_price=package_price(product),
             quantity_in_stock=product.quantity_in_stock,
             min_stock_level=product.min_stock_level,
             inventory_status=product.inventory_status,

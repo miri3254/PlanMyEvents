@@ -69,6 +69,21 @@ describe('ProductsComponent', () => {
     }));
   });
 
+  it('sends emptied text as empty, and the stock only when it was changed', () => {
+    const loaded = component.mapApiProductToProduct({ id: 9, name: 'קמח', category: 'יבשים', unit: 'יחידות', supplier: 'ספק', quantity_in_stock: 40 } as any);
+    component.products = [loaded];
+    mockProductService.updateProduct.and.returnValue(of({ id: 9 } as any));
+    component.product = { ...loaded, supplier: '' };
+    component.saveProduct();
+    const sent = mockProductService.updateProduct.calls.mostRecent().args[1];
+    expect(sent.supplier).toBeNull();
+    expect('quantity_in_stock' in sent).toBeFalse();
+    component.products = [loaded];
+    component.product = { ...loaded, quantityInStock: 41 };
+    component.saveProduct();
+    expect(mockProductService.updateProduct.calls.mostRecent().args[1].quantity_in_stock).toBe(41);
+  });
+
   it('loads drink classification and explicitly clears it when removed', () => {
     component.product = component.mapApiProductToProduct({ id: 9, name: 'מיץ', category: 'נוזלים', unit: 'יחידות', drink_type: 'orange_flavored' } as any);
     expect(component.product.drinkType).toBe('orange_flavored');

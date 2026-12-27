@@ -1563,15 +1563,25 @@ export class EventsComponent implements OnInit, OnDestroy {
     this.refreshHebrewSelectors(sanitized.year);
   }
 
+  /** The delete dialog also asks about stock that already went down for the event. */
+  deleteAsksForStock = false;
+  returnStockOnDelete = true;
+
   deleteEvent(event: Event, origin: 'list' | 'details'): void {
+    const otherMeals = (event.meals?.length || 0) > 1 ? ' רק הסעודה הזאת תימחק, ושאר הסעודות יישארו.' : '';
+    const taken = !!event.stockDeductedAt;
+    this.returnStockOnDelete = taken;
+    this.deleteAsksForStock = taken;
     this.confirmationService.confirm({
       header: 'מחיקת אירוע',
-      message: `האם למחוק את האירוע "${event.name}"?`,
+      message: `האם למחוק את האירוע "${event.name}"?${otherMeals}`,
       icon: 'pi pi-trash',
       acceptLabel: 'מחק',
-      rejectLabel: 'בטל',
+      rejectLabel: 'ביטול',
+      reject: () => { this.deleteAsksForStock = false; },
       accept: () => {
-        this.eventService.deleteEvent(event.id).subscribe({
+        this.deleteAsksForStock = false;
+        this.eventService.deleteEvent(event.id, taken && this.returnStockOnDelete).subscribe({
           next: () => {
             // Remove from local array
             this.events = this.events.filter(e => e.id !== event.id);
@@ -1585,7 +1595,7 @@ export class EventsComponent implements OnInit, OnDestroy {
             this.messageService.add({
               severity: 'success',
               summary: 'אירוע נמחק',
-              detail: `${event.name} הוסר מהמערכת`
+              detail: `${event.name} הוסר מהמערכת${taken && this.returnStockOnDelete ? ', והמלאי שלו הוחזר' : ''}`
             });
           },
           error: (error: any) => {
@@ -1705,8 +1715,8 @@ export class EventsComponent implements OnInit, OnDestroy {
       .filter(o => o.name?.trim() || o.phone?.trim() || o.email?.trim())
       .map((o, i) => ({
         name: o.name?.trim() || '',
-        phone: o.phone?.trim() || undefined,
-        email: o.email?.trim() || undefined,
+        phone: o.phone?.trim() || null,
+        email: o.email?.trim() || null,
         order: i
       }));
   }
@@ -1740,11 +1750,11 @@ export class EventsComponent implements OnInit, OnDestroy {
       event_category: this.eventForm.eventCategory,
       menu_type: this.eventForm.menuType,
       date: this.formatDateForAPI(this.eventForm.eventDate),
-      event_time: this.eventForm.eventTime?.trim() || undefined,
+      event_time: this.eventForm.eventTime?.trim() || null,
       guest_count: this.eventForm.guestCount,
       notes: this.eventForm.notes,
-      address: this.eventForm.address || undefined,
-      city: this.eventForm.city || undefined,
+      address: this.eventForm.address || null,
+      city: this.eventForm.city || null,
       owners: isCreate ? (owners.length ? owners : undefined) : owners,
       ...this.buildDeliveryPayload() // includes is_real_dishes + dishware_type
     };
@@ -1807,7 +1817,8 @@ export class EventsComponent implements OnInit, OnDestroy {
       message: [`האם לעדכן את סטטוס האירוע ל"${this.selectedStatus}"?`, ...extra].join('<br>'),
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'עדכן',
-      rejectLabel: 'בטל',
+      rejectLabel: 'ביטול',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.persistStatusChange(),
       reject: () => { this.selectedStatus = this.selectedEvent?.status ?? null; }
     });
@@ -1956,6 +1967,10 @@ export class EventsComponent implements OnInit, OnDestroy {
       detail: 'קובץ הוראות למלצר נפתח בחלון חדש'
     });
   }
+
+  get plainPrint(): boolean { return this.eventService.plainPrint; }
+
+  setPlainPrint(plain: boolean): void { this.eventService.plainPrint = plain; }
 
   /** Item 13: one document for every meal of the event (one delivery). */
   printAllMeals(event: Event, kind: 'packing' | 'waiter'): void {
@@ -2334,11 +2349,13 @@ export class EventsComponent implements OnInit, OnDestroy {
     };
   }
 
+  /** Nearest event first; past events come after the coming ones, latest first. */
   private compareEventsForList(a: Event, b: Event): number {
-    const dateDiff = this.startOfDay(this.toDate(b.date)).getTime() - this.startOfDay(this.toDate(a.date)).getTime();
-    if (dateDiff !== 0) {
-      return dateDiff;
-    }
+    const today = this.startOfToday().getTime();
+    const dayA = this.startOfDay(this.toDate(a.date)).getTime();
+    const dayB = this.startOfDay(this.toDate(b.date)).getTime();
+    if ((dayA < today) !== (dayB < today)) return dayA < today ? 1 : -1;
+    if (dayA !== dayB) return dayA < today ? dayB - dayA : dayA - dayB;
 
     return this.compareEventsByDaySequence(a, b);
   }
@@ -2769,30 +2786,30 @@ export class EventsComponent implements OnInit, OnDestroy {
       .map(box => ({
         box_type: box.boxType.trim(),
         quantity: box.quantity || 1,
-        notes: box.notes?.trim() || undefined
+        notes: box.notes?.trim() || null
       }));
 
     return {
       is_real_dishes: this.eventForm.dishwareType === this.dishwareTypeOptions[0].value,
-      venue_name: this.eventForm.venueName?.trim() || undefined,
+      venue_name: this.eventForm.venueName?.trim() || null,
       floor: this.eventForm.floor,
       has_elevator: this.eventForm.hasElevator,
-      access_code: this.eventForm.accessCode?.trim() || undefined,
-      onsite_contact_name: this.eventForm.onsiteContactName?.trim() || undefined,
-      onsite_contact_phone: this.eventForm.onsiteContactPhone?.trim() || undefined,
-      hall_owner_name: this.eventForm.hallOwnerName?.trim() || undefined,
-      hall_owner_phone: this.eventForm.hallOwnerPhone?.trim() || undefined,
+      access_code: this.eventForm.accessCode?.trim() || null,
+      onsite_contact_name: this.eventForm.onsiteContactName?.trim() || null,
+      onsite_contact_phone: this.eventForm.onsiteContactPhone?.trim() || null,
+      hall_owner_name: this.eventForm.hallOwnerName?.trim() || null,
+      hall_owner_phone: this.eventForm.hallOwnerPhone?.trim() || null,
       seating_sides: this.eventForm.seatingSides
         .filter(side => side.side?.trim() || side.places)
         .map(side => ({ side: side.side?.trim() || '', places: side.places ?? null, arrangement: side.arrangement?.trim() || '' })),
       has_nearby_parking: this.eventForm.hasNearbyParking,
       has_back_entrance: this.eventForm.hasBackEntrance,
       requires_carts: this.eventForm.requiresCarts,
-      access_notes: this.eventForm.accessNotes?.trim() || undefined,
+      access_notes: this.eventForm.accessNotes?.trim() || null,
       dishware_type: this.eventForm.dishwareType,
-      delivery_contents_notes: this.eventForm.deliveryContentsNotes?.trim() || undefined,
-      last_minute_items: this.eventForm.lastMinuteItems?.trim() || undefined,
-      equipment_dropoff_location: this.eventForm.equipmentDropoffLocation?.trim() || undefined,
+      delivery_contents_notes: this.eventForm.deliveryContentsNotes?.trim() || null,
+      last_minute_items: this.eventForm.lastMinuteItems?.trim() || null,
+      equipment_dropoff_location: this.eventForm.equipmentDropoffLocation?.trim() || null,
       check_refrigerator: this.eventForm.checkRefrigerator,
       check_freezer: this.eventForm.checkFreezer,
       check_hot_plate: this.eventForm.checkHotPlate,
@@ -2803,7 +2820,7 @@ export class EventsComponent implements OnInit, OnDestroy {
       count_boxes: this.eventForm.countBoxes,
       check_drinks: this.eventForm.checkDrinks,
       check_rolls: this.eventForm.checkRolls,
-      delivery_special_notes: this.eventForm.deliverySpecialNotes?.trim() || undefined,
+      delivery_special_notes: this.eventForm.deliverySpecialNotes?.trim() || null,
       selected_delivery_note_template_ids: this.eventForm.selectedDeliveryNoteTemplateIds || [],
       driver_texts: this.eventForm.driverTexts || {},
       boxes

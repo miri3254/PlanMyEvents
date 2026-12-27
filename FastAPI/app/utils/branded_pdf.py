@@ -17,7 +17,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import (
-    BaseDocTemplate, Frame, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
+    BaseDocTemplate, CondPageBreak, Frame, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
 )
 from xml.sax.saxutils import escape
 
@@ -36,6 +36,7 @@ ZEBRA = HexColor("#fffaf4")
 SIDE = 64
 FIRST_FRAME = (SIDE, 140, PAGE_W - 2 * SIDE, PAGE_H - 140 - 192)
 OTHER_FRAME = (SIDE, 48, PAGE_W - 2 * SIDE, PAGE_H - 48 - 140)
+PLAIN_FRAME = (SIDE, 44, PAGE_W - 2 * SIDE, PAGE_H - 44 - 36)
 CONTENT_W = PAGE_W - 2 * SIDE
 
 
@@ -111,10 +112,28 @@ def _letterhead(first: bool):
     return draw
 
 
-def build(flowables: list, footer_text: str = "") -> BytesIO:
+def _plain_page(canvas, doc):
+    """Ink-saving page: no coloured letterhead, only the page number and the document name."""
+    canvas.saveState()
+    canvas.setFont("HebrewRegular", 8)
+    canvas.setFillColor(MUTED)
+    canvas.drawCentredString(PAGE_W / 2, 28, f"{doc.page}")
+    footer = getattr(doc, "footer_text", "")
+    if footer:
+        canvas.drawRightString(PAGE_W - SIDE, 28, _bidi(footer))
+    canvas.restoreState()
+
+
+def build(flowables: list, footer_text: str = "", plain: bool = False) -> BytesIO:
     buffer = BytesIO()
     doc = BaseDocTemplate(buffer, pagesize=A4, leftMargin=0, rightMargin=0, topMargin=0, bottomMargin=0)
     doc.footer_text = footer_text
+    if plain:
+        doc.addPageTemplates([PageTemplate(id="other", onPage=_plain_page, frames=[
+            Frame(*PLAIN_FRAME, id="p", leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)])])
+        doc.build(list(flowables))
+        buffer.seek(0)
+        return buffer
     doc.addPageTemplates([
         PageTemplate(id="first", frames=[Frame(*FIRST_FRAME, id="f1", leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)],
                      onPage=_letterhead(True)),
@@ -229,9 +248,10 @@ def numbered(items: Sequence[str]) -> list:
     return [rtl(f"{i}. {text}", styles()["body"], CONTENT_W) for i, text in enumerate(items, start=1)]
 
 
-def titled(heading: str, *parts) -> KeepTogether:
-    """Section heading kept on the same page as the start of its content."""
-    return KeepTogether([section(heading), gap(3), *parts])
+def titled(heading: str, *parts) -> list:
+    """Section heading kept on the same page as the start of its content. A long table goes on to the next
+    page, instead of moving there whole and leaving most of a page empty."""
+    return [CondPageBreak(110), section(heading), gap(3), *parts]
 
 
 def block(*parts) -> KeepTogether:

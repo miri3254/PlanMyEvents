@@ -379,7 +379,7 @@
       <p-tabs [value]="activeDetailTab" class="event-detail-tabs">
         <p-tablist>
           <p-tab value="overview"><i class="pi pi-info-circle ml-2"></i> סיכום האירוע</p-tab>
-          <p-tab value="calculations"><i class="pi pi-calculator ml-2"></i> חישובי כמויות</p-tab>
+          <p-tab value="calculations" [disabled]="selectedEvent.status === 'הסתיים'"><i class="pi pi-calculator ml-2"></i> חישובי כמויות</p-tab>
           <p-tab value="edit"><i class="pi pi-pencil ml-2"></i> עריכת פרטים</p-tab>
         </p-tablist>
         <p-tabpanels>
@@ -565,6 +565,8 @@
             <small class="status-hint" *ngIf="!selectedEvent.dishes || selectedEvent.dishes.length === 0">
               <i class="pi pi-info-circle"></i> הוראות הגשה, רשימת אריזה ורשימת קניות זמינים אחרי בחירת מנות.
             </small>
+            <label class="ov-plain-print"><input type="checkbox" [ngModel]="plainPrint" (ngModelChange)="setPlainPrint($event)">
+              הדפסה חסכונית, בלי רקע צבעוני</label>
             <div class="ov-docs">
               <button type="button" class="ov-doc" (click)="generateDeliverySheetPdf(selectedEvent)">
                 <i class="pi pi-truck"></i><span>דף מוביל הלוך</span></button>
@@ -596,7 +598,7 @@
           <p-tabpanel value="calculations">
       <section class="calculation-panel">
         <div class="calculation-header">
-          <div><h3>חישובי אירוע</h3><small *ngIf="calculationSummary?.has_approved_snapshot">Snapshot מאושר</small></div>
+          <div><h3>חישובי אירוע</h3><small *ngIf="calculationSummary?.has_approved_snapshot">הכמויות והמחירים נשמרו באישור האירוע</small></div>
           <p-button label="חשב מחדש" icon="pi pi-refresh" size="small" [loading]="calculationLoading"
             (onClick)="recalculateSelectedEvent()"></p-button>
         </div>
@@ -811,7 +813,7 @@
                   <label>שעת האירוע <app-field-hints [hints]="timeHints"></app-field-hints></label>
                   <span class="time-input">
                     <i class="pi pi-clock"></i>
-                    <input pInputText [(ngModel)]="eventForm.eventTime" list="event-time-options" placeholder="18:00 או טקסט חופשי" />
+                    <input pInputText [(ngModel)]="eventForm.eventTime" list="event-time-options" placeholder="18:00" />
                   </span>
                   <datalist id="event-time-options">
                     <option *ngFor="let time of timeSuggestions" [value]="time"></option>
@@ -1118,7 +1120,17 @@
   </p-dialog>
 
   <p-toast position="top-right"></p-toast>
-  <p-confirmDialog></p-confirmDialog>
+  <p-confirmDialog>
+    <ng-template #message let-message>
+      <i *ngIf="message.icon" [class]="'p-confirmdialog-icon ' + message.icon"></i>
+      <div class="confirm-text">
+        <span class="p-confirmdialog-message" [innerHTML]="message.message"></span>
+        <label class="confirm-stock" *ngIf="deleteAsksForStock">
+          <input type="checkbox" [(ngModel)]="returnStockOnDelete"> להחזיר למלאי את מה שכבר ירד בשביל האירוע
+        </label>
+      </div>
+    </ng-template>
+  </p-confirmDialog>
 </div>
 
 <p-dialog header="סעודה נוספת לאירוע" [(visible)]="mealDialogVisible" [modal]="true" [style]="{ width: '30rem' }" [draggable]="false" appendTo="body">

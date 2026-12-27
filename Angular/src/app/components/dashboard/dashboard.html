@@ -86,9 +86,9 @@
       <span class="kpi-label">עלויות</span>
       <span class="kpi-value">{{ formatCurrency(profitability.total_cost) }}</span>
       <div class="kpi-meter">
-        <span [style.width.%]="clampPercent(100 - profitability.profit_margin_percent)"></span>
+        <span [style.width.%]="hasRevenue ? clampPercent(100 - profitability.profit_margin_percent) : 0"></span>
       </div>
-      <span class="kpi-foot">{{ formatPercent(100 - profitability.profit_margin_percent) }} מההכנסות</span>
+      <span class="kpi-foot">{{ hasRevenue ? formatPercent(100 - profitability.profit_margin_percent) + ' מההכנסות' : 'אין עדיין הכנסות' }}</span>
     </article>
 
     <article class="kpi kpi-profit">
@@ -110,13 +110,14 @@
     <article class="kpi kpi-margin">
       <div class="kpi-top">
         <span class="kpi-icon"><i class="pi pi-percentage"></i></span>
-        <span class="margin-pill" [ngClass]="'sev-' + getMarginSeverity(profitability.profit_margin_percent)">
+        <span class="margin-pill" *ngIf="hasRevenue" [ngClass]="'sev-' + getMarginSeverity(profitability.profit_margin_percent)">
           {{ getMarginLabel(profitability.profit_margin_percent) }}
         </span>
       </div>
       <span class="kpi-label">אחוז רווחיות</span>
       <div class="ring-row">
-        <span class="kpi-value">{{ formatPercent(profitability.profit_margin_percent) }}</span>
+        <span class="kpi-value" *ngIf="hasRevenue; else noRevenue">{{ formatPercent(profitability.profit_margin_percent) }}</span>
+        <ng-template #noRevenue><span class="kpi-foot">אין עדיין הכנסות בתקופה הזאת</span></ng-template>
         <svg class="ring" viewBox="0 0 36 36" aria-hidden="true">
           <circle class="ring-track" cx="18" cy="18" r="15.9"></circle>
           <circle class="ring-fill" *ngIf="profitability.profit_margin_percent > 0" cx="18" cy="18" r="15.9"
@@ -304,7 +305,7 @@
             <i class="pi pi-exclamation-triangle"></i>
             <span class="an">{{ item.name }}</span>
             <span class="aq" *ngIf="item.min_stock_level; else qtyOnly">{{ item.quantity_in_stock | number:'1.0-2' }} / {{ item.min_stock_level | number:'1.0-2' }}</span>
-            <ng-template #qtyOnly><span class="aq out">{{ item.quantity_in_stock > 0 ? (item.quantity_in_stock | number:'1.0-2') : 'אזל' }}</span></ng-template>
+            <ng-template #qtyOnly><span class="aq out">{{ item.quantity_in_stock ? (item.quantity_in_stock | number:'1.0-2') : 'אזל' }}</span></ng-template>
           </li>
         </ul>
 

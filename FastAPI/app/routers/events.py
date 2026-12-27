@@ -29,21 +29,23 @@ from app.schemas.event import (
     EventPricePreviewResponse,
     ShoppingListResponse, EquipmentListResponse,
 )
+from app.core.enums import EventStatus
 from app.schemas.common import SuccessResponse, BulkOperationResponse
 from app.models.event import DeliveryNoteTemplate, Event
 from app.utils.pdf_generator import generate_shopping_pdf
+from app.utils.errors import AppException
 from app.utils.validation_messages import with_reason
 from app.services.event_documents_service import EventDocumentsService
 
 router = APIRouter(prefix="/events", tags=["events"])
 
-def _branded_pdf_response(event_id: int, db: Session, render, prefix: str) -> StreamingResponse:
+def _branded_pdf_response(event_id: int, db: Session, render, prefix: str, plain: bool = False) -> StreamingResponse:
     """Branded event documents (caterer instructions 2026-11); data comes from the calculation service."""
     event = db.query(Event).filter(Event.id == event_id, Event.is_deleted == False).first()  # noqa: E712
     if not event:
         raise HTTPException(status_code=404, detail="אירוע לא נמצא")
     try:
-        buffer = render(EventDocumentsService(db), event)
+        buffer = render(EventDocumentsService(db, plain), event)
     except FileNotFoundError as e:
         raise HTTPException(status_code=500, detail=with_reason("שגיאה בהגדרת פונט", e))
     date_part = event.date.strftime("%d-%m-%Y") if event.date else ""
@@ -141,8 +143,8 @@ def update_event(event_id: int, data: EventUpdate, svc: EventService = Depends(_
 
 
 @router.delete("/{event_id}", response_model=SuccessResponse)
-def delete_event(event_id: int, svc: EventService = Depends(_svc)):
-    return svc.delete_event(event_id)
+def delete_event(event_id: int, restore_stock: bool = False, svc: EventService = Depends(_svc)):
+    return svc.delete_event(event_id, restore_stock)
 
 
 # ── Status ────────────────────────────────────────────────────────────
@@ -244,6 +246,27 @@ def _calculation_event(event_id: int, db: Session) -> Event:
     return event
 
 
+def _save_calculation_change(event_id: int, db: Session, change) -> EventCalculationSummary:
+    """One path for every change on the calculations screen. An approved event (Q045) is frozen again
+    with its new quantities, reservations and stock use; approved prices stay. A completed one is closed."""
+    event = _calculation_event(event_id, db)
+    service = EventService(db)
+    if service._is_status(event, EventStatus.COMPLETED):
+        raise AppException(400, "לא ניתן לשנות אירוע שהסתיים (המלאי כבר הורד).")
+    calculations = EventCalculationService(db)
+    change(calculations)
+    service._recalc_total(event)
+    approved = service._is_status(event, EventStatus.APPROVED)
+    if approved:
+        service._refresh_approved_snapshot(event)
+    db.commit()
+    db.refresh(event)
+    summary = calculations.summarize(event, use_snapshot=False)
+    if approved:
+        summary.warnings = ["האירוע מאושר: הכמויות והשריונים עודכנו, המחירים נשארו כפי שאושרו.", *summary.warnings]
+    return summary
+
+
 @router.get("/{event_id}/calculations/summary", response_model=EventCalculationSummary)
 def get_calculation_summary(event_id: int, db: Session = Depends(get_db)):
     event = _calculation_event(event_id, db)
@@ -256,22 +279,7 @@ def update_calculation_settings(
     data: EventCalculationSettingsUpdate,
     db: Session = Depends(get_db),
 ):
-    event = _calculation_event(event_id, db)
-    calculations = EventCalculationService(db)
-    calculations.update_settings(event_id, data)
-    service = EventService(db)
-    service._recalc_total(event)
-    # Approved event (Q045): re-freeze quantities + reservations so screen and documents use the
-    # new settings (e.g. tablecloth split); approved prices stay. Completed events are not touched.
-    approved = calculations._is_approved_or_later(event) and str(getattr(event.status, "value", event.status)) == "מאושר"
-    if approved:
-        service._refresh_approved_snapshot(event)
-    db.commit()
-    db.refresh(event)
-    summary = calculations.summarize(event, use_snapshot=False)
-    if approved:
-        summary.warnings = ["האירוע מאושר: הכמויות והשריונים עודכנו, המחירים נשארו כפי שאושרו.", *summary.warnings]
-    return summary
+    return _save_calculation_change(event_id, db, lambda calc: calc.update_settings(event_id, data))
 
 
 @router.get("/{event_id}/calculations/dish-serving-selections")
@@ -295,11 +303,7 @@ def update_dish_serving_selections(
     data: EventDishServingSelectionsRequest,
     db: Session = Depends(get_db),
 ):
-    event = _calculation_event(event_id, db)
-    calculations = EventCalculationService(db)
-    calculations.replace_serving_selections(event_id, data.selections)
-    db.commit()
-    return calculations.summarize(event)
+    return _save_calculation_change(event_id, db, lambda calc: calc.replace_serving_selections(event_id, data.selections))
 
 
 @router.get("/{event_id}/calculations/manual-tools")
@@ -316,11 +320,7 @@ def update_manual_tools(
     data: EventManualToolRowsRequest,
     db: Session = Depends(get_db),
 ):
-    event = _calculation_event(event_id, db)
-    calculations = EventCalculationService(db)
-    calculations.replace_manual_tools(event_id, data.rows)
-    db.commit()
-    return calculations.summarize(event)
+    return _save_calculation_change(event_id, db, lambda calc: calc.replace_manual_tools(event_id, data.rows))
 
 
 @router.post("/{event_id}/calculations/recalculate", response_model=EventCalculationSummary)
@@ -342,25 +342,25 @@ def get_equipment_list(event_id: int, svc: EventService = Depends(_svc)):
 
 
 @router.get("/{event_id}/delivery-sheet/pdf")
-def get_delivery_sheet_pdf(event_id: int, db: Session = Depends(get_db)):
+def get_delivery_sheet_pdf(event_id: int, plain: bool = False, db: Session = Depends(get_db)):
     """דף מוביל הלוך: פרטים, בדיקה לפני יציאה ובהגעה, חמשת שלבי ההובלה, אישור מסירה."""
-    return _branded_pdf_response(event_id, db, lambda svc, e: svc.delivery_sheet_pdf(e), "delivery_out")
+    return _branded_pdf_response(event_id, db, lambda svc, e: svc.delivery_sheet_pdf(e), "delivery_out", plain)
 
 
 @router.get("/{event_id}/return-sheet/pdf")
-def get_return_sheet_pdf(event_id: int, db: Session = Depends(get_db)):
+def get_return_sheet_pdf(event_id: int, plain: bool = False, db: Session = Depends(get_db)):
     """דף מוביל חזור: מה אמור לחזור לקייטרינג + הוראות החזרה."""
-    return _branded_pdf_response(event_id, db, lambda svc, e: svc.return_sheet_pdf(e), "delivery_return")
+    return _branded_pdf_response(event_id, db, lambda svc, e: svc.return_sheet_pdf(e), "delivery_return", plain)
 
 @router.get("/{event_id}/waiter-pdf")
-def get_waiter_pdf(event_id: int, all_meals: bool = False, db: Session = Depends(get_db)):
+def get_waiter_pdf(event_id: int, all_meals: bool = False, plain: bool = False, db: Session = Depends(get_db)):
     """הוראות הגשה ועריכה למלצר: אולם, צדדים, עריכה, מנות עם כלים/סכו"ם/תוספות, מוצרים נלווים."""
-    return _branded_pdf_response(event_id, db, lambda svc, e: svc.serving_instructions_pdf(e, all_meals), "serving_instructions")
+    return _branded_pdf_response(event_id, db, lambda svc, e: svc.serving_instructions_pdf(e, all_meals), "serving_instructions", plain)
 
 @router.get("/{event_id}/catering-pdf")
-def get_catering_pdf(event_id: int, all_meals: bool = False, db: Session = Depends(get_db)):
+def get_catering_pdf(event_id: int, all_meals: bool = False, plain: bool = False, db: Session = Depends(get_db)):
     """רשימת אריזה (מחליפה את "סיכום אירוע"): אוכל, נלווים, מפות, כלים, ספייר, כלי מלצר, תוספות."""
-    return _branded_pdf_response(event_id, db, lambda svc, e: svc.packing_list_pdf(e, all_meals), "packing_list")
+    return _branded_pdf_response(event_id, db, lambda svc, e: svc.packing_list_pdf(e, all_meals), "packing_list", plain)
 
 @router.get("/{event_id}/shopping-pdf")
 def get_shopping_pdf(event_id: int, svc: EventService = Depends(_svc), db: Session = Depends(get_db)):

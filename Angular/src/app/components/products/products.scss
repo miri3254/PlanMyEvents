@@ -1065,3 +1065,19 @@
         }
     }
 }
+
+::ng-deep .stock-count-cell .stock-count-diff {
+  display: block;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+::ng-deep .no-price {
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+}
+
+::ng-deep button.filter-stat-card.missing-price {
+  font: inherit;
+  cursor: pointer;
+}

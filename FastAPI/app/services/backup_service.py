@@ -5,6 +5,7 @@ Performs WAL checkpoint before copying the DB file.
 """
 
 import shutil
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 
@@ -14,6 +15,38 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.utils.app_logging import logger
+
+
+AUTO_PREFIX = "auto_"
+AUTO_KEEP = 14  # newest automatic backups kept; backups made by hand or by scripts are never removed
+
+
+def daily_backup(database_url: str, today: datetime | None = None) -> Path | None:
+    """One consistent copy of the database per day. Returns the new file, or None when nothing was needed."""
+    if not database_url.startswith("sqlite:///") or ":memory:" in database_url:
+        return None
+    source = Path(database_url.replace("sqlite:///", "", 1))
+    if not source.is_file():
+        return None
+    folder = source.parent / "backups"
+    folder.mkdir(exist_ok=True)
+    target = folder / f"{AUTO_PREFIX}{(today or datetime.now()):%Y%m%d}.db"
+    if target.exists():
+        return None
+    # Written under another name first, so a copy that stopped half way is never taken for a backup.
+    partial = target.with_suffix(".partial")
+    partial.unlink(missing_ok=True)
+    src, dst = sqlite3.connect(source), sqlite3.connect(partial)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    partial.replace(target)
+    for old in sorted(folder.glob(f"{AUTO_PREFIX}*.db"))[:-AUTO_KEEP]:
+        old.unlink()
+    logger.info(f"גיבוי יומי נוצר: {target}")
+    return target
 
 
 class BackupService:
@@ -95,7 +128,13 @@ class BackupService:
             "size_mb": round(stat.st_size / (1024 * 1024), 2),
             "last_modified": datetime.fromtimestamp(stat.st_mtime).isoformat(),
             "path": str(db_path),
+            "last_auto_backup": self._last_auto_backup(db_path),
         }
+
+    @staticmethod
+    def _last_auto_backup(db_path: Path) -> str | None:
+        files = sorted((db_path.parent / "backups").glob(f"{AUTO_PREFIX}*.db"))
+        return datetime.fromtimestamp(files[-1].stat().st_mtime).isoformat() if files else None
 
     def download_backup(self):
         """Return the database file for download."""
