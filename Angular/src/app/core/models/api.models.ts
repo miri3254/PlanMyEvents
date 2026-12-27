@@ -853,6 +853,7 @@ export interface EventCalculationSummary {
   table_count: number;
   production_cost?: number | null;
   disposable_tools_cost?: number;   // part of production_cost
+  desserts_cost?: number;           // part of production_cost
   estimated_profit?: number | null;
   revenue?: number | null;
   table_formula_label?: string | null;

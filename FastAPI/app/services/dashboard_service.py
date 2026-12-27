@@ -212,9 +212,11 @@ class DashboardService:
         
         # Disposable tools (user 2026-12-09); real tools are a client surcharge, not a cost here.
         try:
-            equipment_cost = EventCalculationService(self.db).summarize(event).disposable_tools_cost or 0.0
+            summary = EventCalculationService(self.db).summarize(event)
+            equipment_cost = summary.disposable_tools_cost or 0.0
+            food_cost += summary.desserts_cost or 0.0  # user 2026-12-27
         except Exception as error:  # never break the dashboard on one event's calculation
-            logger.warning(f"Dashboard: disposable cost of event {event.id} unavailable: {error}")
+            logger.warning(f"Dashboard: disposable and dessert cost of event {event.id} unavailable: {error}")
             equipment_cost = 0.0
         
         total_cost = food_cost + equipment_cost

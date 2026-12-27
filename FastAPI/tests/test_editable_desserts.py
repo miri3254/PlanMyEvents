@@ -1,7 +1,7 @@
 """Desserts edited in Settings and chosen per event (user 2026-12-26)."""
 import pytest
 
-from tests.test_deep_crud_flows import assert_ok, client, create_event, create_product  # noqa: F401 - shared client
+from tests.test_deep_crud_flows import assert_ok, client, create_event, create_menu_template, create_product  # noqa: F401 - shared client
 from app.services import dessert_rules
 from app.core.enums import UnitType
 
@@ -166,3 +166,41 @@ def test_completed_event_is_closed_and_unknown_event_is_404(client):
     _status(client, e["id"], "מאושר")
     _status(client, e["id"], "הסתיים")
     assert client.put(f"/api/events/{e['id']}/calculations/desserts", json={"enabled": True}).status_code == 400
+
+
+def _summary(client, event_id):
+    return assert_ok(client.get(f"/api/events/{event_id}/calculations/summary"), 200)
+
+
+def test_dessert_cost_lowers_the_profit_and_not_the_price(client):
+    """User 2026-12-27: desserts are charged inside the per-guest price, and their cost counts in the profit."""
+    priced = create_product(client, name="cost-mousse", unit=UnitType.UNIT.value, price_per_unit=3, quantity_in_stock=500)
+    free = create_product(client, name="cost-unknown", unit=UnitType.UNIT.value, price_per_unit=0, estimated_price=0)
+    _save(client, per_guest=1, items=[{"name": "מוס יקר", "product_id": priced["id"]}, {"name": "בלי מחיר", "product_id": free["id"]}])
+    create_menu_template(client, name="dessert-cost-menu")
+    e = create_event(client, name="dessert-cost", guest_count=80, menu_type="dessert-cost-menu")
+    before, price = _summary(client, e["id"]), _price(client, e["id"])
+    after = _choose(client, e["id"])
+    assert after["desserts_cost"] == 40 * 3 and _price(client, e["id"]) == price  # counted although fully in stock
+    assert after["production_cost"] == (before["production_cost"] or 0) + 120
+    assert after["estimated_profit"] == after["revenue"] - after["production_cost"]
+    assert any("בלי מחיר" in w and "לא נכנסה לרווח" in w for w in after["warnings"])
+
+    _status(client, e["id"], "מאושר")
+    assert_ok(client.put(f"/api/products/{priced['id']}", json={"price_per_unit": 10}), 200)
+    approved = _summary(client, e["id"])
+    assert approved["desserts_cost"] == 120 and approved["production_cost"] == after["production_cost"]
+
+    from tests.test_deep_crud_flows import TestingSession
+    from app.models.event import Event
+    from app.services.dashboard_service import DashboardService
+    with TestingSession() as db:
+        row = DashboardService(db)._calculate_event_profitability(db.get(Event, e["id"]))
+    assert row["food_cost"] == 120 and row["total_cost"] == approved["production_cost"]
+
+
+def test_no_dessert_cost_when_desserts_are_off(client):
+    create_product(client, name="מקרונים", unit=UnitType.UNIT.value, price_per_unit=2)
+    e = create_event(client, name="dessert-cost-off", guest_count=80)
+    assert _choose(client, e["id"])["desserts_cost"] == 60  # matched by name: 30 × 2
+    assert _choose(client, e["id"], enabled=False)["desserts_cost"] == 0

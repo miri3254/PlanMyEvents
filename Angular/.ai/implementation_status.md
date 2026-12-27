@@ -65,7 +65,7 @@ Proposal (not approved): `docs/catering-todo/inventory-simplification-review.md`
 ## Open business decisions (ask; never invent)
 - O01 Tablecloths: base/rounding/spare DECIDED (task 21); shape split (rect/square) still open.
 - O02 Stock unit for salad/rice/sauce/kugel and relation to a person portion; live-salad default units decided 2026-11-23: vegetables kg, leafy greens/mushrooms packages; configurable. Carrots/potatoes packages when configured.
-- O03 Desserts: types, amounts and client price are editable in Settings (2026-12-26). Open: whether dessert cost joins production cost.
+- O03 Desserts: types, amounts and client price are editable in Settings (2026-12-26). Dessert cost is part of production cost (2026-12-27).
 - O04 2026-11-23: serving mode per menu/event, dedicated linked vessels; double transparent bowl = one named tool; optional sweet potato/salad is manual gift. Two kugel types remain unresolved. Salt shakers/booklets excluded from automatic calculation.
 - O05 "One spare" = unit or package; meaning of "per dish"; general item quantities.
 - O06 Fees: workbook 2.74%/3.87%×1.18 vs email 2.75%/3.90% incl.; base and whether it replaces the clearing fee.

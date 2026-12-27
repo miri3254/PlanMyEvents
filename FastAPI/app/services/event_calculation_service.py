@@ -153,6 +153,7 @@ class EventCalculationService:
             frozen_tools = self._price_disposable_tools(
                 self._refresh_tool_stock(event, snapshots.get("tool_requirements", []), live), reprice=False)
             self._add_disposable_cost(operational_summary, frozen_tools)
+            self._add_dessert_cost(operational_summary, snapshots.get("formula_trace", []))
             return EventCalculationSummary(
                 event_id=event.id,
                 event_name=event.name,
@@ -191,6 +192,7 @@ class EventCalculationService:
         warnings.extend(row.details["unit_warning"] for row in product_requirements if (row.details or {}).get("unit_warning"))
         tool_requirements = self._price_disposable_tools(self._enrich_tool_requirements(event, tool_requirements))
         self._add_disposable_cost(operational_summary, tool_requirements)
+        self._add_dessert_cost(operational_summary, trace)
 
         return EventCalculationSummary(
             event_id=event.id,
@@ -224,14 +226,26 @@ class EventCalculationService:
             row.details = {**(row.details or {}), "disposable_cost": True}
         return rows
 
+    @classmethod
+    def _add_dessert_cost(cls, summary: dict[str, Any], trace: list[dict[str, Any]]) -> None:
+        """User 2026-12-27: what the desserts cost the caterer is a production cost, also when the client
+        pays for them inside the menu price. Read from the trace, so an approved event keeps its cost."""
+        cost = round(sum(row.get("cost") or 0 for row in trace if row.get("type") == "desserts"), 2)
+        summary["desserts_cost"] = cost
+        cls._add_to_production_cost(summary, cost)
+
     @staticmethod
-    def _add_disposable_cost(summary: dict[str, Any], rows: list[CalculationRequirement]) -> None:
-        cost = round(sum(row.estimated_price or 0 for row in rows if (row.details or {}).get("disposable_cost")), 2)
-        summary["disposable_tools_cost"] = cost
+    def _add_to_production_cost(summary: dict[str, Any], cost: float) -> None:
         if cost:
             summary["production_cost"] = round((summary.get("production_cost") or 0) + cost, 2)
             revenue = summary.get("revenue")
             summary["estimated_profit"] = round(revenue - summary["production_cost"], 2) if revenue else None
+
+    @classmethod
+    def _add_disposable_cost(cls, summary: dict[str, Any], rows: list[CalculationRequirement]) -> None:
+        cost = round(sum(row.estimated_price or 0 for row in rows if (row.details or {}).get("disposable_cost")), 2)
+        summary["disposable_tools_cost"] = cost
+        cls._add_to_production_cost(summary, cost)
 
     def _operational_summary(self, event: Event, settings: EventCalculationSettings | None) -> dict[str, Any]:
         waiter_count = self.waiter_count(event)
@@ -609,12 +623,25 @@ class EventCalculationService:
             return []
         rows = [self._product_req("dessert", row["item"]["name"], row["quantity"], "יחידות", row["formula"],
                                   row["quantity"], row["item"].get("product_id")) for row in chosen]
-        trace.append({"type": "desserts", "guests": event.guest_count or 0, "total": sum(r["quantity"] for r in chosen),
-                      "types": [r["item"]["name"] for r in chosen]})
         # Item 17: a dessert takes stock only through its linked product, or a product of the same name.
         unlinked = [r["item"]["name"] for r in chosen if not r["item"].get("product_id")]
-        names = {p.name for p in self.db.query(Product.name).filter(Product.name.in_(unlinked), Product.is_deleted == False).all()}  # noqa: E712
-        missing = [n for n in unlinked if n not in names]
+        by_name = {p.name: p for p in self.db.query(Product).filter(Product.name.in_(unlinked), Product.is_deleted == False)}  # noqa: E712
+        missing = [n for n in unlinked if n not in by_name]
+        cost, no_cost = 0.0, []
+        for row in chosen:
+            item = row["item"]
+            product = self.db.get(Product, item["product_id"]) if item.get("product_id") else by_name.get(item["name"])
+            if product is None:
+                continue  # said below, together with the stock
+            price = product_unit_price(product) if product.unit == UnitType.UNIT else None
+            if price is None:
+                no_cost.append(item["name"])
+            else:
+                cost += row["quantity"] * price
+        trace.append({"type": "desserts", "guests": event.guest_count or 0, "total": sum(r["quantity"] for r in chosen),
+                      "types": [r["item"]["name"] for r in chosen], "cost": round(cost, 2)})
+        if no_cost and warnings is not None:
+            warnings.append(f"קינוחים שהעלות שלהם לא נכנסה לרווח, כי למוצר במלאי אין מחיר או שהוא לא נמדד ביחידות: {', '.join(no_cost)}")
         if missing and warnings is not None:
             warnings.append(f"קינוחים בלי מוצר מקושר במלאי (לא ירד מלאי ולא מחושבת עלות): {', '.join(missing)}")
         return rows

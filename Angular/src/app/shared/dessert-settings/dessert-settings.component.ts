@@ -71,6 +71,7 @@ import { DessertConfig, DessertPricingMode } from '../../core/models/api.models'
         <p-button label="הוספה" icon="pi pi-plus" [outlined]="true" [disabled]="!newName.trim()" (onClick)="add()"></p-button>
       </div>
       <p class="ds-hint">"כמות משלו לסועד" מיועדת לקינוח שלא מתחלק עם האחרים, והיא מתווספת לסך הכול. למשל 0.1 היא יחידה אחת לכל 10 סועדים.</p>
+      <p class="ds-hint">העלות שלך נלקחת ממחיר המוצר במלאי ונכנסת לעלות הייצור ולרווח המוערך. היא לא משנה את המחיר ללקוח.</p>
 
       <div class="ds-save">
         <p-button label="שמירת הקינוחים" icon="pi pi-save" [loading]="saving" [disabled]="!dirty" (onClick)="save()"></p-button>
