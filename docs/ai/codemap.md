@@ -54,3 +54,4 @@ Frontend: `*.spec.ts` beside each component (11). E2E Playwright in `Angular/tes
 2026-12-26: services/usage_service.py (in-use check before delete), services/guest_limits.py (+ /app-settings/guest-warning), utils/rtl_text.py (RtlParagraph: Hebrew wrapping for every PDF), event_documents_service `meals/_shared_tools` (all-meals documents).
 2026-12-26 (2): services/contact_checks.py, services/save_checks.py (+ /app-settings/save-check, /stock-warning), schemas/names.py, utils/validation_messages.py (Hebrew 4xx text); Angular services/api-save-check.service.ts, core/utils/api-error.util.ts.
 2026-12-27: services/delivery_notes.py (+ PUT /app-settings/delivery-notes); settings/settings.{ts,html} = sections with url fragment, embeds shared/serving-templates + shared/table-settings.
+2026-12-27 (branch desktop-app only): desktop/ = offline Windows program (Electron window + FastAPI/desktop_server.py), see desktop/README.md.

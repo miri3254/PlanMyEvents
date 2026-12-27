@@ -56,10 +56,10 @@ type EventFormState = {
       <div class="banner-content" *ngIf="!status.isConnected && showConnectionBanner">
         <i class="pi pi-exclamation-triangle"></i>
         <span class="banner-message">
-          <strong>אין חיבור לשרת!</strong> 
-          המערכת לא מצליחה להתחבר לשרת. חלק מהפונקציות לא יעבדו כראוי.
+          <strong>התוכנה לא מגיבה.</strong> 
+          יש לסגור את התוכנה ולפתוח אותה שוב. הנתונים שנשמרו לא נפגעו.
           <br>
-          <small>אנא בדוק את החיבור לאינטרנט או פנה לתמיכה טכנית.</small>
+          <small>אין צורך באינטרנט כדי לעבוד. אם זה חוזר, יש לפנות לתמיכה.</small>
         </span>
         <button class="banner-close" (click)="dismissBanner()" pTooltip="הסתר הודעה">
           <i class="pi pi-times"></i>

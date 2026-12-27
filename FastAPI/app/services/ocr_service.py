@@ -9,7 +9,6 @@ import io
 from dataclasses import dataclass
 from typing import Any
 
-import numpy as np
 from PIL import Image
 
 from app.utils.app_logging import logger
@@ -56,6 +55,7 @@ class OcrService:
 
         try:
             image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+            import numpy as np  # not part of the desktop version, which has no receipt scanning
             image_array = np.array(image)
         except Exception as exc:
             raise ValueError("לא ניתן היה לטעון את תמונת הקבלה.") from exc

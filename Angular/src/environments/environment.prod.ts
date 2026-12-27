@@ -1,7 +1,7 @@
+// Desktop version: the program serves the screens and the API from the same local address.
 export const environment = {
   production: true,
-  apiUrl: 'https://api.planmyevents.example.com/api',
-  // Replace with real prod keys if needed
+  apiUrl: '/api',
 };
 
 export type Environment = typeof environment;

@@ -71,7 +71,7 @@ export class ConnectionStatusService implements OnDestroy {
         this.statusSubject.next({
           isConnected: false,
           lastChecked: new Date(),
-          message: 'אין חיבור לשרת - המערכת עובדת במצב לא מקוון'
+          message: 'התוכנה לא מגיבה'
         });
         if (!this.initialCheckDone.value) {
           this.initialCheckDone.next(true);

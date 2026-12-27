@@ -119,7 +119,7 @@ def prepare(database_url: str) -> None:
     except Exception as exc:
         logger.error(f"שדרוג מסד הנתונים נכשל: {exc}", exc_info=True)
         problem = ("מסד הנתונים לא מתאים לגרסה הזאת של המערכת, והשדרוג האוטומטי לא הצליח. "
-                   "הנתונים נשמרו כמו שהיו. הפרטים נרשמו ביומן (FastAPI/data/app.log).")
+                   "הנתונים נשמרו כמו שהיו. הפרטים נרשמו ביומן (app.log בתיקיית הנתונים).")
 
 
 async def database_problem_middleware(request, call_next):

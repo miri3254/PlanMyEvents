@@ -1,0 +1,60 @@
+# Builds the Windows installer of the desktop version, installs it, and tests the installed program with its
+# internet access blocked. The installer is kept in a draft release, which only the repository owner sees.
+name: Desktop installer
+on:
+  push:
+    branches: [desktop-app]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: desktop
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Build the screens
+        working-directory: Angular
+        env: { NG_CLI_ANALYTICS: 'false' }
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Build the installer
+        working-directory: desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm run dist
+      - name: Install, block internet, test
+        working-directory: desktop
+        run: |
+          $setup = Get-Item out/PlanMyEvents-Setup-*.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter PlanMyEvents.exe | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe) { throw 'the program was not installed' }
+          $python = Join-Path (Split-Path $exe) 'resources\bundle\python\python.exe'
+          foreach ($program in $exe, $python) {
+            New-NetFirewallRule -DisplayName "offline $program" -Direction Outbound -Program $program -Action Block | Out-Null
+          }
+          Set-NetFirewallProfile -All -Enabled True
+          $env:PME_EXE = $exe
+          npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: desktop/test-output, if-no-files-found: ignore }
+      - name: Keep the installer in a draft release
+        working-directory: desktop
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $tag = "desktop-v$version"
+          $old = gh api "repos/$env:GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name == `"$tag`") | .id"
+          foreach ($id in $old) { gh api -X DELETE "repos/$env:GITHUB_REPOSITORY/releases/$id" }
+          Compress-Archive test-output/* screenshots.zip
+          gh release create $tag (Get-Item out/PlanMyEvents-Setup-*.exe) screenshots.zip --draft --target $env:GITHUB_SHA --title "PlanMyEvents $version" --notes "Windows installer, built and tested from $env:GITHUB_SHA"

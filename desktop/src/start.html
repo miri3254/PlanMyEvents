@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self'">
+  <title>PlanMyEvents</title>
+  <style>
+    :root { --orange: hsl(24 95% 53%); --deep: hsl(14 90% 42%); --ink: hsl(20 14% 10%); --soft: hsl(20 8% 40%); --line: hsl(30 12% 86%); }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; padding: 32px 40px; font: 16px/1.55 'Segoe UI', Arial, sans-serif; color: var(--ink); background: hsl(40 10% 98%); }
+    header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+    header img { width: 48px; height: 48px; }
+    h1 { font-size: 24px; margin: 0; }
+    section { flex: 1; display: none; flex-direction: column; min-height: 0; }
+    section.on { display: flex; }
+    p { margin: 0 0 14px; }
+    .soft { color: var(--soft); font-size: 14px; }
+    #list { overflow: auto; margin-bottom: 14px; display: grid; gap: 8px; }
+    label { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: #fff; cursor: pointer; }
+    label:has(:checked) { border-color: var(--orange); box-shadow: 0 0 0 1px var(--orange); }
+    label input { margin-top: 6px; accent-color: var(--orange); }
+    label span { min-width: 0; }
+    .path { display: block; direction: ltr; text-align: right; color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
+    footer { margin-top: auto; display: flex; gap: 10px; flex-wrap: wrap; }
+    button { font: inherit; border-radius: 10px; padding: 9px 18px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+    button.main { background: var(--deep); border-color: var(--deep); color: #fff; font-weight: 600; }
+    button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+    button:disabled { opacity: .5; cursor: default; }
+    .error { color: hsl(0 70% 38%); }
+    progress { width: 100%; accent-color: var(--orange); }
+  </style>
+</head>
+<body>
+  <header><img src="icon.png" alt=""><h1>PlanMyEvents</h1></header>
+
+  <section id="welcome">
+    <p>ברוכים הבאים. אפשר להעביר לכאן את הנתונים מהמערכת הקודמת, או להתחיל ריק.</p>
+    <div id="list"></div>
+    <p class="soft" id="hint">מחפש נתונים במחשב…</p>
+    <p class="error" id="import-error" role="alert"></p>
+    <footer>
+      <button class="main" id="bring" disabled>העברת הנתונים</button>
+      <button id="pick">בחירת קובץ אחר…</button>
+      <button id="empty">התחלה בלי נתונים</button>
+    </footer>
+  </section>
+
+  <section id="done">
+    <p><strong>הנתונים הועברו.</strong></p>
+    <p id="summary"></p>
+    <p class="soft">הנתונים במערכת הקודמת לא השתנו. מעכשיו כל אחת מהמערכות שומרת את הנתונים שלה בנפרד.</p>
+    <footer><button class="main" id="go">פתיחת התוכנה</button></footer>
+  </section>
+
+  <section id="loading">
+    <p id="loading-text">התוכנה נפתחת…</p>
+    <progress id="bar"></progress>
+    <p class="error" id="start-error" role="alert"></p>
+    <footer><button id="retry" hidden>ניסיון נוסף</button></footer>
+  </section>
+
+  <script src="start.js"></script>
+</body>
+</html>
