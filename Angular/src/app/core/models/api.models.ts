@@ -161,6 +161,14 @@ export interface EventCreate {
 
 export interface EventUpdate extends Partial<EventCreate> {
   final_price?: number;  // מחיר סופי (ניתן לעריכה)
+  expected_updated_at?: string;  // 409 when the event was saved since then
+}
+
+/** What an event still has to take (amount above 0) or give back after it changed. */
+export interface EventStockDifference {
+  name: string;
+  amount: number;
+  unit: string;
 }
 
 export interface EventPriceUpdate {
@@ -213,6 +221,7 @@ export interface ApiEvent extends BaseEntity {
   is_morning_split?: boolean;
   split_extra_charge?: number;
   stock_deducted_at?: string | null;  // set while the event's stock is taken
+  stock_difference?: EventStockDifference[];  // not empty: the event changed after its stock went down
   // Pricing fields
   base_price_per_guest?: number;
   real_dishes_extra_per_guest?: number;  // תוספת כלים אמיתיים

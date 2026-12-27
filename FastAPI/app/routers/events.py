@@ -233,6 +233,12 @@ def deduct_stock(event_id: int, svc: EventService = Depends(_svc)):
     return svc.deduct_stock(event_id)
 
 
+@router.post("/{event_id}/update-stock", response_model=SuccessResponse)
+def update_stock(event_id: int, svc: EventService = Depends(_svc)):
+    """The event changed after its stock went down: move only the difference."""
+    return svc.update_stock(event_id)
+
+
 @router.get("/{event_id}/approval-check")
 def approval_check(event_id: int, svc: EventService = Depends(_svc)):
     return svc.approval_check(event_id)
@@ -264,7 +270,8 @@ def _save_calculation_change(event_id: int, db: Session, change) -> EventCalcula
     db.refresh(event)
     summary = calculations.summarize(event, use_snapshot=False)
     if approved:
-        summary.warnings = ["האירוע מאושר: הכמויות והשריונים עודכנו, המחירים נשארו כפי שאושרו.", *summary.warnings]
+        summary.warnings = ["האירוע מאושר: הכמויות והשריונים עודכנו, המחירים נשארו כפי שאושרו.",
+                            *service.stock_warning(event), *summary.warnings]
     return summary
 
 

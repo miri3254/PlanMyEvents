@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ActivatedRoute } from '@angular/router';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 
 import { EventsComponent } from './events.component';
 import { ApiEventService } from '../../services/api-event.service';
@@ -37,6 +37,8 @@ describe('EventsComponent', () => {
   beforeEach(async () => {
     mockEventService = jasmine.createSpyObj('ApiEventService', [
       'getEvents',
+      'getEvent',
+      'updateStock',
       'createEvent',
       'updateEvent',
       'deleteEvent',
@@ -269,5 +271,71 @@ describe('EventsComponent', () => {
     component.fitSeatingToGuests();
     expect(component.eventForm.seatingSides.map(side => side.places)).toEqual([67, 33, null]);
     expect(component.seatingMismatch).toBeFalse();
+  });
+
+  describe('saving next to another window (2026-12-27)', () => {
+    const api = (over: object = {}) => ({
+      id: 7, name: 'חתונה כהן', event_category: 'חתונה', menu_type: 'בשרי', date: '2027-01-10T12:00:00', event_time: '18:00',
+      guest_count: 100, status: 'טיוטה', notes: 'ישן', address: 'רחוב 1', city: 'עיר', owners: [{ id: 1, name: 'כהן', phone: '1' }],
+      seating_sides: [{ side: 'א', places: 100, arrangement: '' }], dishes: [], updated_at: '2026-12-27T10:00:00', ...over,
+    }) as any;
+    let confirm: jasmine.Spy;
+
+    const open = () => {
+      mockEventService.getEvents.and.returnValue(of({ items: [api()], total: 1 } as any));
+      component.loadEvents();
+      component.openEditForm(component.events[0]);
+      confirm = spyOn((component as any).confirmationService, 'confirm');
+      mockEventService.getCalculationSummary.and.returnValue(NEVER);
+      mockEventService.updateEvent.and.callFake((_id, data) => of(api(data)));
+    };
+
+    it('sends only the changed fields, with the version it was checked against', () => {
+      open();
+      component.eventForm.notes = 'חדש';
+      mockEventService.getEvent.and.returnValue(of(api({ city: 'אחרת', status: 'מאושר', owners: [{ id: 9, name: 'כהן', phone: '1' }], updated_at: '2026-12-27T11:00:00' })));
+      component.submitEventForm();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(mockEventService.updateEvent).toHaveBeenCalledOnceWith(7, { notes: 'חדש', expected_updated_at: '2026-12-27T11:00:00' });
+      expect(mockEventService.updateEventStatus).not.toHaveBeenCalled(); // the other window's approval stays
+    });
+
+    it('asks when both windows changed the same field, and keeps the form when refused', () => {
+      open();
+      component.eventForm.notes = 'שלי';
+      mockEventService.getEvent.and.returnValue(of(api({ notes: 'של החלון השני' })));
+      component.submitEventForm();
+      const question = confirm.calls.mostRecent().args[0];
+      expect(question.message).toContain('הערות');
+      expect(mockEventService.updateEvent).not.toHaveBeenCalled();
+      question.reject();
+      expect(component.eventForm.notes).toBe('שלי');
+      expect(component.eventFormSubmitting).toBeFalse();
+      question.accept();
+      expect(mockEventService.updateEvent).toHaveBeenCalled();
+    });
+
+    it('asks before leaving the page only when there are unsaved changes', () => {
+      open();
+      const answers: boolean[] = [];
+      component.confirmLeave().subscribe(leave => answers.push(leave));
+      expect(answers).toEqual([true]);
+
+      component.eventForm.notes = 'חדש';
+      const refresh = new window.Event('beforeunload', { cancelable: true });
+      component.onBeforeUnload(refresh as BeforeUnloadEvent); // karma stops on a real one
+      expect(refresh.defaultPrevented).toBeTrue();
+      component.confirmLeave().subscribe(leave => answers.push(leave));
+      expect(answers.length).toBe(1);
+      confirm.calls.mostRecent().args[0].reject();
+      expect(answers).toEqual([true, false]);
+      expect(component.eventFormVisible).toBeTrue();
+    });
+  });
+
+  it('describes what the stock of a changed event still has to take or give back', () => {
+    expect(component.stockDifferenceText({ name: 'עוף', amount: 20, unit: 'יחידות' })).toBe('עוף: יירדו עוד 20 יחידות');
+    expect(component.stockDifferenceText({ name: 'עוף', amount: -5, unit: 'יחידות' })).toBe('עוף: יחזרו למלאי 5 יחידות');
+    expect(component.isStockOutdated({ stockDifference: [] } as any)).toBeFalse();
   });
 });

@@ -6,7 +6,7 @@ All dish/tray/list/status operations on an event go through here.
 
 import math
 import re
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, timezone
 from functools import cached_property
 
 from sqlalchemy import func
@@ -50,6 +50,9 @@ from app.utils.app_logging import logger
 from app.services.event_calculation_service import EventCalculationService
 from app.services.document_text_service import DocumentTextService
 from app.services.dessert_service import DessertService
+
+
+STOCK_OUTDATED = "האירוע השתנה אחרי שהמלאי שלו כבר ירד. להשלמת ההפרש יש ללחוץ 'עדכון המלאי' בפרטי האירוע."
 
 
 class EventService:
@@ -423,6 +426,7 @@ class EventService:
             "is_morning_split": event.is_morning_split,
             "split_extra_charge": event.split_extra_charge,
             "stock_deducted_at": event.stock_deducted_at,
+            "stock_difference": self._stock_difference_rows(event),
             "base_price_per_guest": event.base_price_per_guest,
             "real_dishes_extra_per_guest": getattr(event, 'real_dishes_extra_per_guest', 0.0) or 0.0,
             "calculated_price": getattr(event, 'calculated_price', 0.0) or 0.0,
@@ -647,10 +651,25 @@ class EventService:
         logger.info(f"אירוע נוצר: {db_event.name} (ID={db_event.id})")
         return self._build_response(self.repo.get_with_relations(db_event.id))
 
+    def _ensure_not_changed_meanwhile(self, event: Event, expected: datetime | None) -> None:
+        """The form names the version it was checked against. Another window or person saved since then →
+        409, and the screen compares again instead of overwriting (user 2026-12-27)."""
+        if expected is None:
+            return
+        if expected.tzinfo is not None:
+            expected = expected.astimezone(timezone.utc).replace(tzinfo=None)
+        # Claimed in the database, so of two saves that arrive together only one passes.
+        won = self.db.query(Event).filter(Event.id == event.id, Event.updated_at == expected).update(
+            {"updated_at": datetime.now(timezone.utc).replace(tzinfo=None)}, synchronize_session=False)
+        if not won:
+            self.db.rollback()
+            raise AppException(409, "האירוע השתנה בינתיים בחלון אחר. לא נשמר כלום.")
+
     def update_event(self, event_id: int, data: EventUpdate) -> dict:
         event = self._get_or_404(event_id)
         check_contacts(data, known_contacts(event))
         update_data = data.model_dump(exclude_unset=True, exclude={"owners", "selected_delivery_note_template_ids", "boxes", "driver_texts"})
+        self._ensure_not_changed_meanwhile(event, update_data.pop("expected_updated_at", None))
         old_date = event.date
         # The status has its own request, with its own rules (stock, reservations, price freeze).
         wanted_status = update_data.pop("status", None)
@@ -676,6 +695,8 @@ class EventService:
             new_day = update_data.get("date") or event.date
             if new_day.date() != event.date.date() or update_data.get("event_time", event.event_time) != event.event_time:
                 raise AppException(400, "לא ניתן לשנות תאריך או שעה של אירוע שהסתיים (המלאי כבר ירד).")
+        if "final_price" in update_data:
+            self._ensure_price_open(event, update_data["final_price"])
         if changed_frozen:
             self._ensure_editable(event)
         menu_changed = "menu_type" in changed_frozen
@@ -791,10 +812,16 @@ class EventService:
             "warnings": warnings,
         }
 
+    def _ensure_price_open(self, event: Event, final_price: float | None) -> None:
+        """The final price of a completed event is locked (user 2026-12-27)."""
+        if self._is_status(event, EventStatus.COMPLETED) and final_price != event.final_price:
+            raise AppException(400, "אי אפשר לשנות את המחיר הסופי של אירוע שהסתיים.")
+
     def update_final_price(self, event_id: int, final_price: float) -> dict:
         """Update only the final price of an event and recalculate discount."""
         event = self._get_or_404(event_id)
-        
+        self._ensure_price_open(event, final_price)
+
         event.final_price = final_price
         self._recalc_total(event)
         
@@ -955,9 +982,10 @@ class EventService:
             if ts.cost_per_tray is None and ts.category and ts.category.tray_cost is not None:
                 ts.cost_per_tray = ts.category.tray_cost  # tray added after approval
         self.calculations.snapshot_event(event)
-        if event.stock_deducted_at is None:
+        if event.stock_deducted_at is None or (event.stock_plan or {}).get("deducted"):
             self._freeze_stock_plan(event)
-        else:
+            self._op_warnings.setdefault(event.id, []).extend(self.stock_warning(event))
+        else:  # older event: what it took was not recorded, so there is no difference to compute
             self._op_warnings.setdefault(event.id, []).append(
                 "המלאי של האירוע כבר ירד לפי הנתונים הקודמים. כדי לעדכן: 'החזר מלאי' ואז 'הורד מלאי שוב'."
             )
@@ -1036,7 +1064,8 @@ class EventService:
         """Approval freezes what the event will take (recipe as it is now), so editing a recipe
         later does not change an approved event's deduction."""
         self.db.flush()
-        held = bool((event.stock_plan or {}).get("held"))
+        previous = event.stock_plan or {}
+        held = bool(previous.get("held"))
         bucket = self._op_warnings.setdefault(event.id, [])
         before = len(bucket)
         products = self._stock_movements(event, "עודכן")
@@ -1047,7 +1076,61 @@ class EventService:
             "warnings": bucket[before:],  # e.g. no unit conversion: shown again when stock is taken
             "frozen_at": datetime.now().isoformat(timespec="seconds"),
             **({"held": True} if held else {}),
+            # Stock already taken: the plan is what the event needs now, "deducted" is what it took.
+            **({"deducted": previous["deducted"]} if previous.get("deducted") else {}),
         }
+
+    def _stock_difference(self, event: Event) -> tuple[dict[int, float], dict[int, int]]:
+        """What the event needs now minus what already went down for it (negative = to give back).
+        Empty when the stock is up to date, not taken yet, or an older event without a record."""
+        plan = event.stock_plan or {}
+        if event.stock_deducted_at is None or "products" not in plan or "products" not in (plan.get("deducted") or {}):
+            return {}, {}
+        needed_products, needed_tools = self._planned_movements(event)
+        taken_products, taken_tools = self._planned_movements(event, "deducted")
+        products = {key: round(needed_products.get(key, 0) - taken_products.get(key, 0), 4)
+                    for key in needed_products.keys() | taken_products.keys()}
+        tools = {key: needed_tools.get(key, 0) - taken_tools.get(key, 0)
+                 for key in needed_tools.keys() | taken_tools.keys()}
+        return {k: v for k, v in products.items() if v}, {k: v for k, v in tools.items() if v}
+
+    def _stock_difference_rows(self, event: Event) -> list[dict]:
+        products, tools = self._stock_difference(event)
+        if not products and not tools:
+            return []
+        product_by_id, tool_by_id = self._lookup_by_ids(Product, products), self._lookup_by_ids(Tool, tools)
+        rows = [{"name": product_by_id[key].name, "amount": amount,
+                 "unit": getattr(product_by_id[key].unit, "value", product_by_id[key].unit)}
+                for key, amount in products.items() if key in product_by_id]
+        rows += [{"name": tool_by_id[key].name, "amount": amount, "unit": "יחידות"}
+                 for key, amount in tools.items() if key in tool_by_id]
+        return sorted(rows, key=lambda row: (row["amount"] < 0, row["name"]))
+
+    def stock_warning(self, event: Event) -> list[str]:
+        return [STOCK_OUTDATED] if any(self._stock_difference(event)) else []
+
+    def update_stock(self, event_id: int) -> dict:
+        """Take (or give back) only the difference between what the event needs now and what it took."""
+        event = self._get_or_404(event_id)
+        products, tools = self._stock_difference(event)
+        # Two clicks at once: only the first one still finds the deduction it is based on.
+        if not (products or tools) or not self._claim(
+                event, Event.stock_deducted_at == event.stock_deducted_at, stock_deducted_at=datetime.now()):
+            raise AppException(400, "המלאי של האירוע כבר מעודכן.")
+        for product_id, amount in products.items():
+            self._move_stock(Product, product_id, -amount)
+        for tool_id, amount in tools.items():
+            self._move_stock(Tool, tool_id, -amount)
+        plan = dict(event.stock_plan or {})
+        event.stock_plan = {**plan, "deducted": {
+            "products": plan["products"], "tools": plan.get("tools") or {},
+            "at": event.stock_deducted_at.isoformat(timespec="seconds"),
+        }}
+        self.audit.log("event", event_id, AuditAction.UPDATED.value, {
+            "stock_updated": {str(k): v for k, v in products.items()},
+            "tools_updated": {str(k): v for k, v in tools.items()}})
+        self.db.commit()
+        return {"success": True, "message": "המלאי עודכן לפי השינויים באירוע"}
 
     def _planned_movements(self, event: Event, key: str | None = None) -> tuple[dict[int, float], dict[int, int]]:
         """(products, tools) from the frozen plan (or its 'deducted' record); live recipe for older events."""
@@ -1530,7 +1613,7 @@ class EventService:
             changed = round(new_total, 2) != round(old_total, 2)
             summary.warnings = [
                 f"האירוע מאושר: הסכום עודכן מ־₪{old_total:,.0f} ל־₪{new_total:,.0f} והכמויות חושבו מחדש." if changed
-                else "האירוע מאושר: הכמויות עודכנו, המחיר לא השתנה.", *summary.warnings]
+                else "האירוע מאושר: הכמויות עודכנו, המחיר לא השתנה.", *self.stock_warning(event), *summary.warnings]
         return summary
 
     def save_dessert_config(self, data) -> dict:

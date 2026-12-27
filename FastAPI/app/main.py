@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.db import upgrade
 from app.db.engine import engine
 from app.db.base import Base
 from app.db.session import SessionLocal
@@ -56,6 +57,7 @@ async def _daily_backups():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # ── Startup ───────────────────────────────────────────────────────
+    upgrade.prepare(settings.DATABASE_URL)
     logger.info("יוצר טבלאות מסד הנתונים…")
     Base.metadata.create_all(bind=engine)
     
@@ -91,6 +93,7 @@ app = FastAPI(
 
 # Added before CORS, so CORS wraps it and its answers carry the headers the browser needs.
 app.middleware("http")(unexpected_error_middleware)
+app.middleware("http")(upgrade.database_problem_middleware)
 
 # ── CORS ──────────────────────────────────────────────────────────────
 app.add_middleware(

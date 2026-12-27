@@ -5,30 +5,21 @@
     </div>
     <div class="page-title">
       <h1>הגדרות מערכת</h1>
-      <p>ניהול אפשרויות מערכת והעדפות עבודה</p>
-    </div>
-    <div class="header-actions">
-      <p-button 
-        label="שמור הגדרות" 
-        icon="pi pi-save" 
-        (onClick)="saveSettings()"
-        severity="success">
-      </p-button>
-      <p-button 
-        label="איפוס" 
-        icon="pi pi-refresh" 
-        (onClick)="resetToDefaults()"
-        severity="secondary"
-        [outlined]="true">
-      </p-button>
+      <p>איך המערכת עובדת אצלך</p>
     </div>
   </div>
+
+  <p class="settings-save-note">
+    <i class="pi pi-info-circle"></i>
+    מה שמשנים כאן נשמר מיד, בלי כפתור. בשלושה חלקים שמשפיעים על אירועים קיימים (מועד הורדת המלאי, קינוחים והוראות למוביל)
+    מופיע כפתור שמירה ליד מה שהשתנה.
+  </p>
 
   <div class="settings-sections">
     <p-card styleClass="mb-4" id="stock-timing">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-box mr-2 text-primary"></i>
+          <i class="pi pi-box card-icon text-primary"></i>
           <span class="font-bold text-lg">מתי יורד המלאי של אירוע מאושר</span>
         </div>
       </ng-template>
@@ -44,45 +35,49 @@
             inputStyleClass="stock-timing-hours"></p-inputNumber>
           <span>שעות</span>
         </ng-container>
-        <p-button label="שמירה" icon="pi pi-save" [disabled]="savingStockTiming" (onClick)="saveStockTiming()"></p-button>
+        <ng-container *ngIf="stockTimingChanged">
+          <p-button label="שמירת מועד הורדת המלאי" icon="pi pi-save" [loading]="savingStockTiming" (onClick)="saveStockTiming()"></p-button>
+          <p-button label="ביטול השינוי" severity="secondary" [text]="true" [disabled]="savingStockTiming" (onClick)="cancelStockTiming()"></p-button>
+          <span class="unsaved-note">יש שינוי שלא נשמר</span>
+        </ng-container>
       </div>
-      <small class="text-600" *ngIf="stockTiming.description">כרגע: {{ stockTiming.description }}.</small>
+      <small class="text-600" *ngIf="savedStockTiming.description">כרגע: {{ savedStockTiming.description }}.</small>
     </p-card>
 
     <p-card styleClass="mb-4">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-users mr-2 text-primary"></i>
+          <i class="pi pi-users card-icon text-primary"></i>
           <span class="font-bold text-lg">אזהרה על מספר אורחים חריג</span>
         </div>
       </ng-template>
       <p class="text-600 mb-3">מעל המספר הזה תופיע אזהרה באירוע, למקרה שנוספה ספרה בטעות. האזהרה לא חוסמת שמירה.</p>
       <div class="stock-timing-row">
-        <p-inputNumber [(ngModel)]="guestWarningLimit" [min]="1" [max]="1000000" inputStyleClass="stock-timing-hours"></p-inputNumber>
+        <p-inputNumber [(ngModel)]="guestWarningLimit" [min]="1" [max]="1000000" inputStyleClass="stock-timing-hours"
+          ariaLabel="אזהרה מעל מספר אורחים" (onBlur)="saveGuestWarning()" (keydown.enter)="blurField($event)"></p-inputNumber>
         <span>אורחים</span>
-        <p-button label="שמירה" icon="pi pi-save" [disabled]="!guestWarningLimit" (onClick)="saveGuestWarning()"></p-button>
       </div>
     </p-card>
 
     <p-card styleClass="mb-4">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-box mr-2 text-primary"></i>
+          <i class="pi pi-box card-icon text-primary"></i>
           <span class="font-bold text-lg">אזהרה על מלאי חריג</span>
         </div>
       </ng-template>
       <p class="text-600 mb-3">כשמזינים כמות במלאי מעל המספר הזה, תופיע שאלה לפני השמירה, למקרה שנוספה ספרה בטעות. אפשר לשמור בכל זאת.</p>
       <div class="stock-timing-row">
-        <p-inputNumber [(ngModel)]="stockWarningLimit" [min]="1" [max]="1000000000" inputStyleClass="stock-timing-hours"></p-inputNumber>
+        <p-inputNumber [(ngModel)]="stockWarningLimit" [min]="1" [max]="1000000000" inputStyleClass="stock-timing-hours"
+          ariaLabel="אזהרה מעל כמות במלאי" (onBlur)="saveStockWarning()" (keydown.enter)="blurField($event)"></p-inputNumber>
         <span>ביחידת המלאי של הפריט</span>
-        <p-button label="שמירה" icon="pi pi-save" [disabled]="!stockWarningLimit" (onClick)="saveStockWarning()"></p-button>
       </div>
     </p-card>
 
     <p-card styleClass="mb-4">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-tags mr-2 text-primary"></i>
+          <i class="pi pi-tags card-icon text-primary"></i>
           <span class="font-bold text-lg">קטגוריות אירועים</span>
         </div>
       </ng-template>
@@ -95,18 +90,14 @@
         <div class="lookup-row" *ngFor="let category of eventCategories; let i = index; trackBy: trackByIndex">
           <input
             pInputText
+            [attr.aria-label]="'קטגוריה ' + category"
             [(ngModel)]="eventCategories[i]"
-            (keyup.enter)="updateEventCategory(i); $event.preventDefault()" />
-          <p-button
-            icon="pi pi-save"
-            severity="success"
-            [text]="true"
-            (onClick)="updateEventCategory(i)">
-          </p-button>
+            (change)="updateEventCategory(i)" />
           <p-button
             icon="pi pi-trash"
             severity="danger"
             [text]="true"
+            pTooltip="מחיקת הקטגוריה"
             (onClick)="deleteEventCategory(i)">
           </p-button>
         </div>
@@ -134,16 +125,15 @@
     <p-card styleClass="mb-4">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-box mr-2 text-primary"></i>
+          <i class="pi pi-box card-icon text-primary"></i>
           <span class="font-bold text-lg">יחידות תפוקה למנות (גסטרונום / מגש / כלי)</span>
         </div>
       </ng-template>
       <p class="text-600 mb-3">רשימת הבחירה בשדה "תפוקה" במסך המנות. הרשימה הראשונית נלקחה מהמתכונים — לעדכן לפי הגדלים שבעל הקייטרינג יאשר.</p>
       <div class="lookup-items">
         <div class="lookup-row" *ngFor="let unit of dishYieldUnits; let i = index; trackBy: trackByIndex">
-          <input pInputText [(ngModel)]="dishYieldUnits[i]" (keyup.enter)="updateDishYieldUnit(i); $event.preventDefault()" />
-          <p-button icon="pi pi-save" severity="success" [text]="true" (onClick)="updateDishYieldUnit(i)"></p-button>
-          <p-button icon="pi pi-trash" severity="danger" [text]="true" (onClick)="deleteDishYieldUnit(i)"></p-button>
+          <input pInputText [attr.aria-label]="'יחידת תפוקה ' + unit" [(ngModel)]="dishYieldUnits[i]" (change)="updateDishYieldUnit(i)" />
+          <p-button icon="pi pi-trash" severity="danger" [text]="true" pTooltip="מחיקת היחידה" (onClick)="deleteDishYieldUnit(i)"></p-button>
         </div>
         <div class="lookup-add">
           <input pInputText placeholder="הוספת יחידת תפוקה" [(ngModel)]="newDishYieldUnit" (keyup.enter)="addDishYieldUnit()" />
@@ -155,7 +145,7 @@
     <p-card styleClass="mb-4" id="desserts">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-star mr-2 text-primary"></i>
+          <i class="pi pi-star card-icon text-primary"></i>
           <span class="font-bold text-lg">קינוחים</span>
         </div>
       </ng-template>
@@ -165,7 +155,7 @@
     <p-card styleClass="mb-4" id="serving-templates">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-th-large mr-2 text-primary"></i>
+          <i class="pi pi-th-large card-icon text-primary"></i>
           <span class="font-bold text-lg">ערכות הגשה (צירופי כלים)</span>
         </div>
       </ng-template>
@@ -185,7 +175,7 @@
     <p-card styleClass="mb-4" id="driver-instructions">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-truck mr-2 text-primary"></i>
+          <i class="pi pi-truck card-icon text-primary"></i>
           <span class="font-bold text-lg">הוראות קבועות למוביל (דף הלוך ודף חזור)</span>
         </div>
       </ng-template>
@@ -198,8 +188,9 @@
           (htmlChange)="driverTextDrafts[section.key] = $event"
           [customLabel]="section.is_custom ? 'נוסח שנערך' : null"></app-instruction-text>
         <div class="driver-text-actions" *ngIf="isDriverTextDirty(section) || section.is_custom">
-          <p-button label="שמירה לכל האירועים" icon="pi pi-save" size="small" severity="success"
+          <p-button [label]="'שמירת הנוסח של ״' + section.title + '״'" icon="pi pi-save" size="small"
             *ngIf="isDriverTextDirty(section)" (onClick)="saveDriverTextSection(section)"></p-button>
+          <span class="unsaved-note" *ngIf="isDriverTextDirty(section)">יש שינוי שלא נשמר</span>
           <p-button label="חזרה לנוסח המקורי של בעל הקייטרינג" icon="pi pi-replay" size="small" [text]="true"
             *ngIf="section.is_custom" (onClick)="resetDriverTextSection(section)"></p-button>
         </div>
@@ -209,8 +200,7 @@
       <p class="text-600 mb-2">שורות בטבלה "פריטים שאמורים לחזור לקייטרינג", עם עמודה לסימון מה חזר בפועל.</p>
       <div class="lookup-items" *ngFor="let section of driverSections">
         <div class="lookup-row" *ngFor="let line of driverTexts[section.key]; let i = index; trackBy: trackByIndex">
-          <input pInputText class="driver-line" maxlength="255" [(ngModel)]="driverTexts[section.key][i]" (keyup.enter)="updateDriverLine(section.key, i); $event.preventDefault()" />
-          <p-button icon="pi pi-save" severity="success" [text]="true" pTooltip="שמירת השורה" (onClick)="updateDriverLine(section.key, i)"></p-button>
+          <input pInputText class="driver-line" maxlength="255" [(ngModel)]="driverTexts[section.key][i]" (change)="updateDriverLine(section.key, i)" />
           <p-button icon="pi pi-trash" severity="danger" [text]="true" pTooltip="מחיקת השורה" (onClick)="deleteDriverLine(section.key, i)"></p-button>
         </div>
         <div class="lookup-add">
@@ -224,7 +214,7 @@
     <p-card styleClass="mb-4" *ngIf="false">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-cog mr-2 text-primary"></i>
+          <i class="pi pi-cog card-icon text-primary"></i>
           <span class="font-bold text-lg">הגדרות תצוגה</span>
         </div>
       </ng-template>
@@ -308,7 +298,7 @@
     <p-card styleClass="mb-4" *ngIf="false">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-star mr-2 text-primary"></i>
+          <i class="pi pi-star card-icon text-primary"></i>
           <span class="font-bold text-lg">הגדרות מנות</span>
         </div>
       </ng-template>
@@ -393,7 +383,7 @@
     <p-card styleClass="mb-4" *ngIf="false">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-calendar mr-2 text-primary"></i>
+          <i class="pi pi-calendar card-icon text-primary"></i>
           <span class="font-bold text-lg">הגדרות אירועים</span>
         </div>
       </ng-template>
@@ -457,7 +447,7 @@
     <p-card styleClass="mb-4" *ngIf="false">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-box mr-2 text-primary"></i>
+          <i class="pi pi-box card-icon text-primary"></i>
           <span class="font-bold text-lg">הגדרות מוצרים</span>
         </div>
       </ng-template>
@@ -521,7 +511,7 @@
     <p-card styleClass="mb-4" *ngIf="false">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-cogs mr-2 text-primary"></i>
+          <i class="pi pi-cogs card-icon text-primary"></i>
           <span class="font-bold text-lg">הגדרות מתקדמות</span>
         </div>
       </ng-template>
@@ -583,7 +573,7 @@
     <p-card styleClass="mb-4">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-calculator mr-2 text-primary"></i>
+          <i class="pi pi-calculator card-icon text-primary"></i>
           <span class="font-bold text-lg">המרות יחידות מידה</span>
         </div>
       </ng-template>
@@ -716,7 +706,7 @@
     <p-card styleClass="mb-4" *ngIf="false">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-database mr-2 text-primary"></i>
+          <i class="pi pi-database card-icon text-primary"></i>
           <span class="font-bold text-lg">ניהול נתוני בסיס</span>
         </div>
       </ng-template>
@@ -791,7 +781,7 @@
     <p-card styleClass="mb-4" *ngIf="false">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-sliders-h mr-2 text-primary"></i>
+          <i class="pi pi-sliders-h card-icon text-primary"></i>
           <span class="font-bold text-lg">ניהול לוח בקרה</span>
         </div>
       </ng-template>
@@ -870,7 +860,7 @@
     <p-card styleClass="mb-4" *ngIf="false">
       <ng-template pTemplate="header">
         <div class="flex align-items-center p-3">
-          <i class="pi pi-database mr-2 text-primary"></i>
+          <i class="pi pi-database card-icon text-primary"></i>
           <span class="font-bold text-lg">ניהול נתונים</span>
         </div>
       </ng-template>

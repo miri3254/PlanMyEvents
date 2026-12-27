@@ -1,10 +1,13 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { BackupService, BackupInfo } from '../../services/backup.service';
+import { BackupFile, BackupInfo, BackupService, RestoreResult } from '../../services/backup.service';
+import { Observable } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { ToastModule } from 'primeng/toast';
-import { MessageService } from 'primeng/api';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { ConfirmationService, MessageService } from 'primeng/api';
+import { apiErrorMessage } from '../../core/utils/api-error.util';
 
 @Component({
   selector: 'app-backup',
@@ -13,9 +16,10 @@ import { MessageService } from 'primeng/api';
     CommonModule,
     ButtonModule,
     CardModule,
-    ToastModule
+    ToastModule,
+    ConfirmDialogModule
   ],
-  providers: [MessageService],
+  providers: [MessageService, ConfirmationService],
   template: `
     <div class="backup-container" dir="rtl">
       <div class="page-header">
@@ -24,7 +28,7 @@ import { MessageService } from 'primeng/api';
         </div>
         <div class="page-title">
           <h1>גיבוי נתונים</h1>
-          <p>גיבוי וייצוא של כל נתוני המערכת</p>
+          <p>שמירת עותק של כל נתוני המערכת, וחזרה לעותק שנשמר</p>
         </div>
       </div>
 
@@ -77,6 +81,33 @@ import { MessageService } from 'primeng/api';
         </ng-template>
       </p-card>
 
+      <p-card styleClass="restore-card">
+        <h2>שחזור מגיבוי</h2>
+        <p>שחזור מחזיר את כל המערכת למצב שהיה בזמן הגיבוי. לפני השחזור נשמר גיבוי של המצב הנוכחי, כך שתמיד אפשר לחזור אליו.</p>
+
+        <p *ngIf="backups && !backups.length">עדיין אין גיבויים במחשב הזה.</p>
+        <ul class="backup-list" *ngIf="backups?.length">
+          <li *ngFor="let backup of shownBackups">
+            <span class="backup-when">
+              <strong>{{ backup.created_at | date:'EEEE dd/MM/yyyy HH:mm' }}</strong>
+              <small>{{ backupKind(backup.name) }} · {{ backup.size_mb }} MB</small>
+            </span>
+            <p-button label="שחזור" icon="pi pi-replay" size="small" [outlined]="true" [disabled]="isRestoring"
+              [ariaLabel]="'שחזור הגיבוי מ־' + (backup.created_at | date:'dd/MM/yyyy HH:mm')" (onClick)="confirmRestore(backup)"></p-button>
+          </li>
+        </ul>
+        <p-button *ngIf="!showAll && (backups?.length || 0) > shownBackups.length" [label]="'הצגת כל הגיבויים (' + backups!.length + ')'"
+          size="small" [text]="true" (onClick)="showAll = true"></p-button>
+
+        <div class="restore-file">
+          <span>יש גיבוי שהורד ונשמר במקום אחר?</span>
+          <input #fileInput type="file" accept=".db" hidden aria-label="קובץ גיבוי" (change)="onFileChosen(fileInput)">
+          <p-button label="שחזור מקובץ" icon="pi pi-upload" size="small" [outlined]="true" [loading]="isRestoring"
+            (onClick)="fileInput.click()"></p-button>
+        </div>
+      </p-card>
+
+      <p-confirmDialog [style]="{ width: '460px' }"></p-confirmDialog>
       <p-toast position="top-center" />
     </div>
   `,
@@ -154,6 +185,37 @@ import { MessageService } from 'primeng/api';
       }
     }
 
+    :host ::ng-deep .restore-card { margin-top: 1.5rem; }
+
+    .backup-list {
+      list-style: none;
+      margin: 1rem 0;
+      padding: 0;
+
+      li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.6rem 0;
+        border-bottom: 1px solid var(--border);
+      }
+    }
+
+    .backup-when {
+      display: grid;
+
+      small { color: var(--muted-foreground); }
+    }
+
+    .restore-file {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+
     @media (max-width: 600px) {
       .backup-actions {
         flex-direction: column;
@@ -169,14 +231,18 @@ export class BackupComponent implements OnInit {
   backupInfo: BackupInfo | null = null;
   isLoading = false;
   isDownloading = false;
+  isRestoring = false;
+  backups: BackupFile[] | null = null;
+  showAll = false;
 
   constructor(
     private backupService: BackupService,
-    private messageService: MessageService
+    private messageService: MessageService,
+    private confirmationService: ConfirmationService
   ) {}
 
   ngOnInit(): void {
-    this.loadBackupInfo();
+    this.refreshInfo();
   }
 
   loadBackupInfo(): void {
@@ -200,6 +266,64 @@ export class BackupComponent implements OnInit {
 
   refreshInfo(): void {
     this.loadBackupInfo();
+    this.loadBackups();
+  }
+
+  get shownBackups(): BackupFile[] {
+    return this.showAll ? this.backups || [] : (this.backups || []).slice(0, 5);
+  }
+
+  backupKind(name: string): string {
+    if (name.startsWith('before_restore')) return 'נשמר לפני שחזור';
+    if (name.includes('before')) return 'נשמר לפני עדכון גרסה';
+    return 'גיבוי אוטומטי';
+  }
+
+  loadBackups(): void {
+    this.backupService.getBackups().subscribe({
+      next: backups => (this.backups = backups),
+      error: error => this.showError('רשימת הגיבויים לא נטענה', error),
+    });
+  }
+
+  confirmRestore(backup: BackupFile): void {
+    const when = new Date(backup.created_at).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' });
+    this.askRestore(`הגיבוי מ־${when}`, () => this.backupService.restore(backup.name));
+  }
+
+  onFileChosen(input: HTMLInputElement): void {
+    const file = input.files?.[0];
+    input.value = ''; // the same file can be chosen again
+    if (file) this.askRestore(`הקובץ ${file.name}`, () => this.backupService.restoreFile(file));
+  }
+
+  private askRestore(what: string, restore: () => Observable<RestoreResult>): void {
+    this.confirmationService.confirm({
+      header: 'שחזור מגיבוי',
+      message: `כל הנתונים יוחלפו לפי ${what}. מה שנוסף או השתנה מאז לא יופיע במערכת. גיבוי של המצב הנוכחי יישמר ברשימה.`,
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'שחזור',
+      rejectLabel: 'ביטול',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
+      accept: () => {
+        this.isRestoring = true;
+        restore().subscribe({
+          next: result => {
+            this.isRestoring = false;
+            this.messageService.add({ severity: 'success', summary: result.message, detail: 'המצב שהיה לפני השחזור נשמר ברשימת הגיבויים.', life: 8000 });
+            this.refreshInfo();
+          },
+          error: error => {
+            this.isRestoring = false;
+            this.showError('השחזור לא בוצע', error);
+          },
+        });
+      },
+    });
+  }
+
+  private showError(summary: string, error: unknown): void {
+    this.messageService.add({ severity: 'error', summary, detail: apiErrorMessage(error, 'יש לנסות שוב.'), life: 9000 });
   }
 
   downloadBackup(): void {

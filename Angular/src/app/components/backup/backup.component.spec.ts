@@ -25,7 +25,7 @@ import { BackupComponent } from './backup.component';
 import { BackupService, BackupInfo } from '../../services/backup.service';
 
 // ייבוא שירות ההודעות של PrimeNG — הקומפוננטה שלנו משתמשת בו להצגת הודעות הצלחה/כישלון.
-import { MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService } from 'primeng/api';
 
 
 // ============================================================
@@ -100,8 +100,12 @@ describe('BackupComponent', () => {
     // אבל מתעדת כל קריאה אליה.
     mockBackupService = jasmine.createSpyObj('BackupService', [
       'getBackupInfo',         // מתודה לקבלת מידע על הגיבוי
-      'downloadBackupAsBlob'   // מתודה להורדת הגיבוי
+      'downloadBackupAsBlob',  // מתודה להורדת הגיבוי
+      'getBackups',            // רשימת הגיבויים השמורים
+      'restore',               // שחזור גיבוי מהרשימה
+      'restoreFile'            // שחזור מקובץ
     ]);
+    mockBackupService.getBackups.and.returnValue(of([{ name: 'auto_1.db', size_mb: 1, created_at: '2026-12-26T08:00:00' }]));
     mockMessageService = jasmine.createSpyObj('MessageService', ['add', 'clear'], {
       // p-toast של PrimeNG מנסה לעשות subscribe על שני ה-Observables האלו בזמן אתחול.
       // בלי השדות האלה, הבדיקה קורסת עם "Cannot read properties of undefined".
@@ -150,7 +154,8 @@ describe('BackupComponent', () => {
     .overrideComponent(BackupComponent, {
       set: {
         providers: [
-          { provide: MessageService, useValue: mockMessageService }
+          { provide: MessageService, useValue: mockMessageService },
+          ConfirmationService
         ]
       }
     })
@@ -330,6 +335,21 @@ describe('BackupComponent', () => {
     // חזר ל-false עד שאנחנו בודקים. קוד a-synchrony אמיתי היה דורש fakeAsync/tick.
     component.downloadBackup();
     expect(component.isDownloading).toBeFalse();
+  });
+
+
+  // בדיקה 9: שחזור מתבצע רק אחרי אישור, ואחריו הרשימה נטענת מחדש
+  it('restores a backup only after the question is answered', () => {
+    mockBackupService.restore.and.returnValue(of({ success: true, message: 'הגיבוי שוחזר', previous_backup: 'before_restore_1.db' }));
+    const confirm = spyOn((component as any).confirmationService, 'confirm');
+    component.confirmRestore(component.backups![0]);
+    expect(mockBackupService.restore).not.toHaveBeenCalled();
+
+    mockBackupService.getBackups.calls.reset();
+    (confirm.calls.mostRecent().args[0] as any).accept();
+    expect(mockBackupService.restore).toHaveBeenCalledWith('auto_1.db');
+    expect(mockBackupService.getBackups).toHaveBeenCalled();
+    expect(component.isRestoring).toBeFalse();
   });
 
 }); // סגירת ה-describe הראשי

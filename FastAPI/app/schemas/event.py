@@ -232,6 +232,8 @@ class EventCreate(BaseModel):
 
 
 class EventUpdate(BaseModel):
+    # updated_at of the event as the form last saw it; a newer save in between answers 409.
+    expected_updated_at: Optional[datetime] = None
     name: Optional[RequiredName] = None
     event_category: Optional[str] = Field(None, min_length=1, max_length=100)
     menu_type: Optional[str] = None
@@ -321,6 +323,12 @@ class EventMealSummary(BaseModel):
     is_current: bool = False
 
 
+class EventStockDifference(BaseModel):
+    name: str
+    amount: float  # above 0: still has to go down; below 0: has to come back
+    unit: str
+
+
 class EventResponse(BaseModel):
     id: int
     name: str
@@ -342,6 +350,8 @@ class EventResponse(BaseModel):
     is_morning_split: bool = False
     split_extra_charge: Optional[float] = None
     stock_deducted_at: Optional[datetime] = None  # set while the event's stock is taken
+    # Needed now minus already taken, when the event changed after its stock went down; empty = up to date.
+    stock_difference: List[EventStockDifference] = []
     
     # Pricing fields
     base_price_per_guest: Optional[float] = None

@@ -1,5 +1,5 @@
 import { EquipmentListComponent } from '../../shared/equipment-list/equipment-list.component';
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
@@ -72,6 +72,23 @@ type ManualCalculationToolRow = {
   notes?: string;
 };
 
+/** Compares what the server returns with what the form sends: empty is empty, row ids don't count. */
+function sameValue(a: unknown, b: unknown): boolean {
+  const plain = (value: unknown) => JSON.stringify(value ?? null, (key, v) =>
+    key === 'id' || key === 'event_id' || key === 'created_at' || key === 'updated_at' ? undefined : v ?? undefined);
+  return plain(a === '' ? null : a) === plain(b === '' ? null : b);
+}
+
+/** Field names for the "changed in another window" question; the rest are "פרטים נוספים". */
+const EVENT_FIELD_LABELS: Record<string, string> = {
+  name: 'שם', event_category: 'קטגוריה', menu_type: 'תפריט', date: 'תאריך', event_time: 'שעה', guest_count: 'מספר אורחים',
+  notes: 'הערות', address: 'כתובת', city: 'עיר', owners: 'בעלי האירוע', status: 'סטטוס', is_real_dishes: 'סוג כלים',
+  dishware_type: 'סוג כלים', venue_name: 'אולם', floor: 'קומה', access_code: 'קוד כניסה', access_notes: 'הערות גישה',
+  onsite_contact_name: 'איש קשר במקום', onsite_contact_phone: 'איש קשר במקום', hall_owner_name: 'בעל האולם', hall_owner_phone: 'בעל האולם',
+  seating_sides: 'סידור הישיבה', boxes: 'ארגזים', driver_texts: 'הוראות למוביל', delivery_contents_notes: 'הערות להובלה',
+  last_minute_items: 'דברים לרגע האחרון', equipment_dropoff_location: 'מקום הנחת הציוד', delivery_special_notes: 'הערות להובלה',
+};
+
 // Helper function to convert ApiEvent to local Event
 function mapApiEventToEvent(apiEvent: ApiEvent): Event {
   const owners = apiEvent.owners?.map(o => ({
@@ -102,6 +119,8 @@ function mapApiEventToEvent(apiEvent: ApiEvent): Event {
     isRealDishes: apiEvent.is_real_dishes,
     isMorningSplit: apiEvent.is_morning_split,
     stockDeductedAt: apiEvent.stock_deducted_at ?? null,
+    stockDifference: apiEvent.stock_difference || [],
+    source: apiEvent,
     splitExtraCharge: apiEvent.split_extra_charge,
     // Pricing fields
     basePricePerGuest: apiEvent.base_price_per_guest,
@@ -429,6 +448,8 @@ export class EventsComponent implements OnInit, OnDestroy {
   /** Red outline on missing required fields after a save attempt. */
   eventFormShowErrors = false;
   private eventFormSnapshot = '';
+  /** The event as the edit form loaded it, and what saving it unchanged would send. */
+  private eventFormLoaded: { event: Event; payload: EventCreate } | null = null;
   pricePreview: EventPricePreview | null = null;
   pricePreviewLoading = false;
   private readonly pricePreview$ = new Subject<void>();
@@ -1397,25 +1418,45 @@ export class EventsComponent implements OnInit, OnDestroy {
     this.requestPricePreview();
   }
 
-  private isEventFormDirty(): boolean {
-    return !!this.eventForm && JSON.stringify(this.eventForm) !== this.eventFormSnapshot;
+  /** A form is on screen (its own dialog, or the edit tab of the details) with changes that were not saved. */
+  hasUnsavedChanges(): boolean {
+    const open = this.eventFormVisible || (this.detailVisible && this.eventFormMode === 'edit');
+    return open && !!this.eventForm && JSON.stringify(this.eventForm) !== this.eventFormSnapshot;
   }
 
-  /** X / ביטול: asks before throwing away unsaved changes. */
+  /** Asks before throwing away unsaved changes; answers true at once when there are none. */
+  confirmLeave(): Observable<boolean> {
+    if (!this.hasUnsavedChanges()) return of(true);
+    return new Observable<boolean>(observer => {
+      const answer = (leave: boolean) => { observer.next(leave); observer.complete(); };
+      this.confirmationService.confirm({
+        header: 'שינויים שלא נשמרו',
+        message: 'יש בטופס שינויים שלא נשמרו. לסגור בלי לשמור?',
+        icon: 'pi pi-exclamation-triangle',
+        acceptLabel: 'סגירה בלי שמירה',
+        rejectLabel: 'חזרה לטופס',
+        accept: () => answer(true),
+        reject: () => answer(false),
+      });
+    });
+  }
+
+  /** Refresh or closing the browser tab: the browser shows its own question. */
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges()) event.preventDefault();
+  }
+
+  /** X / ביטול. */
   requestCloseEventForm(): void {
     if (this.eventFormSubmitting) return;
-    if (!this.isEventFormDirty()) {
-      this.cancelEventForm();
-      return;
-    }
-    this.confirmationService.confirm({
-      header: 'שינויים שלא נשמרו',
-      message: 'יש בטופס שינויים שלא נשמרו. לסגור בלי לשמור?',
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'סגירה בלי שמירה',
-      rejectLabel: 'חזרה לטופס',
-      accept: () => this.cancelEventForm(),
-    });
+    this.confirmLeave().subscribe(leave => { if (leave) this.cancelEventForm(); });
+  }
+
+  /** X, Esc or a click outside the details dialog, whose edit tab may hold unsaved changes. */
+  onDetailVisibleChange(visible: boolean): void {
+    if (visible) return;
+    this.confirmLeave().subscribe(leave => { if (leave) this.closeDialog(); });
   }
 
   openCreateForm(defaultDate?: Date): void {
@@ -1509,6 +1550,7 @@ export class EventsComponent implements OnInit, OnDestroy {
     };
     this.refreshHebrewSelectors(hebrewParts.year);
     this.resetEventFormUiState();
+    this.eventFormLoaded = { event, payload: this.buildEventPayload() };
     if (showDialog) {
       this.eventFormVisible = true;
     }
@@ -1520,6 +1562,7 @@ export class EventsComponent implements OnInit, OnDestroy {
     }
     this.eventFormVisible = false;
     this.eventForm = this.buildDefaultFormModel();
+    this.eventFormSnapshot = JSON.stringify(this.eventForm);
   }
 
   cancelEventForm(): void {
@@ -1743,9 +1786,18 @@ export class EventsComponent implements OnInit, OnDestroy {
     if (!this.confirmSensitiveChanges(() => this.saveEventForm(goToDishes))) return;
 
     this.eventFormSubmitting = true;
+    const payload = this.buildEventPayload();
+    if (this.eventFormMode === 'create') {
+      this.sendEventForm(this.eventService.createEvent(payload), true, goToDishes);
+    } else {
+      this.updateChangedFields(payload, goToDishes);
+    }
+  }
+
+  private buildEventPayload(): EventCreate {
     const isCreate = this.eventFormMode === 'create';
     const owners = this.buildOwnersPayload();
-    const payload: EventCreate = {
+    return {
       name: this.composedEventName(),
       event_category: this.eventForm.eventCategory,
       menu_type: this.eventForm.menuType,
@@ -1758,17 +1810,64 @@ export class EventsComponent implements OnInit, OnDestroy {
       owners: isCreate ? (owners.length ? owners : undefined) : owners,
       ...this.buildDeliveryPayload() // includes is_real_dishes + dishware_type
     };
-    const save$ = isCreate
-      ? this.eventService.createEvent(payload)
-      : this.eventService.updateEvent(this.eventForm.id!, payload as EventUpdate);
-    const wantedStatus = this.eventForm.status;
+  }
 
+  /**
+   * Sends only what was changed in this form, so a save never puts back old values over what another
+   * window saved meanwhile. A field that both changed is asked about first (user 2026-12-27).
+   */
+  private updateChangedFields(payload: EventCreate, goToDishes: boolean): void {
+    const loaded = this.eventFormLoaded!;
+    const mine = (Object.keys(payload) as (keyof EventCreate)[]).filter(key => !sameValue(payload[key], loaded.payload[key]));
+    const statusChanged = this.eventForm.status !== loaded.event.status;
+
+    this.eventService.getEvent(loaded.event.id).pipe(take(1)).subscribe({
+      next: fresh => {
+        const before = loaded.event.source;
+        const theirs = (key: keyof ApiEvent) => !!before && !sameValue(before[key], fresh[key]);
+        // The proposed seating of an event that has none is shown as filled in, so it is saved too.
+        if (payload.seating_sides?.length && !fresh.seating_sides?.length && !theirs('seating_sides') && !mine.includes('seating_sides')) {
+          mine.push('seating_sides');
+        }
+        const clashes = [
+          ...mine.filter(key => theirs(key as keyof ApiEvent) && !sameValue(payload[key], fresh[key as keyof ApiEvent])),
+          ...(statusChanged && theirs('status') && fresh.status !== this.eventForm.status ? ['status'] : []),
+        ];
+        const send = () => {
+          const changes: EventUpdate = { expected_updated_at: fresh.updated_at };
+          mine.forEach(key => ((changes as Record<string, unknown>)[key] = payload[key]));
+          this.sendEventForm(mine.length ? this.eventService.updateEvent(fresh.id, changes) : of(fresh), false, goToDishes,
+            statusChanged ? this.eventForm.status : null);
+        };
+        if (!clashes.length) {
+          send();
+          return;
+        }
+        const fields = [...new Set(clashes.map(key => EVENT_FIELD_LABELS[key] || 'פרטים נוספים'))];
+        this.confirmationService.confirm({
+          header: 'האירוע השתנה בחלון אחר',
+          message: `מאז שהטופס נפתח נשמרו באירוע ערכים אחרים, גם בשדות ששינית כאן: ${fields.join(', ')}. לשמור את מה שכתוב כאן במקומם?`,
+          icon: 'pi pi-exclamation-triangle',
+          acceptLabel: 'לשמור את מה שכאן',
+          rejectLabel: 'חזרה לטופס',
+          accept: send,
+          reject: () => (this.eventFormSubmitting = false),
+        });
+      },
+      error: (error: any) => {
+        this.eventFormSubmitting = false;
+        this.messageService.add({ severity: 'error', summary: 'האירוע לא נשמר', detail: this.extractErrorMessage(error), life: 9000 });
+      },
+    });
+  }
+
+  private sendEventForm(save$: Observable<ApiEvent>, isCreate: boolean, goToDishes: boolean, wantedStatus: string | null = null): void {
     save$.pipe(
       take(1),
       tap(apiEvent => this.showBusinessWarnings(apiEvent.warnings)),
       map(mapApiEventToEvent),
       // Status is a separate call; if it fails the details are still saved — say so explicitly.
-      switchMap((saved: Event) => !isCreate && wantedStatus && wantedStatus !== saved.status
+      switchMap((saved: Event) => wantedStatus && wantedStatus !== saved.status
         ? this.eventService.updateEventStatus(saved.id, { status: wantedStatus as any }).pipe(
             map(mapApiEventToEvent),
             catchError(error => {
@@ -1849,20 +1948,34 @@ export class EventsComponent implements OnInit, OnDestroy {
     return !!event && !event.stockDeductedAt && (event.status === 'מאושר' || event.status === 'הסתיים');
   }
 
-  confirmStockAction(kind: 'restore' | 'deduct'): void {
+  /** Up to date, or changed after its stock went down (user 2026-12-27). */
+  isStockOutdated(event: Event | null): boolean {
+    return !!event?.stockDifference?.length;
+  }
+
+  stockDifferenceText(row: { name: string; amount: number; unit: string }): string {
+    const amount = Math.abs(row.amount).toLocaleString('he-IL', { maximumFractionDigits: 2 });
+    return `${row.name}: ${row.amount > 0 ? 'יירדו עוד' : 'יחזרו למלאי'} ${amount} ${row.unit}`;
+  }
+
+  confirmStockAction(kind: 'restore' | 'deduct' | 'update'): void {
     const event = this.selectedEvent;
     if (!event) return;
+    const texts = {
+      restore: { header: 'החזרת מלאי', accept: 'החזר מלאי', message: 'כל מה שירד מהמלאי בשביל האירוע הזה יחזור למלאי. אפשר להוריד שוב אחר כך.' },
+      deduct: { header: 'הורדת מלאי', accept: 'הורד מלאי', message: 'המלאי של האירוע יירד עכשיו, לפי המנות והמתכונים כפי שהם כרגע.' },
+      update: { header: 'עדכון המלאי', accept: 'עדכון המלאי', message: 'רק ההפרש שמופיע כאן יירד מהמלאי או יחזור אליו. מה שכבר ירד לא יירד שוב.' },
+    }[kind];
     this.confirmationService.confirm({
-      header: kind === 'restore' ? 'החזרת מלאי' : 'הורדת מלאי',
-      message: kind === 'restore'
-        ? 'כל מה שירד מהמלאי בשביל האירוע הזה יחזור למלאי. אפשר להוריד שוב אחר כך.'
-        : 'המלאי של האירוע יירד עכשיו, לפי המנות והמתכונים כפי שהם כרגע.',
+      header: texts.header,
+      message: texts.message,
       icon: 'pi pi-box',
-      acceptLabel: kind === 'restore' ? 'החזר מלאי' : 'הורד מלאי',
+      acceptLabel: texts.accept,
       rejectLabel: 'ביטול',
       accept: () => {
         this.stockBusy = true;
-        const call$ = kind === 'restore' ? this.eventService.restoreStock(event.id) : this.eventService.deductStock(event.id);
+        const call$ = kind === 'restore' ? this.eventService.restoreStock(event.id)
+          : kind === 'deduct' ? this.eventService.deductStock(event.id) : this.eventService.updateStock(event.id);
         call$.pipe(
           take(1),
           switchMap(res => this.eventService.getEvent(event.id).pipe(map(api => ({ res, updated: mapApiEventToEvent(api) }))))
@@ -2098,12 +2211,14 @@ export class EventsComponent implements OnInit, OnDestroy {
       return;
     }
     
-    // סגירת הדיאלוג אם פתוח
-    if (this.detailVisible) {
-      this.closeDialog();
-    }
-    
-    this.router.navigate(['/events', event.id, 'select-dishes']);
+    this.confirmLeave().subscribe(leave => {
+      if (!leave) return;
+      // סגירת הדיאלוג אם פתוח
+      if (this.detailVisible) {
+        this.closeDialog();
+      }
+      this.router.navigate(['/events', event.id, 'select-dishes']);
+    });
   }
 
   private persistStatusChange(): void {

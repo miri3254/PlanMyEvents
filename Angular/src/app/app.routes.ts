@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { Observable } from 'rxjs';
 
 export const routes: Routes = [
   {
@@ -55,6 +56,8 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./components/events/events.component')
         .then(m => m.EventsComponent),
+    // Unsaved changes in the event form: ask before moving to another page
+    canDeactivate: [(component: { confirmLeave(): Observable<boolean> }) => component.confirmLeave()],
     title: 'אירועים - PlanMyEvents'
   },
   {
