@@ -596,7 +596,7 @@
               </div>
               <label><input type="checkbox" [(ngModel)]="documentOptions.procedures"> לצרף לדף המלצר את נהלי העבודה</label>
               <label *ngIf="(selectedEvent.meals?.length || 0) > 1"><input type="checkbox" [(ngModel)]="documentOptions.allMeals">
-                דף מלצר ורשימת אריזה לכל הסעודות יחד</label>
+                קובץ אחד לכל הסעודות של האירוע</label>
             </div>
             <ul class="ov-docs">
               <li class="ov-doc" *ngFor="let doc of documents" [class.disabled]="doc.needsDishes && !selectedEvent.dishes?.length">

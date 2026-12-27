@@ -28,6 +28,8 @@ def _choices(column: Column, db: Session) -> list[str]:
         return ["כן", "לא"]
     if column.field == "event_category":
         return get_lookup_data(db).get("event_categories", [])
+    if column.field == "category" and column.open_list:
+        return get_lookup_data(db)["product_categories"]
     return list(column.choices or {})
 
 

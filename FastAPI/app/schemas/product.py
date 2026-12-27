@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Optional, Literal
 from datetime import datetime
 
-from app.core.enums import KosherType, ProductCategory, UnitType
+from app.core.enums import KosherType, UnitType
 from app.schemas.enum_checks import check_enum_value
 from app.schemas.names import RequiredName
 
@@ -29,11 +29,6 @@ class ProductCreate(BaseModel):
     notes: Optional[str] = None
     description: Optional[str] = None
     kosher_type: str = Field(default="פרווה")
-
-    @field_validator("category")
-    @classmethod
-    def _check_category(cls, v):
-        return check_enum_value(v, ProductCategory, "קטגוריה")
 
     @field_validator("unit")
     @classmethod
@@ -62,11 +57,6 @@ class ProductUpdate(BaseModel):
     notes: Optional[str] = None
     description: Optional[str] = None
     kosher_type: Optional[str] = None
-
-    @field_validator("category")
-    @classmethod
-    def _check_category(cls, v):
-        return check_enum_value(v, ProductCategory, "קטגוריה")
 
     @field_validator("unit")
     @classmethod

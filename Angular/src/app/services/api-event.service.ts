@@ -212,7 +212,7 @@ export class ApiEventService extends BaseApiService {
     const { plain, allMeals, procedures } = this.documentOptions;
     const query = new URLSearchParams({ format });
     if (plain) query.set('plain', 'true');
-    if (allMeals && (kind === 'waiter' || kind === 'packing')) query.set('all_meals', 'true');
+    if (allMeals) query.set('all_meals', 'true');
     if (!procedures && kind === 'waiter') query.set('procedures', 'false');
     return `${environment.apiUrl}/events/${eventId}/documents/${kind}?${query}`;
   }

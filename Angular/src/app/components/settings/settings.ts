@@ -57,7 +57,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   readonly sections: SettingsSection[] = [
     { key: 'events', label: 'אירועים', icon: 'pi pi-calendar', hint: 'קטגוריות אירועים ואזהרה על מספר אורחים חריג' },
     { key: 'calculations', label: 'חישובים', icon: 'pi pi-percentage', hint: 'כל המספרים שלפיהם האירוע מחושב: שתייה, לחמניות, מפות, מלצרים, שולחן מתוק, תוספות ופריטים קבועים' },
-    { key: 'stock', label: 'מלאי', icon: 'pi pi-box', hint: 'מתי המלאי יורד ואזהרה על כמות חריגה' },
+    { key: 'stock', label: 'מלאי', icon: 'pi pi-box', hint: 'מתי המלאי יורד, אזהרה על כמות חריגה וקטגוריות המוצרים' },
     { key: 'desserts', label: 'קינוחים', icon: 'pi pi-star', hint: 'רשימת הקינוחים, סטים ואחוזים, ומה הלקוח משלם' },
     { key: 'tools', label: 'כלים', icon: 'pi pi-wrench', hint: 'ערכות הגשה, עריכת שולחן וברירות מחדל לפי סוג מנה' },
     { key: 'delivery', label: 'משלוח ומוביל', icon: 'pi pi-truck', hint: 'הערות מוכנות, הוראות למוביל ופריטים שחוזרים' },
@@ -343,6 +343,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
   readonly driverSections = [
     { key: 'driver_return_fixed', group: 'driver', title: 'פריטים שאמורים לחזור לקייטרינג', item: 'פריט',
       hint: 'השורות הקבועות בטבלת דף החזור, עם עמודה לסימון מה חזר בפועל.' },
+    { key: 'product_categories', group: 'stock', title: 'קטגוריות מוצרים', item: 'קטגוריה',
+      hint: 'הכותרות ברשימת הקניות, לפי הסדר כאן. שינוי שם משנה אותו גם במוצרים. קטגוריה שיש בה מוצרים לא נמחקת.' },
     { key: 'event_summary_questions', group: 'waiter', title: 'שאלות בדף סיכום האירוע', item: 'שאלה',
       hint: 'השאלות שעונים עליהן אחרי האירוע, עם שורה לכתיבת התשובה.' },
   ];
@@ -412,14 +414,18 @@ export class SettingsComponent implements OnInit, OnDestroy {
     if (!value) { this.reloadDriverTexts(); return; }
     this.changeList(() => this.apiLookupService.updateLookupValue(key, index, value)).subscribe({
       next: () => this.notify('success', 'נשמר', 'השורה עודכנה.'),
-      error: () => { this.notify('error', 'שגיאה', 'לא ניתן לעדכן.'); this.reloadDriverTexts(); }
+      error: err => { this.notify('error', 'לא עודכן', this.reason(err)); this.reloadDriverTexts(); }
     });
+  }
+
+private reason(err: { error?: { detail?: unknown } }): string {
+    return typeof err?.error?.detail === 'string' ? err.error.detail : 'אפשר לנסות שוב.';
   }
 
   deleteDriverLine(key: string, index: number): void {
     this.changeList(() => this.apiLookupService.deleteLookupValue(key, index)).subscribe({
       next: () => this.reloadDriverTexts(),
-      error: () => this.notify('error', 'שגיאה', 'לא ניתן להסיר.')
+      error: err => this.notify('error', 'לא נמחק', this.reason(err))
     });
   }
 

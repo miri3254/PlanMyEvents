@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from app.core.dish_types import DISH_TYPES
 from app.core.driver_instructions import DRIVER_SECTIONS, DRIVER_TEXT_SECTIONS
 from app.core.waiter_instructions import WAITER_TEXT_SECTIONS
-from app.core.enums import KosherType, ProductCategory, ToolCategory, ToolSubCategory, UnitType
+from app.core.enums import KosherType, ToolCategory, ToolSubCategory, UnitType
 from app.services.dessert_rules import PRICING_LABELS
 from app.services.excel_io.columns import Column as C
 
@@ -48,7 +48,7 @@ DRINKS = {"פפסי": "pepsi", "פפסי מקס": "pepsi_max", "מיץ": "orange
 EVENT_DISHWARE = {"חד פעמי": "חד פעמי", "כלים אמיתיים": "כלים אמיתיים"}
 STOCK_TIMES = {"לפני תחילת האירוע": "before", "בשעת תחילת האירוע": "at", "אחרי תחילת האירוע": "after", "ביום שאחרי האירוע": "next_day"}
 DESSERT_PRICING = {label: key for key, label in PRICING_LABELS.items()}
-LISTS = {"קטגוריות אירועים": "event_categories", "יחידות תפוקה למנות": "dish_yield_units", "הערות משלוח מוכנות": "delivery_notes",
+LISTS = {"קטגוריות אירועים": "event_categories", "קטגוריות מוצרים": "product_categories", "יחידות תפוקה למנות": "dish_yield_units", "הערות משלוח מוכנות": "delivery_notes",
          **{title: key for key, (title, _lines) in DRIVER_SECTIONS.items()}}
 DRIVER_TEXTS = {title: key for key, (title, _html) in {**DRIVER_TEXT_SECTIONS, **WAITER_TEXT_SECTIONS}.items()}
 
@@ -73,7 +73,7 @@ _MEAL = C("סעודה", "sub_meal", example="", hint="רק בתפריט עם כ�
 SHEETS: tuple[Sheet, ...] = (
     Sheet("products", "מוצרים", "products", "product", "מוצרי המלאי. השם הוא המזהה.", (
         C("שם המוצר", "name", required=True, example="קמח לבן"),
-        C("קטגוריה", "category", "choice", "פסטה וקמחים", choices=_same(ProductCategory), hint="ריק במוצר חדש = מוצרים יבשים"),
+        C("קטגוריה", "category", "choice", "פסטה וקמחים", choices={}, open_list=True, hint="ריק במוצר חדש = מוצרים יבשים"),
         C("כשרות", "kosher_type", "choice", "פרווה", choices=KOSHER, hint="ריק במוצר חדש = פרווה"),
         C("יחידת מידה", "unit", "choice", "גרם", choices=UNITS, hint="ריק במוצר חדש = יחידות"),
         C("כמות באריזה", "package_quantity", "number", 1000),

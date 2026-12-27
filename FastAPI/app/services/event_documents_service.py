@@ -7,6 +7,7 @@ documents never recompute business formulas, they only arrange the calculated ro
 """
 from __future__ import annotations
 
+import math
 from collections import OrderedDict
 from datetime import timedelta
 from io import BytesIO
@@ -17,8 +18,10 @@ from sqlalchemy.orm import Session
 from app.models.dish import Dish
 from app.models.event import Event, EventDeliveryNote
 from app.models.menu import MenuCategory, MenuSubMeal
+from app.models.product import Product
 from app.core.enums import EventStatus
-from app.services import stock_timing
+from app.services.cost_rules import product_unit_price
+from app.services import product_categories, stock_timing
 from app.services.event_calculation_service import EventCalculationService
 from app.core.driver_instructions import DRIVER_STAGE_KEYS, driver_lines, driver_title
 from app.services.document_text_service import DocumentTextService
@@ -537,16 +540,18 @@ class EventDocumentsService:
         """Caterer text block: this event's copy, else the Settings default, else the built-in text."""
         return self.B.rich(DocumentTextService(self.db).resolve(key, event.id))
 
-    def delivery_sheet(self, event: Event) -> BytesIO:
-        """Order follows the caterer's driver instructions (user 2026-11-30)."""
+    def delivery_sheet(self, event: Event, all_meals: bool = False) -> BytesIO:
+        """Order follows the caterer's driver instructions (user 2026-11-30). One delivery for every meal
+        of the event: the place and contacts are the event's, the contents are listed meal by meal."""
         B = self.B
+        meals = [(meal, self._context(meal)) for meal in (self.meals(event) if all_meals else [event])]
         ctx = self._context(event)
         f = B.title("דף הוראות למוביל – הלוך", self.display_name(event))
         f += [B.block(B.section(driver_title("driver_before")), B.gap(3), *self._driver_text(event, "driver_before")), B.gap()]
         f += [B.section("פרטי האירוע ואנשי קשר"), B.gap(4), B.info_grid(self._header_pairs(event, ctx, driver=True)), B.gap()]
         # User 2026-12-07: the box calculation was removed; the driver only writes the counted total.
         f += [B.paragraph("סה\"כ ארגזים שנספרו בפועל: ____________"), B.gap()]
-        gifts = [f"{r['name']}: {r['quantity']}" for rows in self.dishes(event, ctx).values() for r in rows if r["is_gift"]]
+        gifts = [f"{r['name']}: {r['quantity']}" for meal, meal_ctx in meals for rows in self.dishes(meal, meal_ctx).values() for r in rows if r["is_gift"]]
         if gifts:
             f += [B.block(B.section("מתנה ללקוח: למסור ולציין שזו מתנה"), B.gap(3), B.checklist(gifts)), B.gap()]
         f += [B.section("גישה ופריקה"), B.gap(4), B.info_grid([
@@ -574,29 +579,37 @@ class EventDocumentsService:
             (getattr(event, "connect_gas", False), "לחבר גז"), (getattr(event, "put_in_refrigerator", False), "להכניס למקרר"), (getattr(event, "put_in_freezer", False), "להכניס למקפיא"),
             (getattr(event, "put_on_hot_plate", False), "להניח על הפלטה"), (getattr(event, "count_boxes", False), "לספור ארגזים"), (getattr(event, "check_drinks", False), "לבדוק שתייה"),
             (getattr(event, "check_rolls", False), "לבדוק לחמניות")) if flag]
-        contents = [(r["name"], r["quantity"].split("\n")[0]) for rows in self.dishes(event, ctx).values() for r in rows]
-        contents += [(name, f"{quantity} {unit}") for name, quantity, unit in (
-            self._row(r) for r in self._cloth_reqs(ctx) + [r for r in self._reqs(ctx, "product") if not (_get(r, "details") or {}).get("dish_id")])]
-        if contents:
-            f += [*B.titled("מה במשלוח", B.info_grid(contents)), B.gap()]
+        for meal, meal_ctx in meals:
+            contents = [(r["name"], r["quantity"].split("\n")[0]) for rows in self.dishes(meal, meal_ctx).values() for r in rows]
+            contents += [(name, f"{quantity} {unit}") for name, quantity, unit in (
+                self._row(r) for r in self._cloth_reqs(meal_ctx) + [
+                    r for r in self._reqs(meal_ctx, "product") if not (_get(r, "details") or {}).get("dish_id")])]
+            if contents:
+                heading = f"מה במשלוח: {self._meal_label(meal)}" if len(meals) > 1 else "מה במשלוח"
+                f += [*B.titled(heading, B.info_grid(contents)), B.gap()]
         if special or notes:
             f += [B.block(B.section("בדיקות מיוחדות לאירוע הזה"), B.gap(3), B.checklist(special + notes)), B.gap()]
         f += [B.section("אישור מסירה"), B.gap(4), B.paragraph("שם המאשר במקום: ____________________   שעת מסירה: __________"),
               B.paragraph("המוביל הודיע לבעלי הקייטרינג שהמשלוח נמסר: כן / לא")]
         return B.build(f, footer_text=f"{event.name} – מוביל הלוך", plain=self.plain)
 
-    def return_sheet(self, event: Event) -> BytesIO:
+    def return_sheet(self, event: Event, all_meals: bool = False) -> BytesIO:
         B = self.B
         ctx = self._context(event)
         f = B.title("דף למוביל – חזור", self.display_name(event))
         f += [B.info_grid(self._header_pairs(event, ctx, driver=True)[:9]), B.gap()]
-        reusable = [self._row(r) for r in self._reqs(ctx, "tool")
-                    if _get(r, "is_reusable")]
-        per_event, per_waiter = self._waiter_tools(event, ctx)
-        rows = [(n, q, u, "") for n, q, u in reusable + per_event + per_waiter]
-        rows += [(name, "", "", "") for name in driver_lines(self.db, "driver_return_fixed")]
-        f += [B.section("פריטים שאמורים לחזור לקייטרינג"), B.gap(3),
-              B.table(["פריט", "יצא", "יחידה", "חזר בפועל"], rows, [8, 2, 3, 3]), B.gap()]
+        meals = self.meals(event) if all_meals else [event]
+        groups = []
+        for meal in meals:
+            meal_ctx = self._context(meal) if meal is not event else ctx
+            rows = [self._row(r) for r in self._reqs(meal_ctx, "tool") if _get(r, "is_reusable")]
+            per_event, per_waiter = self._waiter_tools(meal, meal_ctx)
+            groups.append((self._meal_label(meal), [(n, q, u, "") for n, q, u in rows + per_event + per_waiter]))
+        fixed = [(name, "", "", "") for name in driver_lines(self.db, "driver_return_fixed")]
+        headers, widths = ["פריט", "יצא", "יחידה", "חזר בפועל"], [8, 2, 3, 3]
+        table = (B.grouped_table(headers, [*groups, ("בכל משלוח", fixed)], widths) if len(meals) > 1
+                 else B.table(headers, groups[0][1] + fixed, widths))
+        f += [B.section("פריטים שאמורים לחזור לקייטרינג"), B.gap(3), table, B.gap()]
         f += [B.block(B.section(driver_title("driver_return")), B.gap(3), *self._driver_text(event, "driver_return")), B.gap()]
         f += [B.paragraph("חסר / הערות: ______________________________________________"),
               B.paragraph("שם המוביל: ________________   שעת החזרה: __________")]
@@ -604,8 +617,15 @@ class EventDocumentsService:
 
     # ── after the event (the caterer's form of 28.9.2025, user 2026-12-27) ──
 
-    def event_summary(self, event: Event) -> BytesIO:
+    def event_summary(self, event: Event, all_meals: bool = False) -> BytesIO:
         """What was sent, already filled in, and room to write what came back and how it went."""
+        meals = self.meals(event) if all_meals else [event]
+        f = []
+        for index, meal in enumerate(meals):
+            f += self._meal_break(meal, index, len(meals)) + self._summary_flowables(meal)
+        return self.B.build(f, footer_text=f"{meals[0].name} – סיכום אירוע", plain=self.plain)
+
+    def _summary_flowables(self, event: Event) -> list:
         B = self.B
         ctx = self._context(event)
         f = B.title("סיכום אירוע", self.display_name(event))
@@ -637,37 +657,68 @@ class EventDocumentsService:
         if questions:
             f += [B.section("שאלות לסיכום עם המלצר"), B.gap(4)]
             f += [B.block(B.paragraph(question, "label"), B.write_line(), B.gap(6)) for question in questions]
-        return B.build(f, footer_text=f"{event.name} – סיכום אירוע", plain=self.plain)
+        return f
 
     # ── one shopping list (user 2026-12-27) ───────────────────────────
 
-    def shopping_groups(self, event: Event) -> tuple[list[tuple[str, list[dict]]], float]:
+    def shopping_groups(self, event: Event, all_meals: bool = False) -> tuple[list[tuple[str, list[dict]]], float]:
         """Everything the event needs by category: ingredients, side products, supplies, disposables,
-        and real tools only when there are not enough of them."""
+        and real tools only when there are not enough of them. The same product of several meals is one
+        row, so the stock is counted once."""
         from app.services.event_service import EventService  # EventService is the heavier module
 
         service = EventService(self.db)
-        shopping = service.get_shopping_list(event.id)
-        rows = [{"category": item["category"] or "ללא קטגוריה", "name": item["name"], "quantity": item["quantity"], "unit": item["unit"],
-                 "stock": item["quantity_in_stock"], "buy": item["need_to_buy_quantity"], "packages": item["packages_to_buy"] if item["package_quantity"] else None,
-                 "price": item["estimated_price"], "details": item["formula_label"] or ""} for item in shopping["items"] if item["quantity"]]
-        for tool in service.get_equipment_list(event.id)["items"]:
-            buy = tool["shortage"] if tool["is_reusable"] else tool["need_to_buy"]
-            if not tool["quantity"] or (tool["is_reusable"] and not buy):
-                continue
-            rows.append({"category": "כלים אמיתיים שחסרים" if tool["is_reusable"] else "כלים חד פעמיים", "name": tool["name"], "quantity": tool["quantity"],
-                         "unit": "יחידות", "stock": tool["available_in_stock"], "buy": buy, "packages": None, "price": None, "details": tool["formula_label"] or ""})
-        groups: dict[str, list[dict]] = {}
-        for row in sorted(rows, key=lambda r: (not r["buy"], r["name"])):
-            groups.setdefault(row["category"], []).append(row)
-        return list(groups.items()), shopping["total_estimated_price"]
+        reserve = 1 + float(self.calc.config(event)["shopping"]["reserve_percent"] or 0) / 100
+        rows: dict[tuple, dict] = {}
 
-    def shopping_list(self, event: Event) -> BytesIO:
+        def add(category: str, item: dict, unit: str, stock: float, **more) -> None:
+            row = rows.setdefault((category, item["name"], unit), {
+                "category": category, "name": item["name"], "unit": unit, "stock": stock, "quantity": 0, "details": [],
+                "packages": None, "price": None, **more})
+            row["quantity"] = round(row["quantity"] + item["quantity"], 4)
+            row["details"] += [item["formula_label"]] if item["formula_label"] and item["formula_label"] not in row["details"] else []
+
+        missing_tools: dict[str, dict] = {}
+        for meal in self.meals(event) if all_meals else [event]:
+            for item in service.get_shopping_list(meal.id)["items"]:
+                if item["quantity"]:
+                    add(item["category"] or product_categories.heading(None), item, item["unit"], item["quantity_in_stock"],
+                        product_id=item["product_id"], package=item["package_quantity"])
+            for tool in service.get_equipment_list(meal.id)["items"]:
+                if not tool["is_reusable"]:
+                    if tool["quantity"]:
+                        add(product_categories.disposable_heading(tool["source_type"]), tool, "יחידות", tool["available_in_stock"] or 0)
+                elif tool["shortage"] > missing_tools.get(tool["name"], {"buy": 0})["buy"]:  # used again in the next meal
+                    missing_tools[tool["name"]] = {
+                        "category": "כלים אמיתיים שחסרים", "name": tool["name"], "unit": "יחידות", "quantity": tool["quantity"], "price": None,
+                        "stock": tool["available_in_stock"], "buy": tool["shortage"], "packages": None, "details": [tool["formula_label"] or ""]}
+        total = 0.0
+        for row in rows.values():
+            wanted = row["quantity"] * reserve
+            if reserve != 1 and float(row["quantity"]).is_integer():
+                wanted = math.ceil(round(wanted, 6))
+            row["buy"] = max(0, round(wanted - row["stock"], 4))
+            if row.get("package") and row["buy"]:
+                row["packages"] = math.ceil(row["buy"] / row["package"])
+            product = self.db.get(Product, row["product_id"]) if row.get("product_id") else None
+            if product and getattr(product.unit, "value", product.unit) == row["unit"]:
+                row["price"] = round((product_unit_price(product) or 0) * row["buy"], 2)
+                total += row["price"]
+        groups: dict[str, list[dict]] = {}
+        for row in sorted([*rows.values(), *missing_tools.values()], key=lambda r: (not r["buy"], r["name"])):
+            groups.setdefault(row["category"], []).append({**row, "details": " | ".join(filter(None, row["details"]))})
+        return product_categories.in_list_order(self.db, groups), round(total, 2)
+
+    def shopping_list(self, event: Event, all_meals: bool = False) -> BytesIO:
         B = self.B
-        groups, total = self.shopping_groups(event)
+        meals = self.meals(event) if all_meals else [event]
+        groups, total = self.shopping_groups(event, all_meals)
         f = B.title("רשימת קניות", self.display_name(event))
-        f += [B.info_grid([("תאריך", event.date.strftime("%d/%m/%Y") if event.date else ""), ("סועדים", event.guest_count),
-                           ("סימון ביום", self._day_label(event))]), B.gap()]
+        if len(meals) > 1:
+            f += [B.info_grid([(f"סעודה {index}", self._meal_label(meal)) for index, meal in enumerate(meals, 1)], columns=1), B.gap()]
+        else:
+            f += [B.info_grid([("תאריך", event.date.strftime("%d/%m/%Y") if event.date else ""), ("סועדים", event.guest_count),
+                               ("סימון ביום", self._day_label(event))]), B.gap()]
         f.append(B.grouped_table(
             ["מוצר", "נדרש", "במלאי", "לקנות", "אריזות"],
             [(name, [(B.cell(r["name"], (r["details"], "small")), f"{_fmt(r['quantity'])} {r['unit']}", _fmt(r["stock"]),
@@ -677,7 +728,7 @@ class EventDocumentsService:
             f += [B.gap(), B.paragraph(f'סה"כ משוער לקנייה: {total:,.0f} ₪', "label")]
         return B.build(f, footer_text=f"{event.name} – רשימת קניות", plain=self.plain)
 
-    def shopping_list_xlsx(self, event: Event) -> BytesIO:
+    def shopping_list_xlsx(self, event: Event, all_meals: bool = False) -> BytesIO:
         try:
             from openpyxl import Workbook
             from openpyxl.styles import Font, PatternFill
@@ -694,7 +745,7 @@ class EventDocumentsService:
             head = sheet.cell(1, index)
             head.font, head.fill = Font(bold=True), PatternFill("solid", fgColor="FDF0E1")
             sheet.column_dimensions[head.column_letter].width = width
-        for category, rows in self.shopping_groups(event)[0]:
+        for category, rows in self.shopping_groups(event, all_meals)[0]:
             for r in rows:
                 sheet.append([category, r["name"], r["quantity"], r["unit"], r["stock"], r["buy"], r["packages"], r["price"], None, r["details"]])
                 for cell in sheet[sheet.max_row]:

@@ -95,7 +95,8 @@ UNIT_CATEGORY_MAP = {
 # ─── Product categories ──────────────────────────────────────────────
 
 class ProductCategory(str, Enum):
-    # Caterer-approved list (2026-11-24). Enum NAMES are what SQLite stores.
+    # The list a new system starts with (caterer 2026-11-24, client's mail 2026-12-27). The user edits it in
+    # Settings, so products keep the TEXT: services/product_categories.py.
     VEGETABLES = "ירקות"
     DOUGH = "בצק"
     LEAFY_HERBS = "ירקות עלים ועשבי תיבול"
@@ -105,7 +106,7 @@ class ProductCategory(str, Enum):
     PASTA_FLOURS = "פסטה וקמחים"
     DRY = "מוצרים יבשים"
     EGGS = "ביצים"
-    MEAT = "מוצרי בשר ועוף"
+    MEAT = "בשרים"
     FISH = "דגים"
     DAIRY = "מוצרי חלב"
     OILS_FATS = "שמנים ושומנים"
@@ -118,8 +119,16 @@ class ProductCategory(str, Enum):
     DRINKS = "שתיה"  # kept: drink products (drink_type) drive the drinks calculation
     # User 2026-12-27: garbage bags, covers, gloves and other aids. Any of these can be added to an event.
     CLEANING = "ניקיון ועזרים"
+    BOUGHT_PASTRIES = "מאפים קנויים"
+    ROLLS = "לחמניות"
+    SNACK_NUTS = "פיצוחים"
+    FRIDGE = "מוצרי מקרר"
+    DETERGENTS = "חומרי ניקוי"
+    DISPOSABLE_EVENTS = 'חד"פ לאירועים'
+    DISPOSABLE_PACKING = 'חד"פ לאריזה'
+    DISPOSABLE_TRAYS = 'חד"פ למגשים'
+    ADVERTISING = "מוצרי פרסום"
     OTHER = "אחר"
-    # Legacy category retained so existing products can still be read and edited.
     FROZEN = "קפואים"
 
 
