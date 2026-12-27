@@ -36,4 +36,4 @@ O03: 3/4, תחולת הכלל, עיגול והחלפות.
 - עדכון Angular/.ai/implementation_status.md ורשומת המשימה; אין לסמן הושלם רק כי נוצר מסמך תכנון.
 
 ## Outcome 2026-12-26
-User: desserts must be flexible to choose, add to, and re-price for the client from Settings. Done: Settings card "קינוחים", per-event choice and quantities, 4 pricing modes, frozen on approval, migration c3d4e5f6a7b8 (tables are also created at startup). Default = the previous rule (1.5 per guest, 4 types, included in the menu price). Tests: test_editable_desserts.py. Open: dessert cost is not part of production cost.
+User: desserts must be flexible to choose, add to, and re-price for the client from Settings. Done: Settings card "קינוחים", per-event choice and quantities, 4 pricing modes, frozen on approval, migration c3d4e5f6a7b8 (tables are also created at startup). Default = the previous rule (1.5 per guest, 4 types, included in the menu price). Tests: test_editable_desserts.py. 2026-12-27 (user: desserts are charged inside the per-guest price, their cost must reduce the profit): dessert cost added to production cost.

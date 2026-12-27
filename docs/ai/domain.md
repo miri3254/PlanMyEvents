@@ -45,7 +45,7 @@ Base N = guest count (or ordered portions per rule). Menu profile (`_menu_calcul
 - Table settings (עריכה): table_setting_rules.py from MenuTemplate.table_setting_items; sweet = half.
 - Serving tools: DishServingSet resolution; central tools per place_settings/8.
 - Workbook presets (sides, sauces, live salads, salads to send): workbook_rules.py; mass/volume normalized before stock.
-- Desserts (2026-12-26): list, units per guest and client pricing are edited in Settings; dessert_rules.py. ceil(N × per_guest) split equally between the event's chosen desserts; own units_per_guest is on top; typed quantity wins. Pricing included/per_guest/per_unit/per_event is a line in `_price_parts`. Approval freezes a copy (event_dessert_choices.config); not in production cost.
+- Desserts (2026-12-26): list, units per guest and client pricing are edited in Settings; dessert_rules.py. ceil(N × per_guest) split equally between the event's chosen desserts; own units_per_guest is on top; typed quantity wins. Pricing included/per_guest/per_unit/per_event is a line in `_price_parts`. Approval freezes a copy (event_dessert_choices.config); their stock price × units is part of production cost in every pricing mode (`desserts_cost`, 2026-12-27; frozen in the approval snapshot trace).
 - Crackers (מציות) in sweet: ceil(N/16) packages.
 - Credit fee: installments 1–6 per workbook rates × VAT (settings-editable).
 - Tables: `table_count` = ceil(N/8), sweet ceil(N/16) (one function for UI, PDFs, calc). Waiters: `waiter_count` (unconfirmed 2/50).
