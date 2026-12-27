@@ -9,7 +9,14 @@ from app.models.menu import MenuTemplate
 from app.models.product import Product
 from app.models.calculation import DishServingSet, DishServingSetItem
 from app.core.enums import ToolCategory, ToolSubCategory, UnitType
-from app.services.table_setting_rules import default_table_setting_items
+from app.models.table_setting import TableSettingKind
+from app.services.table_setting_service import TableSettingService
+
+# Workbook E8 (regular table) and E9 (sweet table): (row name, quantity, basis)
+SETTING_REGULAR = [('צלחת קטנה יפה', 1), ('צלחת גדולה יפה', 1), ('כוס יפה', 1), ('מפית', 1), ('סכין יפה', 2), ('מזלג יפה', 2),
+                   ('קערה ללחמניות', 1, 'serving_group')]
+SETTING_SWEET = [('צלחת קטנה יפה', 1), ('כוס יפה', 1), ('מפית', 1), ('סכין יפה', 1), ('מזלג יפה', 1),
+                 ('קערה ללחמניות', 1, 'serving_group'), ('קסרול שקוף למציות', 1, 'serving_group')]
 
 # aliases, disposable vessel/row, real vessel/row, utensil
 CENTRAL = [
@@ -33,7 +40,7 @@ PERSONAL = [(['טורטיות ירקות ופירה'], 27, 25), (["בלינצ'ס
 SOURCE = 'workbook:32d788fd:tools:v1'
 
 def prepare_workbook_tools(db):
-    stats = dict(tools_created=0, variants_created=0, menus_linked=0, products_created=0)
+    stats = dict(tools_created=0, variants_created=0, sets_filled=0, products_created=0)
     def tool(name, kind):
         material = ToolSubCategory.REAL if kind == 'real' else ToolSubCategory.DISPOSABLE
         label = name + (' — אמיתי' if kind == 'real' else ' — חד פעמי')
@@ -77,21 +84,30 @@ def prepare_workbook_tools(db):
         add(['מרק כתום'], kind, 'personal', row, [('מרקית אישית', 'place_setting'), ('כף יפה', 'place_setting'),
             ('קסרול לקרוטונים', 'serving_group'), ('כפית יפה', 'serving_group')])
 
-    for menu in db.query(MenuTemplate).filter_by(is_deleted=False, is_tray_menu=False):
-        # Null means untouched defaults; an explicit list (including []) is owner's data.
-        if menu.table_setting_items is not None:
-            continue
-        items = default_table_setting_items(menu.tablecloth_profile)
-        items.append(dict(name='קערה ללחמניות', quantity=1, quantity_basis='serving_group'))
-        if menu.tablecloth_profile == 'sweet':
-            items.append(dict(name='קסרול שקוף למציות', quantity=1, quantity_basis='serving_group'))
-        for item in items:
-            name = {'קערה ללחמניות': 'קערה', 'קסרול שקוף למציות': 'קסרול שקוף'}.get(item['name'], item['name'])
-            for kind in ('disposable', 'real'):
-                # Napkins stay disposable, including a real-dishware event.
-                item[kind+'_tool_id'] = tool(name, 'disposable' if name == 'מפית' else kind).id
-        menu.table_setting_items = items
-        stats['menus_linked'] += 1
+    def setting_rows(rows, kind):
+        items = []
+        for name, quantity, *basis in rows:
+            tool_name = {'קערה ללחמניות': 'קערה', 'קסרול שקוף למציות': 'קסרול שקוף'}.get(name, name)
+            # Napkins stay disposable, including a real-dishware event.
+            linked = tool(tool_name, 'disposable' if name == 'מפית' else kind)
+            items.append(dict(name=name, tool_id=linked.id, quantity=quantity, quantity_basis=basis[0] if basis else 'place_setting'))
+        return items
+
+    # Sets the owner already filled or chose are left alone.
+    settings = TableSettingService(db)
+    settings.ensure_defaults()
+    sweet_menus = db.query(MenuTemplate).filter_by(is_deleted=False, is_tray_menu=False, tablecloth_profile='sweet').all()
+    for kind in ('disposable', 'real'):
+        default = settings.find_default(kind)
+        if not default.items:
+            default.items = setting_rows(SETTING_REGULAR, kind)
+            stats['sets_filled'] += 1
+        waiting = [menu for menu in sweet_menus if getattr(menu, kind + '_setting_id') is None]
+        if waiting:
+            sweet = TableSettingKind(name='שולחן מתוק', group=kind, is_default=False, items=setting_rows(SETTING_SWEET, kind))
+            db.add(sweet); db.flush(); stats['sets_filled'] += 1
+            for menu in waiting:
+                setattr(menu, kind + '_setting_id', sweet.id)
     if not db.query(Product).filter_by(name='מציות', is_deleted=False).first():
         db.add(Product(name='מציות', unit=UnitType.BUNDLE, quantity_in_stock=0,
             description='חישוב מציות, C4:C5; חבילות שלמות בעיגול למעלה. '+SOURCE))

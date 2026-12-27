@@ -20,7 +20,10 @@ class MenuTemplate(BaseModel):
     menu_type = Column(String(100), unique=True, nullable=False, index=True)
     name = Column(String(255), nullable=False)          # Hebrew display name
     tablecloth_profile = Column(String(30), nullable=False, default="regular", server_default="regular")
-    table_setting_items = Column(JSON, nullable=True)
+    # Per-guest tool sets (table_setting_kinds.id); empty = the default set of the group.
+    disposable_setting_id = Column(Integer, nullable=True)
+    real_setting_id = Column(Integer, nullable=True)
+    tray_setting_id = Column(Integer, nullable=True)
     description = Column(Text, nullable=True)
     min_guests = Column(Integer, nullable=False, default=1)
     base_price_per_guest = Column(Float, nullable=True)  # NULL for tray menus

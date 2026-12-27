@@ -17,7 +17,6 @@ import { ApiLookupService } from '../../services/api-lookup.service';
 import { ApiEventService } from '../../services/api-event.service';
 import { ApiSaveCheckService } from '../../services/api-save-check.service';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
-import { ApiServingTemplateService } from '../../services/api-serving-template.service';
 import { DriverTextSection, StockTiming } from '../../core/models/api.models';
 import { InstructionTextComponent } from '../../shared/instruction-text/instruction-text.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -101,7 +100,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
     private unitConversionService: UnitConversionService,
     private apiLookupService: ApiLookupService,
     private apiEventService: ApiEventService,
-    private servingTemplateService: ApiServingTemplateService,
     private cdr: ChangeDetectorRef,
     private saveCheckService: ApiSaveCheckService,
     private route: ActivatedRoute,
@@ -110,7 +108,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.isDarkMode = this.themeService.getCurrentTheme() === 'dark';
   }
 
-  restoringKits = false;
 
   /** Item 14 (user 2026-12-10): when an approved event takes its stock. */
   stockTiming: StockTiming = { mode: 'next_day', hours: 0 };
@@ -225,21 +222,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
           this.cdr.markForCheck();
         },
       });
-  }
-
-  /** Settings → serving kits, advanced (user 2026-12-09): add the business's basic kits that are missing. */
-  restoreBasicKits(): void {
-    this.restoringKits = true;
-    this.servingTemplateService.importWorkbook().pipe(takeUntil(this.destroy$)).subscribe({
-      next: stats => {
-        this.restoringKits = false;
-        this.notify('success', 'הערכות הושלמו', stats.templates_created
-          ? `נוספו ${stats.templates_created} ערכות${stats.tools_created ? `, ונוספו ${stats.tools_created} כלים למלאי (כמות 0)` : ''}.`
-          : 'כל הערכות הבסיסיות כבר קיימות.');
-        this.cdr.markForCheck();
-      },
-      error: () => { this.restoringKits = false; this.notify('error', 'שגיאה', 'לא ניתן להשלים את הערכות.'); this.cdr.markForCheck(); },
-    });
   }
 
   private show(key: SettingsSectionKey): void {

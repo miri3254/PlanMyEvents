@@ -6,7 +6,7 @@ import { ApiServingTemplateService } from '../../services/api-serving-template.s
 import { ApiToolService } from '../../services/api-tool.service';
 
 describe('ServingTemplatesComponent', () => {
-  const api = jasmine.createSpyObj('ApiServingTemplateService', ['list', 'dishTypeDefaults', 'save', 'remove', 'saveDishTypeDefaults', 'importWorkbook']);
+  const api = jasmine.createSpyObj('ApiServingTemplateService', ['list', 'dishTypeDefaults', 'save', 'remove', 'saveDishTypeDefaults']);
   const tools = [{ id: 1, name: 'קערה גלאס', sub_category: 'חד פעמי' }, { id: 2, name: 'קערה לכרוב', sub_category: 'אמיתי' }] as any[];
 
   beforeEach(() => {

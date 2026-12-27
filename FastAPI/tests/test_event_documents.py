@@ -2,6 +2,8 @@
 import pytest
 
 from tests.test_event_calculations import db, event  # noqa: F401 - fixture reuse
+from app.models.dessert import DessertConfig
+from app.services import dessert_rules
 from app.models.calculation import EventCalculationSettings
 from app.models.dish import Dish, DishIngredient
 from app.models.event import EventBox, EventDish
@@ -125,6 +127,7 @@ def test_shopping_list_uses_product_name(db):
 
 def test_desserts_split_and_toggle(db):
     e = event(db, 70)
+    db.add(DessertConfig(payload=dessert_rules.DEFAULT_CONFIG))
     # User 2026-12-10 (item 17): no desserts until "לכלול קינוחים" is ticked.
     assert not [r for r in EventService(db).calculations.summarize(e).product_requirements if r.source_type == "dessert"]
     EventService(db).calculations.get_settings(e.id).desserts_enabled = True

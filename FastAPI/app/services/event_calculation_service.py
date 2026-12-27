@@ -31,6 +31,8 @@ from app.services.cost_rules import product_unit_price
 from app.services import dessert_rules
 from app.services.dessert_service import DessertService
 from app.services.drink_rules import DRINK_TYPES, drink_quantity
+from app.services.table_setting_rules import GROUP_LABELS, group_for, item_quantity
+from app.services.table_setting_service import TableSettingService
 from app.services.tablecloth_rules import calculate_tablecloths, LEGACY_PROFILES
 from app.services.roll_rules import calculate_rolls
 from app.services.workbook_rules import PRESETS, calculate_preset, clearing_fee, clearing_rate, convert_quantity
@@ -556,32 +558,33 @@ class EventCalculationService:
         return result
 
     def _calculate_table_settings(self, event, warnings):
-        from app.services.table_setting_rules import default_table_setting_items
+        """The per-guest tools of the menu's set: a set table, or the spare disposables of a tray menu."""
         settings = self.get_settings(event.id, create=False)
         if settings and settings.event_tool_set_items:
             warnings.append("באירוע נשמרה עריכת כלים ידנית קודמת; היא מחליפה את עריכת התפריט כדי למנוע כפל כלים")
             return []
-        profile, template = self._menu_calculation_profile(event)
-        if not template or template.is_tray_menu:
+        _, template = self._menu_calculation_profile(event)
+        if not template:
             return []
-        items = template.table_setting_items if template.table_setting_items is not None else default_table_setting_items(profile)
-        places = self._place_setting_count(event)
-        key = "real_tool_id" if event.is_real_dishes else "disposable_tool_id"
+        group = group_for(template.is_tray_menu, event.is_real_dishes)
+        service = TableSettingService(self.db)
+        kind = service.for_menu(template, group)
+        prefix = "חד פעמי למגשים" if group == "tray" else "עריכת שולחן"
+        if not kind or (kind.is_default and not kind.items):
+            warnings.append(f"{prefix}: עוד לא נבחרו כלים ב{GROUP_LABELS[group]}, ולכן הם לא נספרו")
+            return []
+        places = max(0, event.guest_count or 0) if group == "tray" else self._place_setting_count(event)
+        source = "tray_spare" if group == "tray" else "table_setting"
         result = []
-        for item in items:
-            qty = float(item.get("quantity") or 0)
-            if qty <= 0:
+        for item in service.rows(kind):
+            quantity, formula = item_quantity(item, places, group)
+            if quantity <= 0:
                 continue
-            tool = self.db.get(Tool, item.get(key)) if item.get(key) else None
-            if tool and tool.is_deleted:
-                tool = None
+            tool = item["tool"]
             if not tool:
-                warnings.append(f"עריכת שולחן: יש לקשר {item['name']} למלאי בעריכת התפריט")
-            groups = item.get("quantity_basis") == "serving_group"
-            base = math.ceil(places / 8) if groups else places
-            label = "קבוצות של עד 8 מקומות" if groups else "מקומות ערוכים"
-            result.append(self._tool_req("table_setting", tool.name if tool else item['name'], base * qty,
-                "יחידות", f"{base} {label} × {qty}", tool.id if tool else None, self._tool_is_reusable(tool)))
+                warnings.append(f"{prefix}: יש לבחור כלי מהמלאי עבור {item['name']} בסט \"{kind.name}\"")
+            result.append(self._tool_req(source, tool.name if tool else item["name"], quantity, "יחידות", formula,
+                                         tool.id if tool else None, self._tool_is_reusable(tool)))
         return result
 
     def _calculate_event_tool_set_tools(self, event, settings, trace) -> list[CalculationRequirement]:
@@ -1163,7 +1166,7 @@ class EventCalculationService:
         reserved = self._reserved_by_tool(event)
         for row in rows:
             row.details = {**(row.details or {}), "contributions": [{"source_type": row.source_type, "quantity": row.quantity, "formula_label": row.formula_label, **(row.details or {})}]}
-            tool = tool_by_id.get(row.tool_id) if row.tool_id else (None if row.source_type in ("table_setting", "serving") else tool_by_name.get(row.name))
+            tool = tool_by_id.get(row.tool_id) if row.tool_id else (None if row.source_type in ("table_setting", "tray_spare", "serving") else tool_by_name.get(row.name))
             if tool:
                 row.tool_id = tool.id
                 if row.source_type != "tablecloths":

@@ -383,8 +383,7 @@ export class EventsComponent implements OnInit, OnDestroy {
   readonly eventSequenceColors = ['orange', 'green', 'purple', 'sky', 'red'];
   readonly dishwareTypeOptions = [
     { label: 'כלים אמיתיים', value: 'כלים אמיתיים' },
-    { label: 'חד פעמי', value: 'חד פעמי' },
-    { label: 'משולב', value: 'משולב' }
+    { label: 'חד פעמי', value: 'חד פעמי' }
   ];
   readonly deliveryChecklist = [
     { label: 'לבדוק מקרר', key: 'checkRefrigerator' },
@@ -1289,9 +1288,6 @@ export class EventsComponent implements OnInit, OnDestroy {
   get dishwareHints(): FieldHint[] {
     return [
       { type: 'info', text: 'כלים אמיתיים: תוספת מחיר לסועד לפי התפריט, וסטים של כלים אמיתיים שמשוריינים כשהאירוע מאושר. חד פעמי: בלי תוספת.' },
-      ...(this.eventForm?.dishwareType === 'משולב'
-        ? [{ type: 'warn' as const, text: '"משולב" מחושב כרגע כמו חד פעמי (בלי תוספת, כלים חד פעמיים). ממתין להחלטה של בעל הקייטרינג (שאלה Q151).' }]
-        : []),
       { type: 'print', text: 'מודפס בהוראות ההגשה, ברשימת האריזה ובדף מוביל הלוך.' },
     ];
   }

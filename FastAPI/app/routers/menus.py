@@ -21,16 +21,11 @@ def _svc(db: Session = Depends(get_db)) -> MenuService:
 
 # ── Schemas for create / update ───────────────────────────────────────
 
-class TableSettingItemSchema(BaseModel):
-    name: str = Field(min_length=1, max_length=255)
-    quantity: float = Field(ge=0)
-    quantity_basis: Literal["place_setting", "serving_group"] = "place_setting"
-    disposable_tool_id: Optional[int] = Field(None, gt=0)
-    real_tool_id: Optional[int] = Field(None, gt=0)
-
-
 class MenuTemplateCreateSchema(BaseModel):
-    table_setting_items: Optional[list[TableSettingItemSchema]] = None
+    # Per-guest tool sets of the menu (GET /table-settings); null = the default set
+    disposable_setting_id: Optional[int] = Field(None, gt=0)
+    real_setting_id: Optional[int] = Field(None, gt=0)
+    tray_setting_id: Optional[int] = Field(None, gt=0)
     name: RequiredName
     description: Optional[str] = None
     min_guests: int = Field(1, ge=0)
@@ -43,7 +38,10 @@ class MenuTemplateCreateSchema(BaseModel):
 
 
 class MenuTemplateUpdateSchema(BaseModel):
-    table_setting_items: Optional[list[TableSettingItemSchema]] = None
+    # Per-guest tool sets of the menu (GET /table-settings); null = the default set
+    disposable_setting_id: Optional[int] = Field(None, gt=0)
+    real_setting_id: Optional[int] = Field(None, gt=0)
+    tray_setting_id: Optional[int] = Field(None, gt=0)
     name: Optional[RequiredName] = None
     description: Optional[str] = None
     min_guests: Optional[int] = Field(None, ge=0)
