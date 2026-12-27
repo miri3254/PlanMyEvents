@@ -18,6 +18,9 @@ describe('ExcelImportComponent', () => {
   const file = new File(['x'], 'a.xlsx');
   const choose = () => component.onFileChosen({ files: [file], value: 'a.xlsx' } as unknown as HTMLInputElement);
 
+  /** The newest dialog: one of an earlier test may still be closing. */
+  const dialogText = () => [...document.querySelectorAll('.p-dialog')].pop()?.textContent || '';
+
   beforeEach(() => {
     api = jasmine.createSpyObj('ApiExcelService', ['downloadTemplate', 'check', 'import']);
     TestBed.configureTestingModule({
@@ -41,7 +44,7 @@ describe('ExcelImportComponent', () => {
     expect(api.import).not.toHaveBeenCalled();
     expect(imported).not.toHaveBeenCalled();
     fixture.detectChanges();
-    expect(document.body.textContent).toContain('2 יתווספו, 1 יתעדכנו');
+    expect(dialogText()).toContain('2 יתווספו, 1 יתעדכנו');
     component.save();
     expect(api.import).toHaveBeenCalledOnceWith(file, 'products');
     expect(imported).toHaveBeenCalledTimes(1);
@@ -52,7 +55,7 @@ describe('ExcelImportComponent', () => {
       error_count: 1, errors: [{ sheet: 'מוצרים', row: 4, column: 'כמות במלאי', message: 'יש להזין מספר' }] })));
     choose();
     fixture.detectChanges();
-    const text = document.body.textContent || '';
+    const text = dialogText();
     expect(text).toContain('מוצרים, שורה 4, עמודה "כמות במלאי"');
     expect(text).not.toContain('אישור ושמירה');
   });

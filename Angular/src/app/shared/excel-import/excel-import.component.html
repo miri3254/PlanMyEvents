@@ -51,8 +51,8 @@
         <ng-container *ngFor="let sheet of result.sheets; trackBy: trackSheet">
           <details class="sheet" *ngIf="sheet.created || sheet.updated">
             <summary><strong>{{ sheet.title }}</strong>
-              <span class="count new" *ngIf="sheet.created">{{ sheet.created }} חדשים</span>
-              <span class="count" *ngIf="sheet.updated">{{ sheet.updated }} עדכונים</span></summary>
+              <span class="count new" *ngIf="sheet.created">חדשים: {{ sheet.created }}</span>
+              <span class="count" *ngIf="sheet.updated">עדכונים: {{ sheet.updated }}</span></summary>
             <p *ngIf="sheet.created_names.length"><strong>חדש:</strong> {{ names(sheet.created_names) }}</p>
             <p *ngIf="sheet.updated_names.length"><strong>עדכון:</strong> {{ names(sheet.updated_names) }}</p>
           </details>

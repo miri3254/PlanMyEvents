@@ -17,6 +17,10 @@ class RowError(Exception):
         self.message, self.field = message, field
 
 
+class BlockedRow(RowError):
+    """A correct row that uses a name whose own row has an error. Only that error is worth reading."""
+
+
 @dataclass(frozen=True)
 class Column:
     header: str

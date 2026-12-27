@@ -37,7 +37,7 @@ from app.services.dessert_service import DessertService
 from app.services.dish_service import DishService
 from app.services.document_text_service import DocumentTextService
 from app.services.event_service import EventService
-from app.services.excel_io.columns import RowError, clean, name_key, read_cell
+from app.services.excel_io.columns import BlockedRow, RowError, clean, name_key, read_cell
 from app.services.excel_io.hebrew_date import hebrew_date
 from app.services.excel_io.sheets import GENERAL
 from app.services.menu_service import MenuService
@@ -97,7 +97,7 @@ class Handlers:
 
     def _missing(self, kind: str, name: str, field: str) -> RowError:
         if (kind, name_key(name)) in self.failed:
-            return RowError(f"'{name}' לא נקלט בגלל שגיאה בשורה שלו. אחרי שהיא תתוקן גם השורה הזאת תיקלט.", field)
+            return BlockedRow(f"'{name}' לא נקלט בגלל שגיאה בשורה שלו", field)
         _model, label, sheet = KINDS[kind]
         return RowError(f"לא נמצא {label} בשם '{name}'. צריך להוסיף אותו בגיליון {sheet} או לתקן את השם.", field)
 
@@ -194,8 +194,10 @@ class Handlers:
                      if s["group"] == group and name_key(s["name"]) == name_key(name)), None)
 
     def table_setting(self, row: dict) -> str:
-        service, group = TableSettingService(self.db), row["group"]
-        item = {"name": row.get("item") or "", "tool_id": self._need_tool(row["tool"], TOOL_KIND[group])}
+        service, group, kind = TableSettingService(self.db), row["group"], TOOL_KIND[row["group"]]
+        if group == "real" and "אמיתי" not in self._tools(row["tool"]) and self._tools(row["tool"]):
+            kind = "חד פעמי"  # as in the screen: a real table may have disposable napkins
+        item = {"name": row.get("item") or "", "tool_id": self._need_tool(row["tool"], kind)}
         item.update({key: row[key] for key in ("quantity", "quantity_basis") if key in row})
         setting = self._table_setting(group, row["name"])
         if not setting:

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db import upgrade
-from app.services.excel_io.columns import RowError, clean, name_key, read_cell
+from app.services.excel_io.columns import BlockedRow, RowError, clean, name_key, read_cell
 from app.services.excel_io.handlers import CREATED, SKIPPED, UPDATED, Handlers, readable
 from app.services.excel_io.sheets import EXAMPLE_PREFIX, GROUPS, SHEETS, Sheet, sheets_of
 from app.utils.app_logging import logger
@@ -201,6 +201,8 @@ def _run_sheet(db: Session, handlers: Handlers, sheet: Sheet, worksheet, report:
             if sheet.key in NAME_KINDS:
                 handlers.failed.add((NAME_KINDS[sheet.key], name_key(label)))
             for problem in problems:
+                if isinstance(problem, BlockedRow):
+                    continue  # the error it waits for is already in the list
                 report.error(sheet, number, problem.message, problem.field)
         else:
             for message in handlers.warnings:

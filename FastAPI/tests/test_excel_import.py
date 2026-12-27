@@ -129,6 +129,13 @@ def test_one_error_keeps_the_whole_file_out_and_says_where(client):
     assert not items(client, "products", "xl-תקין")
 
 
+def test_rows_that_wait_for_a_wrong_row_are_not_listed_as_errors(client):
+    answer = send(client, book(
+        מוצרים=[["שם המוצר", "כמות במלאי"], ["xl-חסום", "הרבה"]], מנות=[["שם המנה"], ["xl-מנה חסומה"]],
+        מרכיבי_מנות=[["שם המנה", "שם המוצר"], ["xl-מנה חסומה", "xl-חסום"]]))
+    assert not answer["applied"] and [(e["sheet"], e["row"]) for e in answer["errors"]] == [("מוצרים", 2)]
+
+
 def test_two_existing_products_with_the_name_are_not_guessed(client):
     create_product(client, name="xl-תאומים")
     create_product(client, name="xl-תאומים")
@@ -241,6 +248,28 @@ def test_a_dish_that_does_not_fit_the_menu_is_refused_by_the_same_rule_as_the_sc
         קטגוריות_בתפריט=[["שם התפריט", "שם הקטגוריה"], ["xl-בשרי", "ראשונות"]],
         מנות_בתפריט=[["שם התפריט", "קטגוריה", "שם המנה"], ["xl-בשרי", "ראשונות", "xl-גבינה"]]))
     assert not answer["applied"] and "לא ניתן לשבץ" in answer["errors"][0]["message"]
+
+
+def test_table_settings_default_and_menu_choice(client):
+    default = next(s for s in assert_ok(client.get("/api/table-settings"), 200) if s["group"] == "disposable" and s["is_default"])
+    head = ["שם הסט", "סוג הסט", "פריט", "הכלי מהמלאי", "כמות"]
+    tools = [["שם הכלי", "סוג"], ["xl-צלחת", "חד פעמי"], ["xl-צלחת", "אמיתי"], ["xl-מזלג", "אמיתי"]]
+    assert saved(client, book(כלים=tools, עריכת_שולחן=[
+        head, [default["name"], "חד פעמי", None, "xl-צלחת", None], ["xl-חגיגי", "אמיתי", "צלחת ראשונה", "xl-צלחת", 1], ["xl-חגיגי", "אמיתי", None, "xl-מזלג", 2]],
+        תפריטים=[["שם התפריט", "עריכת שולחן אמיתית"], ["xl-תפריט ערוך", "xl-חגיגי"]]))["עריכת שולחן"] == (1, 2)
+    kinds = {(s["group"], s["name"]): s for s in assert_ok(client.get("/api/table-settings"), 200)}
+    assert [(i["tool_name"], i["quantity"]) for i in kinds["disposable", default["name"]]["items"]] == [("xl-צלחת", 1)]
+    festive = kinds["real", "xl-חגיגי"]
+    assert [(i["name"], i["quantity"]) for i in festive["items"]] == [("צלחת ראשונה", 1), ("xl-מזלג", 2)]
+    assert festive["menu_names"] == ["xl-תפריט ערוך"] and not festive["is_default"]
+    saved(client, book(עריכת_שולחן=[[*head, "ברירת מחדל"], ["xl-חגיגי", "אמיתי", None, "xl-מזלג", 3, "כן"]]), "table_settings")
+    festive = next(s for s in assert_ok(client.get("/api/table-settings"), 200) if s["name"] == "xl-חגיגי")
+    assert festive["is_default"] and [i["quantity"] for i in festive["items"]] == [1, 3]
+    # Disposable napkins may stand in a real set.
+    saved(client, book(כלים=[["שם הכלי", "סוג"], ["xl-מפית", "חד פעמי"]], עריכת_שולחן=[head, ["xl-חגיגי", "אמיתי", None, "xl-מפית", 1]]))
+    # A real tool cannot stand in a disposable set.
+    answer = send(client, book(עריכת_שולחן=[head, ["xl-חגיגי", "חד פעמי", None, "xl-מזלג", 1]]))
+    assert "ככלי אמיתי" in answer["errors"][0]["message"]
 
 
 # ── settings and desserts ─────────────────────────────────────────────
