@@ -1,0 +1,81 @@
+<p-button label="ייבוא מאקסל" icon="pi pi-file-excel" [outlined]="!primary" (onClick)="open()"></p-button>
+<input #fileInput type="file" accept=".xlsx,.xlsm" hidden aria-label="קובץ אקסל לייבוא" (change)="onFileChosen(fileInput)">
+
+<p-dialog [(visible)]="visible" [modal]="true" [draggable]="false" [resizable]="false" [closable]="busy !== 'save'"
+  [closeOnEscape]="busy !== 'save'" [header]="'ייבוא מאקסל: ' + title" appendTo="body" [style]="{ width: '640px', maxWidth: '96vw' }">
+  <div class="excel-import" dir="rtl">
+    <ng-container *ngIf="!result && !busy">
+      <section class="step">
+        <span class="step-number">1</span>
+        <div>
+          <h4>מורידים תבנית וממלאים</h4>
+          <p>השורה הראשונה היא דוגמה, והיא לא נקלטת במערכת. ממלאים מהשורה שמתחתיה.</p>
+          <p-button label="הורדת תבנית" icon="pi pi-download" [outlined]="true" [loading]="downloading" (onClick)="download()"></p-button>
+        </div>
+      </section>
+      <section class="step">
+        <span class="step-number">2</span>
+        <div>
+          <h4>בוחרים את הקובץ המלא</h4>
+          <p>קודם תוצג בדיקה של מה יתווסף ומה יתעדכן. שום דבר לא נשמר לפני אישור.</p>
+          <p-button label="בחירת קובץ" icon="pi pi-upload" (onClick)="chooseFile()"></p-button>
+        </div>
+      </section>
+      <p class="rule"><i class="pi pi-info-circle"></i>
+        <span>שם שכבר קיים במערכת, בהתאמה מלאה, מתעדכן. שם אחר נוסף כחדש. תא ריק לא משנה כלום.</span></p>
+    </ng-container>
+
+    <p class="waiting" *ngIf="busy" role="status"><i class="pi pi-spin pi-spinner"></i>
+      <span>{{ busy === 'check' ? 'בודק את הקובץ. עדיין לא נשמר כלום.' : 'שומר את הנתונים...' }}</span></p>
+
+    <p class="banner error" *ngIf="problem" role="alert"><i class="pi pi-times-circle"></i><span>{{ problem }}</span></p>
+
+    <ng-container *ngIf="result && !busy">
+      <p class="banner success" *ngIf="result.applied" role="status"><i class="pi pi-check-circle"></i>
+        <span>הייבוא נשמר: {{ created }} נוספו, {{ updated }} עודכנו.
+          <ng-container *ngIf="result.backup">המצב שלפני הייבוא נשמר במסך הגיבוי.</ng-container></span></p>
+      <p class="banner error" *ngIf="result.error_count" role="alert"><i class="pi pi-times-circle"></i>
+        <span>{{ result.error_count === 1 ? 'יש שגיאה אחת בקובץ' : 'יש ' + result.error_count + ' שגיאות בקובץ' }}, ולכן לא נשמר ממנו כלום.
+          צריך לתקן באקסל, לשמור ולבחור את הקובץ שוב.</span></p>
+      <p class="banner info" *ngIf="!result.applied && !result.error_count && !hasChanges" role="status"><i class="pi pi-info-circle"></i>
+        <span>אין בקובץ נתונים לשמור. שורת הדוגמה לא נקלטת, צריך למלא מהשורה שמתחתיה.</span></p>
+      <p class="banner info" *ngIf="!result.applied && !result.error_count && hasChanges" role="status"><i class="pi pi-search"></i>
+        <span>הבדיקה עברה. עדיין לא נשמר כלום: {{ created }} יתווספו, {{ updated }} יתעדכנו.</span></p>
+
+      <ul class="messages errors" *ngIf="result.errors.length">
+        <li *ngFor="let message of shown(result.errors)"><strong>{{ place(message) }}</strong><span>{{ message.message }}</span></li>
+        <li class="more" *ngIf="result.error_count > shown(result.errors).length">ועוד {{ result.error_count - shown(result.errors).length }} שגיאות.</li>
+      </ul>
+
+      <ng-container *ngIf="!result.error_count">
+        <ng-container *ngFor="let sheet of result.sheets; trackBy: trackSheet">
+          <details class="sheet" *ngIf="sheet.created || sheet.updated">
+            <summary><strong>{{ sheet.title }}</strong>
+              <span class="count new" *ngIf="sheet.created">{{ sheet.created }} חדשים</span>
+              <span class="count" *ngIf="sheet.updated">{{ sheet.updated }} עדכונים</span></summary>
+            <p *ngIf="sheet.created_names.length"><strong>חדש:</strong> {{ names(sheet.created_names) }}</p>
+            <p *ngIf="sheet.updated_names.length"><strong>עדכון:</strong> {{ names(sheet.updated_names) }}</p>
+          </details>
+        </ng-container>
+      </ng-container>
+
+      <ng-container *ngIf="result.warnings.length">
+        <h4 class="notes-title">כדאי לשים לב</h4>
+        <ul class="messages">
+          <li *ngFor="let message of shown(result.warnings)"><strong>{{ place(message) }}</strong><span>{{ message.message }}</span></li>
+          <li class="more" *ngIf="result.warning_count > shown(result.warnings).length">ועוד {{ result.warning_count - shown(result.warnings).length }} הערות.</li>
+        </ul>
+      </ng-container>
+    </ng-container>
+  </div>
+
+  <ng-template pTemplate="footer">
+    <div class="excel-import-footer" dir="rtl">
+      <ng-container *ngIf="result && !result.applied">
+        <p-button *ngIf="!result.error_count && hasChanges" label="אישור ושמירה" icon="pi pi-check" [loading]="busy === 'save'" (onClick)="save()"></p-button>
+        <p-button label="בחירת קובץ אחר" icon="pi pi-upload" [outlined]="true" [disabled]="!!busy" (onClick)="chooseFile()"></p-button>
+      </ng-container>
+      <p-button [label]="result?.applied ? 'סיום' : 'סגירה'" severity="secondary" [outlined]="true" [disabled]="busy === 'save'" (onClick)="visible = false"></p-button>
+    </div>
+  </ng-template>
+</p-dialog>

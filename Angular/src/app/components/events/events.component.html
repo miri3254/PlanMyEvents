@@ -9,6 +9,7 @@
       <p>כל האירועים, הלוח החודשי והמסמכים</p>
     </div>
     <div class="header-actions">
+      <app-excel-import group="events" title="אירועים" (imported)="loadEvents()"></app-excel-import>
       <p-button
         label="אירוע חדש"
         icon="pi pi-plus"

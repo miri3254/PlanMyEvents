@@ -3,6 +3,7 @@ import { ApiToolService } from '../../services/api-tool.service';
 import { ApiTool } from '../../core/models/api.models';
 import { TableSettingItem, TableclothProfile } from '../../models/menu.model';
 import { Component, OnInit, OnDestroy } from '@angular/core';
+import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, takeUntil, take } from 'rxjs';
@@ -52,6 +53,7 @@ interface MenuFormModel {
   selector: 'app-menus',
   standalone: true,
   imports: [
+    ExcelImportComponent,
     RouterLink,
     CommonModule,
     FormsModule,

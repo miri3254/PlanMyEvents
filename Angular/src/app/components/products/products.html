@@ -38,6 +38,7 @@
                             pTooltip="עדכון מהיר של המלאי לכל השורות בטבלה"
                             tooltipPosition="bottom">
                         </p-button>
+                        <app-excel-import group="products" title="מוצרים" (imported)="loadProducts()"></app-excel-import>
                     </ng-container>
                     <ng-template #stockCountActions>
                         <p-button

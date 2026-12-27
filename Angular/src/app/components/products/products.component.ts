@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ExcelExportService } from '../../services/excel-export.service';
@@ -37,6 +38,7 @@ const FALLBACK_PRODUCT_CATEGORIES = ['ירקות', 'בצק', 'ירקות עלי�
   selector: 'app-products',
   standalone: true,
   imports: [
+    ExcelImportComponent,
     CommonModule,
     FormsModule,
     ButtonModule,

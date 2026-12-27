@@ -1,5 +1,6 @@
 import { WorkbookPreset } from '../../core/models/api.models';
 import { Component, OnInit, OnDestroy, ViewChild, inject } from '@angular/core';
+import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -46,6 +47,7 @@ import { DishMenuMappingCreate } from '../../models/menu.model';
   selector: 'app-dishes',
   standalone: true,
   imports: [
+    ExcelImportComponent,
     CommonModule,
     FormsModule,
     ButtonModule,

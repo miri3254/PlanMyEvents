@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, EMPTY, forkJoin, of } from 'rxjs';
@@ -40,6 +41,7 @@ import { TextareaModule } from 'primeng/textarea';
   selector: 'app-tools',
   standalone: true,
   imports: [
+    ExcelImportComponent,
     CommonModule,
     FormsModule,
     ButtonModule,
@@ -157,7 +159,15 @@ export class ToolsComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  private loadTools(): void {
+  /** After an import of sets: the open tab is built again, so it shows what was saved. */
+  reloadTab(): void {
+    const tab = this.activeTab;
+    this.activeTab = 'inventory';
+    this.loadTools();
+    setTimeout(() => this.activeTab = tab);
+  }
+
+  loadTools(): void {
     this.isLoading = true;
     this.toolService.getTools()
       .pipe(

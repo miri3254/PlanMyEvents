@@ -1,5 +1,6 @@
 import { EquipmentListComponent } from '../../shared/equipment-list/equipment-list.component';
 import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
@@ -305,6 +306,7 @@ interface CalendarRange {
   selector: 'app-events',
   standalone: true,
   imports: [
+    ExcelImportComponent,
     EquipmentListComponent,
     CommonModule,
     FormsModule,
