@@ -41,6 +41,7 @@ export interface WizardStep {
   isRequired: boolean;
   isTrayCategory: boolean;
   trayPrice: number | null;
+  trayQuantity?: number | null;
   // Lazy-loaded data
   standardDishes: DishMenuMapping[];
   upgradeDishes: DishMenuMapping[];
@@ -98,10 +99,6 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
   dessertsOpen = false;
   calcSummary: EventCalculationSummary | null = null;
   calcSaving = false;
-  readonly drinkTypeLabels: { key: string; label: string }[] = [
-    { key: 'pepsi', label: 'פפסי' }, { key: 'pepsi_max', label: 'פפסי מקס' },
-    { key: 'orange_flavored', label: 'מיץ' }, { key: 'water', label: 'מים' }, { key: 'soda', label: 'סודה' },
-  ];
   /** Filter for the dishes of the current category (search when adding a dish). */
   dishFilter = '';
   private extraSearchRequest = 0;
@@ -141,22 +138,45 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
 
   private calcSummaryLoading = false;
 
-  /** Sweet table (user 2026-12-07): pies are orderable but not the classic dish, so they count 0
-   *  unless the caterer types an order quantity here. The server does the calculation. */
-  isSweetPie(dishName: string | undefined): boolean {
-    return this.menuTemplate?.tablecloth_profile === 'sweet' && (dishName || '').includes('פשטיד');
-  }
-
-  pieQuantity(dishId: number): number | null {
+  /** The order quantity typed for this dish in the event, or null when it is not typed (user 2026-12-27). */
+  typedOrder(dishId: number): number | null {
     return this.calcSummary?.settings?.dish_order_quantities?.[String(dishId)] ?? null;
   }
 
-  setPieQuantity(dishId: number, value: number | string | null): void {
+  /** What the server gives when nothing is typed: the menu's quantity, the Settings list, or the guests. */
+  orderHint(dishId: number): string {
+    const row = (this.calcSummary?.product_requirements || []).find(item => {
+      const details = (item.details || {}) as Record<string, unknown>;
+      return details['order_quantity'] && details['dish_id'] === dishId;
+    });
+    return row ? `${row.quantity}` : 'לפי הסועדים';
+  }
+
+  setOrder(dishId: number, value: number | string | null): void {
     const settings = this.calcSummary?.settings;
     if (!settings) return;
     const quantity = value === null || value === '' ? null : Math.max(0, Number(value));
     settings.dish_order_quantities = { ...(settings.dish_order_quantities || {}), [String(dishId)]: quantity };
     this.saveCalcSettings();
+  }
+
+  trayCount(dishId: number): number | null {
+    return this.event?.tray_selections?.find(tray => tray.dish_id === dishId)?.tray_count ?? null;
+  }
+
+  setTrayCount(dishId: number, value: number | string | null): void {
+    this.savingDishIds.add(dishId);
+    this.eventService.setDishTrays(this.eventId, dishId, Math.max(0, Math.round(Number(value) || 0))).pipe(takeUntil(this.destroy$)).subscribe({
+      next: event => { this.event = event; this.savingDishIds.delete(dishId); this.reloadCalcSummary(); },
+      error: () => { this.savingDishIds.delete(dishId); this.messageService.add({ severity: 'error', summary: 'מספר המגשים לא נשמר' }); },
+    });
+  }
+
+  /** The chosen dishes changed, so the quantities shared between them changed too. */
+  private reloadCalcSummary(): void {
+    if (!this.calcSummary || this.calcSaving) return;
+    this.eventService.getCalculationSummary(this.eventId).pipe(takeUntil(this.destroy$))
+      .subscribe({ next: summary => { this.calcSummary = summary; }, error: () => undefined });
   }
 
   private ensureCalcSummary(): void {
@@ -337,7 +357,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     this.eventService.getEvent(this.eventId).pipe(takeUntil(this.destroy$)).subscribe({
       next: (event) => {
         this.event = event;
-        this.ensureCalcSummary(); // pies' order quantity lives in the calculation settings
+        this.ensureCalcSummary(); // the order quantities live in the calculation settings
         this.eventService.getDishServingSelections(this.eventId).pipe(takeUntil(this.destroy$)).subscribe({
           next: selections => {
             this.selectedServingSets = {};
@@ -415,6 +435,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
       isRequired: cat.is_required,
       isTrayCategory: this.isTrayMenu,
       trayPrice: cat.tray_price ?? null,
+      trayQuantity: cat.tray_quantity ?? null,
       standardDishes: [],
       upgradeDishes: [],
       loaded: false,
@@ -715,6 +736,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
         step.selectedDishIds.add(dish.dish_id);
         this.savingDishIds.delete(dish.dish_id);
         this.showWarnings(updated.warnings);
+        this.reloadCalcSummary();
       },
       error: err => {
         this.savingDishIds.delete(dish.dish_id);
@@ -731,6 +753,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
         step.selectedDishIds.delete(dish.dish_id);
         this.giftDishIds.delete(dish.dish_id);
         this.savingDishIds.delete(dish.dish_id);
+        this.reloadCalcSummary();
       },
       error: () => {
         this.savingDishIds.delete(dish.dish_id);

@@ -1,38 +1,23 @@
-"""Approved workbook rules: חישוב שתיה, C6:G9 (2026-11-17).
+"""Drinks by the workbook sheet "חישוב שתיה" (C6:G9): one bottle for every X portions, times the menu's
+multiplier. The numbers and the drinks are edited in Settings (calculation_config.py).
 
-Keep the historical orange_flavored key for saved event settings; it now means
-one pooled juice product, never separate flavor inventory. Fractions prevent
-rounding a mathematically whole bottle up due to floating point noise.
+The historical key orange_flavored stays for saved events; it means one pooled juice product.
 """
-from fractions import Fraction
+from app.services.calculation_config import DEFAULTS, number, text
 
-DRINK_TYPES = {
-    "pepsi": {"name": "פפסי", "round": "up", "column": "C"},
-    "pepsi_max": {"name": "פפסי מקס", "round": "up", "column": "D"},
-    "orange_flavored": {"name": "מיץ", "round": "up", "column": "E"},
-    "water": {"name": "מים", "round": "down", "column": "F"},
-    "soda": {"name": "סודה", "round": "down", "column": "G"},
-}
+_SHEET_COLUMNS = {"pepsi": "C", "pepsi_max": "D", "orange_flavored": "E", "water": "F", "soda": "G"}
+_SHEET_ROWS = {"regular": 6, "sweet": 7, "shabbat": 8, "shabbat_split": 9}
 
-# (source row, flavored divisor steps, water/soda divisor steps, multiplier)
-DRINK_RULES = {
-    "regular": (6, (3, 3), (3, 5), Fraction(1)),
-    "sweet": (7, (3, 5), (3, 5), Fraction(1)),
-    "shabbat": (8, (2, 4), (2, 5), Fraction(2)),
-    "shabbat_split": (9, (2, 4), (2, 5), Fraction("2.7")),
-}
+DRINK_TYPES = {item["key"]: {"name": item["name"], "round": item["round"]} for item in DEFAULTS["drinks"]["items"]}
 
 
-def drink_quantity(profile: str, key: str, guests: int):
-    row, flavored, plain, multiplier = DRINK_RULES[profile]
-    divisors = plain if key in ("water", "soda") else flavored
-    raw = Fraction(max(0, guests))
-    formula = "מנות"
-    for divisor in divisors:
-        raw /= divisor
-        formula += f" / {divisor}"
-    if multiplier != 1:
-        raw *= multiplier
-        formula += f" * {float(multiplier):g}"
-    rounding = "למעלה" if DRINK_TYPES[key]["round"] == "up" else "למטה"
-    return raw, f"{formula}; עיגול {rounding}", f"{DRINK_TYPES[key]['column']}{row}"
+def drink_quantity(item: dict, profile: str, guests: int, config: dict | None = None):
+    """(exact quantity, formula text, workbook cell or None). 0 portions per bottle = not in this kind of event."""
+    config = config or DEFAULTS
+    portions = number(item["portions_per_bottle"].get(profile))
+    multiplier = number(config["drinks"]["multipliers"].get(profile, 1))
+    raw = number(max(0, guests)) / portions * multiplier if portions > 0 else number(0)
+    formula = f"מנות / {text(portions)}" + (f" * {text(multiplier)}" if multiplier != 1 else "")
+    column = _SHEET_COLUMNS.get(item["key"])
+    rounding = "למעלה" if item["round"] == "up" else "למטה"
+    return raw, f"{formula}; עיגול {rounding}", f"{column}{_SHEET_ROWS[profile]}" if column else None

@@ -424,10 +424,10 @@
               <div class="ov-stat" *ngIf="getTableclothRequirement() as cloth" [pTooltip]="cloth.formula_label">
                 <span class="ov-stat-value">{{ getTableclothGrandTotal() }}</span><span class="ov-stat-label">{{ isTrayTablecloths() ? 'מפות' : 'מפות כולל ספייר' }}</span>
               </div>
-              <div class="ov-stat" pTooltip="2 מלצרים לכל 50 סועדים">
+              <div class="ov-stat" [pTooltip]="calculationSummary.waiter_formula_label || ''">
                 <span class="ov-stat-value">{{ calculationSummary.waiter_count }}</span><span class="ov-stat-label">מלצרים</span>
               </div>
-              <div class="ov-stat" pTooltip="שולחן לכל 8 סועדים">
+              <div class="ov-stat" [pTooltip]="calculationSummary.table_formula_label || ''">
                 <span class="ov-stat-value">{{ calculationSummary.table_count }}</span><span class="ov-stat-label">שולחנות</span>
               </div>
             </div>
@@ -629,11 +629,8 @@
         </div>
         <div *ngIf="calculationSummary as summary; else calculationState" class="calculation-content">
           <div class="calculation-settings" *ngIf="summary.settings as settings">
-            <label><input type="checkbox" [ngModel]="$any(settings.drink_types).pepsi" (ngModelChange)="onDrinkTypeChange('pepsi', $event)"> פפסי</label>
-            <label><input type="checkbox" [ngModel]="$any(settings.drink_types).pepsi_max" (ngModelChange)="onDrinkTypeChange('pepsi_max', $event)"> פפסי מקס</label>
-            <label><input type="checkbox" [ngModel]="$any(settings.drink_types).orange_flavored" (ngModelChange)="onDrinkTypeChange('orange_flavored', $event)"> מיץ — כל הטעמים יחד</label>
-            <label><input type="checkbox" [ngModel]="$any(settings.drink_types).water" (ngModelChange)="onDrinkTypeChange('water', $event)"> מים</label>
-            <label><input type="checkbox" [ngModel]="$any(settings.drink_types).soda" (ngModelChange)="onDrinkTypeChange('soda', $event)"> סודה</label>
+            <label *ngFor="let drink of summary.drink_options"><input type="checkbox" [ngModel]="settings.drink_types?.[drink.key] !== false"
+              (ngModelChange)="onDrinkTypeChange(drink.key, $event)"> {{ drink.name }}</label>
             <label>צורת שולחן
               <select [(ngModel)]="settings.table_shape" (ngModelChange)="saveCalculationSettings()"><option value="rectangle">מלבן</option><option value="round">עגול</option><option value="square">מרובע</option></select>
             </label>
@@ -643,10 +640,10 @@
               <label>סכום העסקה
                 <input type="number" min="0" [(ngModel)]="settings.credit_card_amount" placeholder="ריק = כל מחיר האירוע">
               </label>
-              <label>מספר תשלומים <select [(ngModel)]="settings.credit_card_installments"><option *ngFor="let n of [1,2,3]" [ngValue]="n">{{ n }}</option></select></label>
-              <label>אחוז עמלה חלופי (ריק = 2.2%) <input type="number" min="0" max="100" step="0.01" [(ngModel)]="settings.credit_card_rate"></label>
+              <label>מספר תשלומים <select [(ngModel)]="settings.credit_card_installments"><option *ngFor="let n of installmentOptions" [ngValue]="n">{{ n }}</option></select></label>
+              <label>אחוז עמלה חלופי (ריק = {{ summary.fee_percent }}%) <input type="number" min="0" max="100" step="0.01" [(ngModel)]="settings.credit_card_rate"></label>
               <label>מקדם מע״מ <input type="number" min="1" max="2" step="0.01" [(ngModel)]="settings.credit_card_vat_multiplier"></label>
-              <small>העמלה: 2.2% + מע״מ מסכום העסקה, עד 3 תשלומים. היא מתווספת למחיר ומחושבת מחדש אחרי שמירה.</small>
+              <small>העמלה: {{ settings.credit_card_rate ?? summary.fee_percent }}% ועליה מע״מ מסכום העסקה, עד {{ summary.max_installments }} תשלומים. היא מתווספת למחיר ומחושבת מחדש אחרי שמירה.</small>
             </ng-container>
             <label class="calc-toggle">
               <input type="checkbox" [(ngModel)]="settings.rolls_enabled"> לכלול לחמניות באירוע
@@ -732,14 +729,50 @@
             </div>
             <p-button label="הוספת כלי" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addManualTool()"></p-button>
           </div>
-          <h5 *ngIf="summary.product_requirements.length">שתייה, לחמניות ונלווים – חישוב אוטומטי (רשימת הקניות המלאה: כפתור "רשימת קניות PDF")</h5>
+          <div class="manual-tools-editor extra-tools">
+            <div class="extra-tools-head">
+              <div>
+                <strong><i class="pi pi-plus-circle"></i> מוצרים נוספים לאירוע</strong>
+                <p class="extra-tools-hint">שקיות אשפה, ניילונים וכל מוצר מהקטגוריות "ניקיון ועזרים" ו"אחר" במלאי. הכמות נכנסת לרשימת הקניות, לדפים ולהורדת המלאי.</p>
+              </div>
+            </div>
+            <div class="extra-tool-card" *ngFor="let row of extraProducts; let i = index">
+              <p-select [options]="aidProducts" optionLabel="name" optionValue="id" [(ngModel)]="row.product_id" (ngModelChange)="onExtraProductChange(row)"
+                [filter]="true" filterBy="name" placeholder="בחירת מוצר" emptyMessage="אין עדיין מוצרים בקטגוריות האלה. אפשר להוסיף במסך המוצרים" emptyFilterMessage="לא נמצא מוצר"
+                appendTo="body" styleClass="tool-picker"></p-select>
+              <label class="extra-tool-qty">כמות <input type="number" min="0" step="any" [(ngModel)]="row.quantity" (change)="saveExtraProducts(row)" aria-label="כמות"></label>
+              <span>{{ row.unit }}</span>
+              <input pInputText maxlength="300" [(ngModel)]="row.notes" (change)="saveExtraProducts(row)" placeholder="הערה (לא חובה)" aria-label="הערה" class="extra-tool-note">
+              <p-button icon="pi pi-trash" [text]="true" severity="danger" size="small" ariaLabel="הסרה" (onClick)="removeExtraProduct(i)"></p-button>
+            </div>
+            <p-button label="הוספת מוצר" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addExtraProduct()"></p-button>
+          </div>
+          <div class="typed-counts">
+            <strong>מלצרים ושולחנות</strong>
+            <label *ngIf="isSweetMenu(selectedEvent?.menuType) && summary.settings as settings"><input type="checkbox" class="plain-check" [ngModel]="!!settings.full_setting"
+              (ngModelChange)="settings.full_setting = $event; saveCalculationSettings()"> עריכה מלאה לכל הסועדים, בתוספת תשלום לשולחן</label>
+            <label *ngFor="let row of countRows(summary); trackBy: trackByKey">{{ row.label }}
+              <input type="number" min="0" step="1" [ngModel]="row.value" (change)="typeQuantity(row.key, $any($event.target).value)" [attr.aria-label]="row.label">
+              <button type="button" class="back-to-calc" *ngIf="row.typed" (click)="typeQuantity(row.key, null)">לפי החישוב: {{ row.computed }}</button>
+              <small *ngIf="!row.typed">{{ row.formula }}</small>
+            </label>
+          </div>
+          <h5 *ngIf="summary.product_requirements.length">שתייה, לחמניות, מנות ונלווים. כל כמות אפשר לשנות כאן לאירוע הזה.</h5>
           <table class="calculation-table" *ngIf="summary.product_requirements.length">
             <thead><tr><th>מוצר</th><th>כמות</th><th>במלאי</th><th>חסר</th><th>נוסחה</th></tr></thead>
             <tbody><tr *ngFor="let row of summary.product_requirements"><td>{{ row.name }}</td>
-              <td>{{ row.quantity | number:'1.0-2' }} {{ row.unit }}</td><td>{{ row.available_in_stock | number:'1.0-2' }}</td>
+              <td class="qty-cell"><ng-container *ngIf="row.override_key; else fixedQuantity">
+                  <input type="number" min="0" step="any" [ngModel]="row.quantity" (change)="typeQuantity(row.override_key, $any($event.target).value)" [attr.aria-label]="'כמות ' + row.name"> {{ row.unit }}
+                  <button type="button" class="back-to-calc" *ngIf="isTyped(row)" (click)="typeQuantity(row.override_key, null)">{{ row.computed_quantity == null ? 'חזרה לחישוב' : 'לפי החישוב: ' + (row.computed_quantity | number:'1.0-2') }}</button>
+                </ng-container>
+                <ng-template #fixedQuantity>{{ row.quantity | number:'1.0-2' }} {{ row.unit }} <small *ngIf="row.source_type === 'fixed_item'">נקבע בהגדרות</small></ng-template></td><td>{{ row.available_in_stock | number:'1.0-2' }}</td>
               <td>{{ row.need_to_buy_quantity | number:'1.0-2' }}</td><td>{{ row.formula_label || '—' }}</td></tr></tbody>
           </table>
-          <app-equipment-list [rows]="summary.tool_requirements" [warnings]="summary.warnings" [dishes]="equipmentDishes"></app-equipment-list>
+          <app-equipment-list [rows]="summary.tool_requirements" [warnings]="summary.warnings" [dishes]="equipmentDishes" (typed)="typeQuantity($event.key, $event.value)"></app-equipment-list>
+          <div class="fixed-items" *ngIf="summary.fixed_items?.length">
+            <h5>ציוד קבוע שיוצא לאירוע <a routerLink="/settings" fragment="calculations">שינוי בהגדרות</a></h5>
+            <p *ngFor="let group of fixedItemGroups(summary); trackBy: trackByLabel"><strong>{{ group.label }}:</strong> {{ group.text }}</p>
+          </div>
           <div class="calculation-charge" *ngFor="let charge of summary.charge_requirements">
             <strong>{{ charge.name }}: ₪{{ charge.amount | number:'1.2-2' }}</strong><span>{{ charge.formula_label }}</span>
           </div>

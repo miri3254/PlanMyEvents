@@ -22,6 +22,7 @@ class MenuCategoryResponse(BaseModel):
     tray_quantity: Optional[int] = None
     tray_price: Optional[float] = None
     tray_cost: Optional[float] = None
+    units_per_guest: Optional[float] = None
 
     model_config = {"from_attributes": True}
 
@@ -54,6 +55,7 @@ class MenuTemplateResponse(BaseModel):
     base_price_per_guest: Optional[float] = None
     real_dishes_extra_per_guest: Optional[float] = 0.0  # תוספת כלים אמיתיים לסועד
     is_tray_menu: bool = False
+    setting_surcharge: Optional[bool] = None
     kosher_type: str = "פרווה"  # בשרי/חלבי/פרווה
     sub_meals: List[MenuSubMealResponse] = []
     categories: List[MenuCategoryResponse] = []   # direct categories (non-sub-meal)
@@ -94,6 +96,7 @@ class MenuTemplateResponse(BaseModel):
             base_price_per_guest=template.base_price_per_guest,
             real_dishes_extra_per_guest=getattr(template, 'real_dishes_extra_per_guest', 0.0) or 0.0,
             is_tray_menu=template.is_tray_menu,
+            setting_surcharge=template.setting_surcharge,
             kosher_type=getattr(template, 'kosher_type', 'פרווה') or 'פרווה',
             sub_meals=sub_meals,
             categories=direct_cats,

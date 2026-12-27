@@ -33,20 +33,23 @@ def _svc(db: Session = Depends(get_db)) -> DishService:
 
 
 @router.get('/calculation-presets')
-def calculation_presets():
-    from app.services.workbook_rules import PRESETS
-    return list(PRESETS.values())
+def calculation_presets(db: Session = Depends(get_db)):
+    from app.services.calculation_config import CalculationConfigService
+    from app.services.workbook_rules import presets
+    return list(presets(CalculationConfigService(db).get()).values())
 
 
-def _validate_workbook_rule(data):
+def _validate_workbook_rule(data, db: Session):
     if data.rule_type != 'workbook':
         return
-    from app.services.workbook_rules import PRESETS, calculate_preset
+    from app.services.calculation_config import CalculationConfigService
+    from app.services.workbook_rules import calculate_preset, presets
+    config = CalculationConfigService(db).get()
     params = data.params or {}
-    if params.get('formula_key') not in PRESETS:
+    if params.get('formula_key') not in presets(config):
         raise HTTPException(422, 'יש לבחור נוסחה מהרשימה')
     try:
-        calculate_preset(params['formula_key'], 1, 'regular', params)
+        calculate_preset(params['formula_key'], 1, 'regular', params, config)
     except (ValueError, TypeError, ZeroDivisionError):
         raise HTTPException(422, 'ערכי הנוסחה אינם תקינים')
 
@@ -297,7 +300,7 @@ def get_calculation_rules(dish_id: int, db: Session = Depends(get_db)):
 @router.post("/{dish_id}/calculation-rules", status_code=201, response_model=DishCalculationRuleResponse)
 def create_calculation_rule(dish_id: int, data: DishCalculationRuleCreate, db: Session = Depends(get_db)):
     _dish_or_404(dish_id, db)
-    _validate_workbook_rule(data)
+    _validate_workbook_rule(data, db)
     rule = DishCalculationRule(dish_id=dish_id, **data.model_dump())
     db.add(rule)
     db.commit()
@@ -314,7 +317,7 @@ def update_calculation_rule(
     ).first()
     if not rule:
         raise HTTPException(status_code=404, detail="חוק חישוב לא נמצא")
-    _validate_workbook_rule(data)
+    _validate_workbook_rule(data, db)
     for key, value in data.model_dump().items():
         setattr(rule, key, value)
     db.commit()

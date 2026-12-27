@@ -20,12 +20,13 @@ import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { DriverTextSection, StockTiming } from '../../core/models/api.models';
 import { InstructionTextComponent } from '../../shared/instruction-text/instruction-text.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { CalculationSettingsComponent } from '../../shared/calculation-settings/calculation-settings.component';
 import { DessertSettingsComponent } from '../../shared/dessert-settings/dessert-settings.component';
 import { ExcelSettingsComponent } from '../../shared/excel-import/excel-settings.component';
 import { ServingTemplatesComponent } from '../../shared/serving-templates/serving-templates.component';
 import { TableSettingsEditorComponent } from '../../shared/table-settings/table-settings-editor.component';
 
-type SettingsSectionKey = 'events' | 'stock' | 'desserts' | 'tools' | 'delivery' | 'units' | 'excel' | 'display';
+type SettingsSectionKey = 'events' | 'calculations' | 'stock' | 'desserts' | 'tools' | 'delivery' | 'units' | 'excel' | 'display';
 type ToolsTab = 'templates' | 'table-setting' | 'defaults';
 interface SettingsSection { key: SettingsSectionKey; label: string; icon: string; hint: string; }
 
@@ -41,7 +42,7 @@ interface SettingsSection { key: SettingsSectionKey; label: string; icon: string
     SelectModule,
     ToastModule,
     TooltipModule,
-    InstructionTextComponent, RouterLink, DessertSettingsComponent,
+    InstructionTextComponent, RouterLink, DessertSettingsComponent, CalculationSettingsComponent,
     ExcelSettingsComponent, ServingTemplatesComponent, TableSettingsEditorComponent
   ],
   templateUrl: './settings.html',
@@ -54,6 +55,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   readonly sections: SettingsSection[] = [
     { key: 'events', label: 'אירועים', icon: 'pi pi-calendar', hint: 'קטגוריות אירועים ואזהרה על מספר אורחים חריג' },
+    { key: 'calculations', label: 'חישובים', icon: 'pi pi-percentage', hint: 'כל המספרים שלפיהם האירוע מחושב: שתייה, לחמניות, מפות, מלצרים, שולחן מתוק, תוספות ופריטים קבועים' },
     { key: 'stock', label: 'מלאי', icon: 'pi pi-box', hint: 'מתי המלאי יורד ואזהרה על כמות חריגה' },
     { key: 'desserts', label: 'קינוחים', icon: 'pi pi-star', hint: 'רשימת הקינוחים, סטים ואחוזים, ומה הלקוח משלם' },
     { key: 'tools', label: 'כלים', icon: 'pi pi-wrench', hint: 'ערכות הגשה, עריכת שולחן וברירות מחדל לפי סוג מנה' },

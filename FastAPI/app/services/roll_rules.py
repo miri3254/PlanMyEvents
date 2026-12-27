@@ -1,16 +1,13 @@
-"""חישוב לחמניות C3:C6, client file of 2026-11-08 (user 2026-12-27); round only the final total upward."""
-from fractions import Fraction
+"""Rolls by the workbook sheet "חישוב לחמניות" (C3:C6): rolls per portion, only the total is rounded up.
+The numbers are edited in Settings (calculation_config.py)."""
 from math import ceil
 
-RULES = {
-    'regular': (Fraction('1.5'), 'C3', 'מנות * 1.5'),
-    'sweet': (Fraction('1.5') / 2 / 2, 'C4', 'מנות / 2 / 2 * 1.5'),
-    'shabbat': (Fraction('1.5') * 2, 'C5', 'מנות * 1.5 * 2'),
-    'shabbat_split': (Fraction('1.5') * Fraction('2.8'), 'C6', 'מנות * 1.5 * 2.8'),
-}
+from app.services.calculation_config import DEFAULTS, number, text
+
+_CELLS = {"regular": "C3", "sweet": "C4", "shabbat": "C5", "shabbat_split": "C6"}
 
 
-def calculate_rolls(guests, profile):
-    factor, cell, expression = RULES[profile]
+def calculate_rolls(guests, profile, config: dict | None = None):
+    factor = number((config or DEFAULTS)["rolls"]["per_portion"].get(profile))
     raw = max(0, guests or 0) * factor
-    return raw, ceil(raw), cell, f'עיגול למעלה({expression})'
+    return raw, ceil(raw), _CELLS[profile], f"עיגול למעלה(מנות * {text(factor)})"

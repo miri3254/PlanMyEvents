@@ -172,9 +172,10 @@ class DashboardService:
         total_cost = 0.0
 
         # Process regular dishes
+        on_trays = EventCalculationService.dishes_costed_by_tray(event)
         for event_dish in event.dishes:
             dish = event_dish.dish
-            if not dish:
+            if not dish or event_dish.dish_id in on_trays:
                 continue
 
             quantity = event_dish.quantity or 1  # dish units (recipe yield units)

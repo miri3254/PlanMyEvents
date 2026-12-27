@@ -23,6 +23,7 @@ export interface MenuTemplate {
   real_dishes_extra_per_guest?: number;  // תוספת כלים אמיתיים לסועד
   is_tray_menu: boolean;
   kosher_type?: KosherType;        // בשרי/חלבי/פרווה
+  setting_surcharge?: boolean | null; // תוספת עריכה בתשלום; null = רק בתפריט מגשים
   sub_meals?: MenuSubMeal[];
   categories?: MenuCategory[];
   created_at?: string;
@@ -54,6 +55,7 @@ export interface MenuCategory {
   tray_quantity?: number;          // כמות ליחידת מגש
   tray_price?: number;             // מחיר למגש
   tray_cost?: number;              // עלות פנימית למגש
+  units_per_guest?: number | null; // יחידות לסועד מכל הקטגוריה, מתחלק בין המנות שנבחרו
   dish_mappings?: DishMenuMapping[];
 }
 
@@ -64,6 +66,11 @@ export interface DishMenuMapping {
   category_id: number;
   is_upgrade: boolean;             // האם מנה פרימיום
   extra_charge?: number;           // תוספת מחיר לשדרוג
+  units_per_guest?: number | null;  // כמות למנה הזו; ריק = לפי הקטגוריה
+  tray_quantity?: number | null;    // מגש של המנה הזו; ריק = לפי הקטגוריה
+  tray_price?: number | null;
+  tray_cost?: number | null;
+  tray_packaging?: string | null;
   display_order: number;
   // Joined fields from response
   dish_name?: string;
@@ -84,6 +91,7 @@ export interface MenuTemplateCreate {
   real_dishes_extra_per_guest?: number | null;  // תוספת כלים אמיתיים
   is_tray_menu?: boolean;
   kosher_type?: string;  // בשרי/חלבי/פרווה
+  setting_surcharge?: boolean | null;
   tablecloth_profile?: TableclothProfile;  // drives drinks, rolls and tablecloths
 }
 
@@ -102,6 +110,7 @@ export interface MenuCategoryCreate {
   tray_quantity?: number;
   tray_price?: number;
   tray_cost?: number;
+  units_per_guest?: number | null;
 }
 
 export interface MenuCategoryUpdate extends Partial<MenuCategoryCreate> {}
@@ -112,6 +121,11 @@ export interface DishMenuMappingCreate {
   category_id: number;
   is_upgrade?: boolean;
   extra_charge?: number;
+  units_per_guest?: number | null;  // כמות למנה הזו; ריק = לפי הקטגוריה
+  tray_quantity?: number | null;    // מגש של המנה הזו; ריק = לפי הקטגוריה
+  tray_price?: number | null;
+  tray_cost?: number | null;
+  tray_packaging?: string | null;
   display_order?: number;
 }
 

@@ -8,6 +8,15 @@ from pydantic import BaseModel, Field, model_validator
 from app.schemas.names import RequiredName
 
 
+class ExtraProduct(BaseModel):
+    """A stock product added to one event by hand (user 2026-12-27)."""
+    product_id: Optional[int] = None
+    name: RequiredName
+    quantity: float = Field(ge=0, le=1_000_000)
+    unit: str = Field("יחידות", max_length=30)
+    notes: Optional[str] = Field(None, max_length=300)
+
+
 class EventCalculationSettingsBase(BaseModel):
     drinks_enabled: bool = True
     drink_types: Optional[dict[str, bool]] = None
@@ -23,10 +32,13 @@ class EventCalculationSettingsBase(BaseModel):
     tray_tablecloths: Optional[int] = Field(None, ge=0, le=1000)  # tray event; null = the Settings default
     desserts_enabled: bool = False
     other_drinks: Optional[list[dict[str, Any]]] = None  # [{"name", "quantity", "notes"}]
-    dish_order_quantities: Optional[dict[str, Optional[float]]] = None  # {"<dish_id>": quantity}
+    dish_order_quantities: Optional[dict[str, Optional[Annotated[float, Field(ge=0, le=1_000_000)]]]] = None  # {"<dish_id>": quantity}
+    full_setting: Optional[bool] = None  # sweet table: a place for every guest, charged per table
+    quantity_overrides: Optional[dict[str, Optional[Annotated[float, Field(ge=0, le=1_000_000)]]]] = None  # {"<override_key>": quantity}
+    extra_products: Optional[list[ExtraProduct]] = Field(None, max_length=100)
     credit_card_enabled: bool = False
     credit_card_amount: Optional[float] = Field(None, ge=0)
-    credit_card_installments: int = Field(1, ge=1, le=6)
+    credit_card_installments: int = Field(1, ge=1, le=36)  # the limit itself is in Settings
     credit_card_rate: Optional[float] = Field(None, ge=0, le=100)
     credit_card_vat_multiplier: float = Field(1.18, ge=1, le=2)
     notes: Optional[str] = None
@@ -35,8 +47,6 @@ class EventCalculationSettingsBase(BaseModel):
 class EventCalculationSettingsUpdate(EventCalculationSettingsBase):
     @model_validator(mode="after")
     def validate_roll_splits(self):
-        # User 2026-12-07: clearing allows at most 3 installments (older events may still hold 4–6).
-        self.credit_card_installments = min(self.credit_card_installments or 1, 3)
         if self.roll_splits:
             total = sum(float(row.get("percent") or 0) for row in self.roll_splits)
             if round(total, 4) != 100:
@@ -73,6 +83,8 @@ class CalculationRequirement(BaseModel):
     package_quantity: Optional[float] = None
     need_to_buy_quantity: float = 0
     packages_to_buy: int = 0
+    override_key: Optional[str] = None  # the row's quantity can be typed in the event under this key
+    computed_quantity: Optional[float] = None  # what the calculation gave, when a quantity was typed
     details: Optional[dict[str, Any]] = None
 
 
@@ -166,6 +178,16 @@ class EventDessertsSummary(BaseModel):
     options: list[EventDessertOption] = []
 
 
+class FixedItemRow(BaseModel):
+    """Equipment that always goes along (Settings, "פריטים קבועים"), counted for this event."""
+    group: str
+    name: str
+    quantity: float
+    unit: str
+    formula_label: str = ""
+    notes: str = ""
+
+
 class EventCalculationSummary(BaseModel):
     event_id: int
     event_name: str
@@ -180,6 +202,12 @@ class EventCalculationSummary(BaseModel):
     revenue: Optional[float] = None
     table_formula_label: Optional[str] = None
     waiter_formula_label: Optional[str] = None
+    computed_waiter_count: int = 0  # before a number typed in the event
+    computed_table_count: int = 0
+    max_installments: int = 3
+    fee_percent: float = 0  # of Settings, when the event has no percent of its own
+    drink_options: list[dict[str, str]] = []  # [{"key", "name"}] the drinks of Settings
+    fixed_items: list[FixedItemRow] = []
     desserts: Optional[EventDessertsSummary] = None
     product_requirements: list[CalculationRequirement] = []
     tool_requirements: list[CalculationRequirement] = []

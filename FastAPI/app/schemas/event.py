@@ -401,8 +401,8 @@ class EventResponse(BaseModel):
     updated_at: Optional[datetime] = None
 
     # חישובים אוטומטיים
-    waiter_count: int = 0   # 2 מלצרים לכל 50 סועדים
-    table_count: int = 0    # שולחן לכל 8 סועדים
+    waiter_count: int = 0   # numbers from Settings (calculation_config.py)
+    table_count: int = 0
 
     dishes: List[EventDishResponse] = []
     owners: List[EventOwnerResponse] = []

@@ -4,7 +4,7 @@ group: "disposable" / "real" = the table setting of a regular menu in an event o
        "tray" = the simple spare disposables of a tray menu, where no table is set for the client.
 items = [{"name", "tool_id", "quantity", "quantity_basis"}]; an empty name follows the linked tool's name.
 
-Quantity: per set place, or per group of 8 set places (rounded up). A regular menu counts the set places
+Quantity: per set place, or per group of set places (8, edited in Settings) (rounded up). A regular menu counts the set places
 (a sweet table is set for half of the guests); a tray menu counts every guest.
 """
 import math
@@ -22,11 +22,11 @@ def group_for(is_tray_menu: bool, is_real_dishes: bool) -> str:
     return "tray" if is_tray_menu else "real" if is_real_dishes else "disposable"
 
 
-def item_quantity(item: dict, places: int, group: str) -> tuple[float, str]:
+def item_quantity(item: dict, places: int, group: str, per_table: float = 8) -> tuple[float, str]:
     """(quantity, formula text) of one row."""
     quantity = float(item.get("quantity") or 0)
     who = "סועדים" if group == "tray" else "מקומות ערוכים"
     if item.get("quantity_basis") == "serving_group":
-        base = math.ceil(places / 8)
-        return base * quantity, f"{base} קבוצות של עד 8 {'סועדים' if group == 'tray' else 'מקומות'} × {quantity:g}"
+        base = math.ceil(places / per_table)
+        return base * quantity, f"{base} קבוצות של עד {per_table:g} {'סועדים' if group == 'tray' else 'מקומות'} × {quantity:g}"
     return places * quantity, f"{places} {who} × {quantity:g}"

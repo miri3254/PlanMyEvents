@@ -14,6 +14,7 @@ import { Tabs, TabPanel, TabList, TabPanels, Tab } from 'primeng/tabs';
 import { ToastModule } from 'primeng/toast';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { SelectButtonModule } from 'primeng/selectbutton';
+import { RouterLink } from '@angular/router';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TooltipModule } from 'primeng/tooltip';
@@ -46,7 +47,9 @@ import {
   DriverTextSection,
   LookupValue,
   EventCalculationSummary,
+  CalculationRequirement,
   RollSplit,
+  ExtraProduct,
   EventToolSetItem,
   SeatingSide
 } from '../../core/models/api.models';
@@ -308,6 +311,7 @@ interface CalendarRange {
   imports: [
     ExcelImportComponent,
     EquipmentListComponent,
+    RouterLink,
     CommonModule,
     FormsModule,
     PanelModule,
@@ -440,6 +444,9 @@ export class EventsComponent implements OnInit, OnDestroy {
   private manualToolsSavedTimer?: ReturnType<typeof setTimeout>;
   availableTools: ApiTool[] = [];
   rollProducts: ApiProduct[] = [];
+  aidProducts: ApiProduct[] = [];
+  extraProducts: ExtraProduct[] = [];
+  installmentOptions = [1];
 
   // Event form state
   eventFormVisible = false;
@@ -496,7 +503,7 @@ export class EventsComponent implements OnInit, OnDestroy {
       { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות). באירוע מאושר הכמויות והשריונים מתעדכנים, המחירים לא.' },
     ],
     tableclothSplit: [
-      { type: 'info', text: 'בוחרים את סוג השולחנות העיקרי באירוע, וכל המפות לפי החישוב (מנות ÷ 8 + ספייר) הן מהסוג הזה. אם יש גם שולחנות מסוג אחר: "מתוך הסה"כ" מוריד אותם מהסוג העיקרי, "בנוסף" מוסיף אותם מעל הסה"כ (למשל שולחן מזרח). השרת מחשב, ונשמר אוטומטית.' },
+      { type: 'info', text: 'בוחרים את סוג השולחנות העיקרי באירוע, וכל המפות לפי החישוב (לפי המנות, ועוד ספייר) הן מהסוג הזה. אם יש גם שולחנות מסוג אחר: "מתוך הסה"כ" מוריד אותם מהסוג העיקרי, "בנוסף" מוסיף אותם מעל הסה"כ (למשל שולחן מזרח). השרת מחשב, ונשמר אוטומטית.' },
       { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות) ומופיע בחישובי הכמויות. באירוע מאושר הכמויות והשריונים מתעדכנים, המחירים לא.' },
     ],
     checks: [
@@ -566,6 +573,7 @@ export class EventsComponent implements OnInit, OnDestroy {
     this.loadDriverTexts();
     this.loadToolsForManualRows();
     this.loadRollProducts();
+    this.loadAidProducts();
     this.refreshHebrewSelectors(this.currentHebrewMonth.year);
 
     this.loadEvents();
@@ -914,7 +922,7 @@ export class EventsComponent implements OnInit, OnDestroy {
     return this.getTableclothResult().reduce((sum, row) => sum + row.quantity, 0);
   }
 
-  /** סה"כ מפות לפי החישוב (מנות ÷ 8 + ספייר) – מהשרת. */
+  /** סה"כ מפות לפי החישוב (מנות + ספייר) – מהשרת. */
   getTableclothRequiredTotal(): number {
     const row = this.getTableclothRequirement();
     const details = (row?.details || {}) as Record<string, number>;
@@ -997,18 +1005,91 @@ export class EventsComponent implements OnInit, OnDestroy {
     this.saveCalculationSettings();
   }
 
+  // ── quantities typed in this event instead of the computed ones (user 2026-12-27) ──
+
+  /** value empty = back to the calculation. */
+  typeQuantity(key: string | null | undefined, value: string | number | null): void {
+    const settings = this.calculationSummary?.settings;
+    if (!settings || !key) return;
+    const quantity = value === null || value === '' ? null : Math.max(0, Number(value));
+    if (key.startsWith('dish:')) {
+      settings.dish_order_quantities = { ...(settings.dish_order_quantities || {}), [key.slice(5)]: quantity };
+    } else {
+      settings.quantity_overrides = { ...(settings.quantity_overrides || {}), [key]: quantity };
+    }
+    this.saveCalculationSettings();
+  }
+
+  isTyped(row: CalculationRequirement): boolean {
+    return row.computed_quantity != null || (row.details as Record<string, unknown> | undefined)?.['order_source'] === 'typed';
+  }
+
+  /** Without it every check rebuilds the inputs, and their ngModel starts another check, endlessly. */
+  trackByKey = (_: number, row: { key: string }) => row.key;
+  trackByLabel = (_: number, row: { label: string }) => row.label;
+
+  countRows(summary: EventCalculationSummary) {
+    const typed = summary.settings?.quantity_overrides || {};
+    return [
+      { key: 'waiters', label: 'מלצרים', value: summary.waiter_count, computed: summary.computed_waiter_count,
+        formula: summary.waiter_formula_label, typed: typed['waiters'] != null },
+      { key: 'tables', label: 'שולחנות', value: summary.table_count, computed: summary.computed_table_count,
+        formula: summary.table_formula_label, typed: typed['tables'] != null },
+    ];
+  }
+
+  fixedItemGroups(summary: EventCalculationSummary): { label: string; text: string }[] {
+    const labels = { spare: 'ספייר', waiter_event: 'כלי מלצר לאירוע', waiter_each: 'כלי מלצר לכל מלצר' } as const;
+    return Object.entries(labels).map(([key, label]) => ({
+      label, text: (summary.fixed_items || []).filter(item => item.group === key).map(item => `${item.name} ${item.quantity}`).join(', '),
+    })).filter(group => group.text);
+  }
+
+  addExtraProduct(): void {
+    this.extraProducts.push({ product_id: null, name: '', quantity: 1, unit: 'יחידות', notes: '' });
+  }
+
+  onExtraProductChange(row: ExtraProduct): void {
+    const product = this.aidProducts.find(item => item.id === row.product_id);
+    if (!product) return;
+    row.name = product.name;
+    row.unit = product.unit;
+    this.saveExtraProducts();
+  }
+
+  removeExtraProduct(index: number): void {
+    const [removed] = this.extraProducts.splice(index, 1);
+    if (removed.name) this.saveExtraProducts();
+  }
+
+  /** A row without a product yet is not saved. */
+  saveExtraProducts(changed?: ExtraProduct): void {
+    const settings = this.calculationSummary?.settings;
+    if (!settings || (changed && !changed.name)) return;
+    settings.extra_products = this.extraProducts.filter(row => row.name).map(row => ({ ...row, quantity: Math.max(0, Number(row.quantity) || 0) }));
+    this.saveCalculationSettings();
+  }
+
+  /** Products that are not food: bags, covers, gloves. */
+  private loadAidProducts(): void {
+    this.productService.getProducts({ limit: 200 }).pipe(take(1), takeUntil(this.destroy$)).subscribe({
+      next: page => { this.aidProducts = (page.items || []).filter(item => ['ניקיון ועזרים', 'אחר'].includes(item.category)); },
+      error: () => { this.aidProducts = []; },
+    });
+  }
+
   private prepareCalculationSummary(summary: EventCalculationSummary): void {
     this.normalizeTableclothSplit(summary.settings);
     if (summary.settings) {
-      summary.settings.drink_types ??= {
-        pepsi: true, pepsi_max: true, orange_flavored: true, water: true, soda: true
-      };
+      summary.settings.drink_types ??= {};
       summary.settings.roll_splits ||= [];
       summary.settings.event_tool_set_items ||= [];
       summary.settings.roll_splits.forEach(split => this.normalizeRollSplit(split));
       this.syncAllRollSplitQuantities(summary.settings.roll_splits);
     }
     this.calculationSummary = summary;
+    this.extraProducts = (summary.settings?.extra_products || []).map(row => ({ ...row }));
+    this.installmentOptions = Array.from({ length: Math.max(1, summary.max_installments || 1) }, (_, i) => i + 1);
     this.manualCalculationTools = summary.tool_requirements
       .filter(row => row.source_type === 'manual_tool')
       .map(row => ({ tool_id: row.tool_id, name: row.name, quantity: row.quantity, is_reusable: row.is_reusable }));
@@ -1318,6 +1399,10 @@ export class EventsComponent implements OnInit, OnDestroy {
     return value && !this.seatingArrangementOptions.includes(value)
       ? [...this.seatingArrangementOptions, value] // keep an older free-text value selectable
       : this.seatingArrangementOptions;
+  }
+
+  isSweetMenu(menuType: string | undefined): boolean {
+    return this.menuTemplates.find(t => t.name === menuType)?.tablecloth_profile === 'sweet';
   }
 
   private isTrayMenu(menuType: string | undefined): boolean {

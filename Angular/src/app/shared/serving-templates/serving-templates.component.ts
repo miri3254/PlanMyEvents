@@ -18,7 +18,7 @@ type Kind = 'disposable' | 'real';
 export const QUANTITY_BASIS_OPTIONS: { value: QuantityBasis; label: string }[] = [
   { value: 'auto', label: 'אוטומטי לפי צורת ההגשה' },
   { value: 'place_setting', label: 'לכל מקום ערוך' },
-  { value: 'serving_group', label: 'כלי לכל 8 מקומות ערוכים' },
+  { value: 'serving_group', label: 'כלי לכל שולחן' },
   { value: 'event', label: 'לאירוע' },
   { value: 'guest', label: 'לכל סועד' },
   { value: 'dish_unit', label: 'ליחידת מנה' },
@@ -48,7 +48,7 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
     <p class="st-intro">
       ערכת הגשה היא כלי הגשה + סכו״ם שהולכים יחד (למשל "קערה גלאס + כף יפה"), בחד פעמי ובכלים אמיתיים.
       במנה בוחרים ערכה להגשה אישית ו/או מרכזית, ושינוי כאן מתעדכן בכל המנות שמשתמשות בערכה.
-      הכמות אוטומטית: הגשה אישית – כלי לכל מקום ערוך; הגשה מרכזית – כלי לכל 8 מקומות ערוכים.
+      הכמות אוטומטית: הגשה אישית – כלי לכל מקום ערוך; הגשה מרכזית – כלי לכל שולחן.
     </p>
     <div class="st-toolbar">
       <input pInputText [(ngModel)]="search" placeholder="חיפוש ערכה לפי שם" class="st-search" />

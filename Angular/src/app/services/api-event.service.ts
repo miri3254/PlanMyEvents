@@ -115,6 +115,11 @@ export class ApiEventService extends BaseApiService {
     return this.put<{ limit: number }>('/app-settings/guest-warning', { limit });
   }
 
+  /** How many trays of a chosen dish; 0 = not in trays. */
+  setDishTrays(eventId: number, dishId: number, trayCount: number): Observable<ApiEvent> {
+    return this.put<ApiEvent>(`/events/${eventId}/dishes/${dishId}/trays`, { tray_count: trayCount });
+  }
+
   /** Tablecloths of a tray event that has no number of its own. */
   getTrayTablecloths(): Observable<{ quantity: number }> {
     return this.get<{ quantity: number }>('/app-settings/tray-tablecloths');

@@ -116,6 +116,9 @@ class ProductCategory(str, Enum):
     BAKING_SWEETS = "אפייה קינוחים וממתיקים"
     LIQUIDS = "נוזלים"
     DRINKS = "שתיה"  # kept: drink products (drink_type) drive the drinks calculation
+    # User 2026-12-27: garbage bags, covers, gloves and other aids. Any of these can be added to an event.
+    CLEANING = "ניקיון ועזרים"
+    OTHER = "אחר"
     # Legacy category retained so existing products can still be read and edited.
     FROZEN = "קפואים"
 
