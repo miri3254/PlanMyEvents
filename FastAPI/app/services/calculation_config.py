@@ -12,7 +12,10 @@ from fractions import Fraction
 
 from sqlalchemy.orm import Session
 
+from app.models.calculation import DishCalculationRule
 from app.models.calculation_config import CalculationConfig
+from app.models.dish import Dish
+from app.models.menu import MenuTemplate
 
 # The menu's calculation type (MenuTemplate.tablecloth_profile); tray menus are recognised separately.
 PROFILES = ("regular", "sweet", "shabbat", "shabbat_split")
@@ -42,6 +45,21 @@ _BOTTLE = lambda sweet: _profiles(9, sweet, 8, 8)  # noqa: E731
 
 SWEET_LIST_PORTIONS = 3
 
+# A NEW dish whose name fits joins the row by itself, once, and is then an ordinary link that can be removed.
+# Also reads events approved before 2026-12-28, whose rows hold words instead of dishes.
+SWEET_NAME_HINTS = {
+    "pie": "פשטיד",
+    "blintz": "בלינצ",
+    "tortilla": "טורטי",
+    "cigars": "סיגר",
+    "filo": "פילו",
+    "noodles": "נודל",
+    "noodle_kugel": "קוגל איטר, קוגל אטר",
+    "potato_kugel": "קוגל תפו",
+    "cholent": "צולנט, צונט, חמין, תפו פיקנט",
+    "rice": "אורז",
+}
+
 DEFAULTS: dict = {
     "tables": {"guests_per_table": 8, "sweet_share": 0.5},
     "waiters": {"regular": {"guests": 50, "disposable": 2, "real": 3}, "shabbat": {"guests": 70, "disposable": 3, "real": 4}},
@@ -59,18 +77,18 @@ DEFAULTS: dict = {
     "rolls": {"per_portion": _profiles(1.5, 0.375, 3, 4.2)},
     "crackers": {"portions_per_pack": _profiles(0, 16, 0, 0)},  # 0 = not in this kind of event
     # portions_per_unit: one unit for every X portions; 0 = never calculated, only typed in the event.
-    # keywords: alternatives between commas; every word of one alternative must be in the dish name. First row wins.
+    # dish_ids: the dishes of the row, chosen in Settings (user 2026-12-28: a link, not words in the name).
     "sweet_dishes": [
-        {"key": "pie", "name": "פשטידות", "keywords": "פשטיד", "portions_per_unit": 0},
-        {"key": "blintz", "name": "בלינצ'ס", "keywords": "בלינצ", "portions_per_unit": 1.5},
-        {"key": "tortilla", "name": "טורטיה", "keywords": "טורטי", "portions_per_unit": 3},
-        {"key": "cigars", "name": "סיגרים", "keywords": "סיגר", "portions_per_unit": 2},
-        {"key": "filo", "name": "פילו", "keywords": "פילו", "portions_per_unit": 3},
-        {"key": "noodles", "name": "נודלס", "keywords": "נודל", "portions_per_unit": 3},
-        {"key": "noodle_kugel", "name": "קוגל איטריות", "keywords": "קוגל איטר, קוגל אטר", "portions_per_unit": 3},
-        {"key": "potato_kugel", "name": 'קוגל תפו"א', "keywords": "קוגל תפו", "portions_per_unit": 3},
-        {"key": "cholent", "name": "צ'ולנט / תפו\"א פיקנטי", "keywords": "צולנט, צונט, חמין, תפו פיקנט", "portions_per_unit": 3},
-        {"key": "rice", "name": "אורז", "keywords": "אורז", "portions_per_unit": 3},
+        {"key": "pie", "name": "פשטידות", "dish_ids": [], "portions_per_unit": 0},
+        {"key": "blintz", "name": "בלינצ'ס", "dish_ids": [], "portions_per_unit": 1.5},
+        {"key": "tortilla", "name": "טורטיה", "dish_ids": [], "portions_per_unit": 3},
+        {"key": "cigars", "name": "סיגרים", "dish_ids": [], "portions_per_unit": 2},
+        {"key": "filo", "name": "פילו", "dish_ids": [], "portions_per_unit": 3},
+        {"key": "noodles", "name": "נודלס", "dish_ids": [], "portions_per_unit": 3},
+        {"key": "noodle_kugel", "name": "קוגל איטריות", "dish_ids": [], "portions_per_unit": 3},
+        {"key": "potato_kugel", "name": 'קוגל תפו"א', "dish_ids": [], "portions_per_unit": 3},
+        {"key": "cholent", "name": "צ'ולנט / תפו\"א פיקנטי", "dish_ids": [], "portions_per_unit": 3},
+        {"key": "rice", "name": "אורז", "dish_ids": [], "portions_per_unit": 3},
     ],
     # How many portions one guest eats. The amounts of "sweet_dishes" are built for SWEET_LIST_PORTIONS (the
     # workbook: 1 first + 2 last), so another number scales them all. Trays: 3 by the user (not in the workbook), 0 = off.
@@ -136,6 +154,8 @@ LEGACY["waiters"] = {kind: {"guests": 50, "disposable": 2, "real": 2} for kind i
 
 
 LEGACY["setting_prices"] = {"tray": {"price": 0, "per": 1}, "regular": {"price": 0, "per": 1}, "sweet_full_table": 0}
+LEGACY["sweet_dishes"] = [{"key": row["key"], "name": row["name"], "keywords": SWEET_NAME_HINTS[row["key"]],
+                           "portions_per_unit": row["portions_per_unit"]} for row in DEFAULTS["sweet_dishes"]]
 
 
 def number(value) -> Fraction:
@@ -161,6 +181,18 @@ def matches(keywords: str, name: str) -> bool:
         if words and all(word in name for word in words):
             return True
     return False
+
+
+def sweet_row(config: dict, dish) -> dict | None:
+    """The row of the sweet table list that this dish belongs to."""
+    return next((row for row in config["sweet_dishes"]
+                 if (dish.id in row["dish_ids"] if "dish_ids" in row else matches(row.get("keywords"), dish.name))), None)
+
+
+def per_guest(value) -> Fraction:
+    """Units per guest typed as "one for every 11 guests" are stored as 0.0909...; read back as exactly 1/11."""
+    nearest = Fraction(value or 0).limit_denominator(1000)
+    return nearest if abs(float(nearest) - float(value or 0)) < 1e-9 else number(value)
 
 
 ROUND_LABELS = {"up": "עיגול למעלה", "down": "עיגול למטה", "nearest": "עיגול לקרוב", "none": "בלי עיגול"}
@@ -216,6 +248,72 @@ class CalculationConfigService:
         return self.get()
 
     def reset(self) -> dict:
+        """The original numbers; the dishes stay linked to their rows."""
+        sweet = self.view()["defaults"]["sweet_dishes"]
         self.db.query(CalculationConfig).delete()
+        if any(row["dish_ids"] for row in sweet):
+            self.db.add(CalculationConfig(payload={"sweet_dishes": sweet}))
         self.db.flush()
         return self.get()
+
+    # ── the dishes of the sweet table list ──
+
+    def _dish_names(self) -> dict[int, str]:
+        return dict(self.db.query(Dish.id, Dish.name).filter(Dish.is_deleted == False).order_by(Dish.name))  # noqa: E712
+
+    def view(self) -> dict:
+        """For the Settings screen: the numbers without dishes that were deleted, and the original numbers
+        with the dishes that are linked today."""
+        config, defaults, names = self.get(), deepcopy(DEFAULTS), self._dish_names()
+        for row in config["sweet_dishes"]:
+            row["dish_ids"] = [dish_id for dish_id in row.get("dish_ids", []) if dish_id in names]
+        now = {row["key"]: row["dish_ids"] for row in config["sweet_dishes"]}
+        original = {row["key"] for row in defaults["sweet_dishes"]}
+        kept = {dish_id for key, ids in now.items() if key in original for dish_id in ids}
+        dropped = {dish_id for key, ids in now.items() if key not in original for dish_id in ids}
+        for row in defaults["sweet_dishes"]:
+            row["dish_ids"] = list(now.get(row["key"], []))
+            for dish_id, name in names.items():
+                if (dish_id not in kept and (dish_id in dropped or row["key"] not in now)
+                        and matches(SWEET_NAME_HINTS[row["key"]], name)):
+                    row["dish_ids"].append(dish_id)
+                    kept.add(dish_id)
+        return {"config": config, "defaults": defaults}
+
+    def link_new_dish(self, dish: Dish) -> None:
+        config = self.get()
+        if sweet_row(config, dish):
+            return
+        row = next((row for row in config["sweet_dishes"]
+                    if "dish_ids" in row and matches(SWEET_NAME_HINTS.get(row["key"], ""), dish.name)), None)
+        if row is None:
+            return
+        row["dish_ids"].append(dish.id)
+        saved = self._row()
+        self.save({**(saved.payload if saved else {}), "sweet_dishes": config["sweet_dishes"]})
+
+    def usage(self) -> dict:
+        """What the lists of Settings are connected to: the dishes to choose from, the dishes of the sweet
+        table menus, the amounts typed in those menus (they win over the list), and the dishes of each kind of meat."""
+        names = self._dish_names()
+        in_menu, typed = set(), {}
+        for template in self.db.query(MenuTemplate).filter(
+                MenuTemplate.is_deleted == False, MenuTemplate.tablecloth_profile == "sweet",  # noqa: E712
+                MenuTemplate.is_tray_menu == False):  # noqa: E712
+            for category in [*template.categories, *(cat for meal in template.sub_meals for cat in meal.categories)]:
+                for mapping in category.dish_mappings:
+                    if category.is_deleted or mapping.is_deleted or mapping.dish_id not in names:
+                        continue
+                    in_menu.add(mapping.dish_id)
+                    if mapping.units_per_guest is not None or category.units_per_guest is not None:
+                        typed.setdefault(mapping.dish_id, set()).add(template.name)
+        meat: dict[str, set[str]] = {}
+        for rule in self.db.query(DishCalculationRule).filter(
+                DishCalculationRule.rule_type == "meat", DishCalculationRule.is_active == True):  # noqa: E712
+            key = (rule.params or {}).get("formula")
+            if key and rule.dish_id in names:
+                meat.setdefault(key, set()).add(names[rule.dish_id])
+        return {"dishes": [{"id": dish_id, "name": name} for dish_id, name in names.items()],
+                "sweet_menu_dishes": [dish_id for dish_id in names if dish_id in in_menu],
+                "menu_amounts": [{"dish_id": dish_id, "menus": sorted(menus)} for dish_id, menus in typed.items()],
+                "meat_dishes": {key: sorted(dishes) for key, dishes in meat.items()}}

@@ -11,7 +11,7 @@ from app.models.calculation import DishCalculationRule, DishServingSet, DishServ
 from app.schemas.calculation_config import CalculationConfigPayload
 from app.models.calculation_config import CalculationConfig
 from app.services.backup_service import daily_backup
-from app.services.calculation_config import DEFAULTS, merged, rounded
+from app.services.calculation_config import DEFAULTS, SWEET_NAME_HINTS, CalculationConfigService, merged, rounded
 from app.services.dashboard_service import DashboardService
 from app.services.event_calculation_service import EventCalculationService
 from app.services.event_documents_service import EventDocumentsService
@@ -55,8 +55,8 @@ def world(db):
             _dish(db, e, "מרק עגבניות", category)
             _dish(db, e, "שניצל", category)
         if name == "sweet":
-            for row in DEFAULTS["sweet_dishes"]:
-                _dish(db, e, row["keywords"].split(",")[0], category)
+            for words in SWEET_NAME_HINTS.values():
+                _dish(db, e, words.split(",")[0], category)
         if name == "tray":
             _dish(db, e, "בורקס", category)
     db.commit()
@@ -103,9 +103,10 @@ def _base() -> dict:
 
 def test_every_number_of_settings_changes_a_result(db, world):
     base = _base()
+    base["sweet_dishes"] = CalculationConfigService(db).get()["sweet_dishes"]
     before, dead, checked = _results(db, world, base), [], 0
     for path in _numbers(base):
-        if path[0] == "general" or path in ELSEWHERE:
+        if path[0] == "general" or "dish_ids" in path or path in ELSEWHERE:
             continue
         config = deepcopy(base)
         node = config
@@ -126,14 +127,15 @@ def test_every_number_of_settings_changes_a_result(db, world):
 
 
 def test_every_rounding_changes_a_result(db, world):
-    before = _results(db, world, DEFAULTS)
+    base = CalculationConfigService(db).view()["defaults"]
+    before = _results(db, world, base)
     for key, how in DEFAULTS["rounding"].items():
-        config = deepcopy(DEFAULTS)
+        config = deepcopy(base)
         config["rounding"][key] = "up" if how == "none" else "down"
         CalculationConfigPayload(**config)
         assert _results(db, world, config) != before, key
     for drink in range(len(DEFAULTS["drinks"]["items"])):
-        config = deepcopy(DEFAULTS)
+        config = deepcopy(base)
         item = config["drinks"]["items"][drink]
         item["round"] = "down" if item["round"] == "up" else "up"
         assert _results(db, world, config) != before, item["name"]
