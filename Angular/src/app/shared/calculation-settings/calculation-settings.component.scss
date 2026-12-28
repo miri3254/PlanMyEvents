@@ -1,6 +1,4 @@
 .cs { display: grid; gap: 1rem; }
-.cs-tabs { display: flex; flex-wrap: wrap; gap: .5rem; }
-.cs-tabs button.active.active { border-color: var(--primary); background: var(--primary-light); color: var(--primary-text); }
 .cs-card { min-width: 0; padding: 1.25rem 1.4rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card-bg); box-shadow: var(--shadow-xs); }
 .cs-hint, .cs small, .cs-reset span { color: var(--muted-foreground); }
 .cs-hint { max-width: 80ch; margin: .3rem 0 .9rem; font-size: .92rem; line-height: 1.55; }
@@ -20,15 +18,20 @@
 .sweet .cs-row { grid-template-columns: 1fr 1.5fr 10rem 2.4rem; }
 .garnish .cs-row { min-width: 56rem; grid-template-columns: minmax(11rem, 2fr) 5.5rem 5.5rem 7rem minmax(8rem, 1.2fr) 7rem 2.4rem; }
 
-.cs-fields { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; }
-.cs-fields label, .cs-item label { display: flex; flex-direction: column; gap: .3rem; }
-.cs-fields label { width: 11rem; }
-.cs-fields label > span, .cs-item label > span, .cs-menus > span { font-size: .85rem; font-weight: 600; color: var(--muted-foreground); }
+.meat .cs-row { grid-template-columns: 1.6fr 1fr 1fr 2.4rem; }
+.rounding .cs-row { min-width: 0; grid-template-columns: 1.6fr minmax(8rem, 1fr); }
+
+.cs-item label { display: flex; flex-direction: column; gap: .3rem; }
+.cs-item label > span, .cs-menus > span { font-size: .85rem; font-weight: 600; color: var(--muted-foreground); }
 
 .cs-item { padding: .7rem 0; border-top: 1px solid var(--border); }
 .cs-item-main, .cs-item-more { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; }
 .cs-item-main label { flex: 0 1 7rem; }
 .cs-item label.wide { flex: 1 1 14rem; }
+.cs-item label.wide.text { flex-basis: 24rem; }
+.cs textarea { width: 100%; min-width: 0; resize: vertical; }
+.cs button.cs-move.cs-move { min-width: 0; height: var(--control-h-sm); padding: 0 .4rem; border: 0; background: transparent; box-shadow: none; color: var(--muted-foreground); cursor: pointer; }
+.cs button.cs-move.cs-move:disabled { opacity: .35; cursor: default; }
 .cs-item-main label:has(select) { flex: 0 1 12rem; }
 .cs-item-more { margin-top: .7rem; padding: .8rem; border-radius: var(--radius-md); background: var(--surface-sunken); }
 .cs-item-more > label:not(.wide) { flex: 0 1 14rem; }

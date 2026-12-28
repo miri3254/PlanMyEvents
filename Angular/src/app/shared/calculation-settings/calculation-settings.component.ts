@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, takeUntil } from 'rxjs';
@@ -6,24 +6,33 @@ import { ButtonModule } from 'primeng/button';
 import { MessageService } from 'primeng/api';
 import {
   CalculationConfig, CalculationConfigResponse, CalculationProfile, FixedItemGroup, FixedItemRule, ProfileAmounts,
+  RoundingKey, RoundingMode, ServingGuideRow,
 } from '../../core/models/api.models';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
 import { ApiProductService } from '../../services/api-product.service';
 
-type Tab = 'general' | 'table' | 'sweet' | 'garnish' | 'fixed';
-/** What "original numbers" restores in each tab. */
-const TAB_SECTIONS: Record<Tab, (keyof CalculationConfig)[]> = {
-  general: ['tables', 'waiters', 'setting_prices', 'fees', 'shopping', 'events'],
-  table: ['drinks', 'rolls', 'tablecloths', 'crackers'],
+export type CalculationTab = 'waiters' | 'drinks' | 'sweet' | 'garnish' | 'fixed' | 'rounding' | 'prices' | 'events' | 'stock' | 'serving' | 'display';
+/** The parts of the numbers in each tab: what "original numbers" restores, and what counts as a change in it. */
+const TAB_SECTIONS: Record<CalculationTab, (keyof CalculationConfig)[]> = {
+  waiters: ['tables', 'waiters'],
+  drinks: ['drinks', 'rolls', 'tablecloths', 'crackers'],
   sweet: ['sweet_dishes'],
   garnish: ['garnishes', 'meat'],
   fixed: ['fixed_items'],
+  rounding: ['rounding'],
+  prices: ['setting_prices', 'fees'],
+  events: ['events'],
+  stock: ['shopping'],
+  serving: ['serving_guide', 'assembly_texts', 'serving_texts'],
+  display: ['general'],
 };
+export const CALCULATION_TABS = Object.keys(TAB_SECTIONS) as CalculationTab[];
 
 /**
- * Settings → "חישובים" (user 2026-12-27): every number of the event calculations. The server calculates;
- * a save reaches every draft, approved events keep the numbers of their approval.
+ * Every number and rule of the event calculations (user 2026-12-27). The Settings page chooses which part is
+ * shown (`tab`); all the parts are one draft with one save. The server calculates; a save reaches every
+ * draft event, approved events keep the numbers of their approval.
  */
 @Component({
   selector: 'app-calculation-settings',
@@ -35,7 +44,10 @@ const TAB_SECTIONS: Record<Tab, (keyof CalculationConfig)[]> = {
 export class CalculationSettingsComponent implements OnInit, OnDestroy {
   config: CalculationConfig | null = null;
   private defaults: CalculationConfig | null = null;
-  tab: Tab = 'general';
+  private saved = '';
+  @Input() tab: CalculationTab = 'waiters';
+  /** The tabs that hold changes that were not saved yet. */
+  @Output() readonly unsaved = new EventEmitter<CalculationTab[]>();
   dirty = false;
   saving = false;
   loadFailed = false;
@@ -43,13 +55,8 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   /** Fixed items whose extra details are shown. */
   readonly open = new Set<FixedItemRule>();
 
-  readonly tabs: { key: Tab; label: string }[] = [
-    { key: 'general', label: 'שולחנות, מלצרים ותשלום' },
-    { key: 'table', label: 'שתייה, לחמניות ומפות' },
-    { key: 'sweet', label: 'שולחן מתוק' },
-    { key: 'garnish', label: 'תוספות, סלטים ובשר' },
-    { key: 'fixed', label: 'פריטים קבועים' },
-  ];
+  readonly openGuide = new Set<ServingGuideRow>();
+
   readonly profiles: { key: CalculationProfile; label: string }[] = [
     { key: 'regular', label: 'אירוע רגיל' }, { key: 'sweet', label: 'שולחן מתוק' },
     { key: 'shabbat', label: 'שבת' }, { key: 'shabbat_split', label: 'שבת מפוצלת' },
@@ -63,13 +70,20 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     { label: 'להכפיל את המפות פי', hint: 'למשל 2 כשיש שתי סעודות', values: c => c.tablecloths.multipliers },
     { label: 'חבילת מציות לכל כמה סועדים', hint: '0 = בלי מציות', values: c => c.crackers.portions_per_pack },
   ];
-  readonly meatRows: { key: keyof CalculationConfig['meat']; label: string }[] = [
-    { key: 'cholent_beef', label: 'בשר לצ\'ולנט' }, { key: 'main_beef', label: 'בשר למנה עיקרית' },
-    { key: 'roulade', label: 'רולדה' }, { key: 'chicken_breast', label: 'חזה עוף' },
+  readonly roundingRows: { key: RoundingKey; label: string; hint: string }[] = [
+    { key: 'dishes', label: 'כמויות של מנות', hint: 'יחידות של שולחן מתוק וכמויות שנקבעו בתפריט' },
+    { key: 'garnishes', label: 'תוספות, רטבים וסלטים', hint: 'בלי עיגול: חלק מקערה או מחבילה נשאר חלק, כמו בקובץ של הלקוח' },
+    { key: 'rolls', label: 'לחמניות', hint: '' },
+    { key: 'tablecloths', label: 'מפות', hint: '' },
+    { key: 'crackers', label: 'מציות', hint: '' },
+    { key: 'waiters', label: 'מלצרים', hint: '' },
+  ];
+  readonly roundingModes: { key: RoundingMode; label: string }[] = [
+    { key: 'up', label: 'למעלה' }, { key: 'nearest', label: 'למספר הקרוב' }, { key: 'down', label: 'למטה' }, { key: 'none', label: 'בלי עיגול' },
   ];
   readonly fixedGroups: { key: FixedItemGroup; label: string; hint: string }[] = [
     { key: 'extras', label: 'תוספות וציוד נלווה', hint: 'יוצאים לכל אירוע לפי המספרים כאן, ומופיעים באירוע, ברשימת הקניות ובדפים. כשיש במלאי מוצר באותו שם, או מוצר שמקשרים כאן, הכמות יורדת ממנו.' },
-    { key: 'spare', label: 'ספייר', hint: 'ציוד פשוט שיוצא לביטחון. בתפריט מגשים הספייר נקבע בהגדרות, בנושא "כלים".' },
+    { key: 'spare', label: 'ספייר', hint: 'ציוד פשוט שיוצא לביטחון. בתפריט מגשים הספייר נקבע בנושא "עריכת שולחן לסועד".' },
     { key: 'waiter_event', label: 'כלי מלצר לאירוע', hint: 'יוצאים פעם אחת לאירוע וחוזרים אחריו.' },
     { key: 'waiter_each', label: 'כלי מלצר לכל מלצר', hint: 'נספרים לפי מספר המלצרים באירוע.' },
   ];
@@ -109,13 +123,52 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   private apply(response: CalculationConfigResponse): void {
     this.config = response.config;
     this.defaults = response.defaults;
-    this.dirty = false;
+    this.saved = JSON.stringify(response.config);
     this.open.clear();
+    this.openGuide.clear();
+    this.changed();
     this.cdr.markForCheck();
   }
 
+  /** Compares with what was saved, so putting a number back leaves nothing to save. */
   changed(): void {
-    this.dirty = true;
+    const saved = JSON.parse(this.saved) as CalculationConfig;
+    const tabs = CALCULATION_TABS.filter(tab => TAB_SECTIONS[tab].some(section =>
+      JSON.stringify(saved[section]) !== JSON.stringify(this.config![section])));
+    this.dirty = tabs.length > 0;
+    this.unsaved.emit(tabs);
+  }
+
+  modesOf(key: RoundingKey) {
+    return key === 'garnishes' ? this.roundingModes : this.roundingModes.filter(mode => mode.key !== 'none');
+  }
+
+  addMeat(): void {
+    this.config!.meat.push({ key: '', name: '', portions_per_unit: 0, unit: 'ק"ג' });
+    this.changed();
+  }
+
+  // ── the waiter sheet ──
+  addGuide(): void {
+    const row: ServingGuideRow = { key: '', keywords: '', contents: '', central: '', personal: '', central_real: '', personal_real: '' };
+    this.config!.serving_guide.unshift(row);  // the first row that fits wins, so a new row is usually the exception
+    this.openGuide.add(row);
+    this.changed();
+  }
+
+  toggleGuide(row: ServingGuideRow): void {
+    if (!this.openGuide.delete(row)) this.openGuide.add(row);
+  }
+
+  moveGuide(index: number, step: number): void {
+    const rows = this.config!.serving_guide;
+    [rows[index], rows[index + step]] = [rows[index + step], rows[index]];
+    this.changed();
+  }
+
+  addAssembly(): void {
+    this.config!.assembly_texts.push({ key: '', keywords: '', text: '' });
+    this.changed();
   }
 
   percent(value: number | null): number | null {
@@ -205,9 +258,11 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   /** The first field that was left empty, or null. */
   private missing(): string | null {
     const c = this.config!;
-    const named = [...c.drinks.items, ...c.sweet_dishes, ...c.garnishes, ...c.fixed_items];
+    const named = [...c.drinks.items, ...c.sweet_dishes, ...c.garnishes, ...c.meat, ...c.fixed_items];
     if (named.some(row => !row.name.trim())) return 'יש שורה בלי שם';
     if (c.sweet_dishes.some(row => !row.keywords.trim())) return 'יש מנה בשולחן מתוק בלי מילים לזיהוי';
+    if (c.serving_guide.some(row => !row.keywords.trim())) return 'יש שורה בלי מילים לזיהוי בטבלת כלי ההגשה';
+    if (c.assembly_texts.some(row => !row.keywords.trim() || !row.text.trim())) return 'יש נוסח הרכבה בלי מילים לזיהוי או בלי טקסט';
     const empty = (value: unknown): boolean => value !== null && typeof value === 'object'
       ? Object.entries(value as object).some(([key, inner]) => key !== 'product_id' && empty(inner)) : value === null;
     return empty(c) ? 'יש מספר שנשאר ריק' : null;
@@ -225,12 +280,12 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
       next: response => {
         this.saving = false;
         this.apply(response);
-        this.messages.add({ severity: 'success', summary: 'החישובים נשמרו',
+        this.messages.add({ severity: 'success', summary: 'ההגדרות נשמרו',
           detail: response.updated_drafts ? `עודכנו ${response.updated_drafts} טיוטות.` : 'אין טיוטות לעדכון.' });
       },
       error: error => {
         this.saving = false;
-        this.messages.add({ severity: 'error', summary: 'החישובים לא נשמרו', detail: apiErrorMessage(error, 'השמירה נכשלה') });
+        this.messages.add({ severity: 'error', summary: 'ההגדרות לא נשמרו', detail: apiErrorMessage(error, 'השמירה נכשלה') });
         this.cdr.markForCheck();
       },
     });

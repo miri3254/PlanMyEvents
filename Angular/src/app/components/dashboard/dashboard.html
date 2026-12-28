@@ -156,7 +156,7 @@
           <span class="title-icon ti-violet"><i class="pi pi-calendar-clock"></i></span>
           <div>
             <h3>אירועים קרובים</h3>
-            <span class="panel-sub">30 הימים הקרובים</span>
+            <span class="panel-sub">לפי התאריך</span>
           </div>
         </div>
         <span class="count-chip" *ngIf="upcomingEvents.length">{{ upcomingEvents.length }}</span>
@@ -185,7 +185,7 @@
       <ng-template #noUpcoming>
         <div class="empty small">
           <i class="pi pi-calendar"></i>
-          <span>אין אירועים בחודש הקרוב</span>
+          <span>אין אירועים בימים הקרובים</span>
           <a routerLink="/events/new" class="link">יצירת אירוע</a>
         </div>
       </ng-template>

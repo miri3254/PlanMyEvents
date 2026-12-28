@@ -1,11 +1,14 @@
 import { RouterLink } from '@angular/router';
 import { ApiTableSettingService } from '../../services/api-table-setting.service';
-import { TableSettingGroup, TableSettingKind, TableclothProfile } from '../../models/menu.model';
+import { TableSettingGroup, TableSettingItem, TableSettingKind, TableclothProfile } from '../../models/menu.model';
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subject, takeUntil, take } from 'rxjs';
+import { Observable, Subject, concatMap, from, takeUntil, take, tap, toArray } from 'rxjs';
+import { ApiToolService } from '../../services/api-tool.service';
+import { ApiTool } from '../../core/models/api.models';
+import { TableSettingRowsComponent, rowsToSave, setSummary } from '../../shared/table-settings/table-setting-rows.component';
 
 import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
@@ -35,9 +38,12 @@ import {
   DishMenuMappingCreate
 } from '../../models/menu.model';
 
+/** By TableSettingGroup; the template gives the group as a plain text. */
+type ByGroup<T> = Record<TableSettingGroup, T> & Record<string, T>;
+
 interface MenuFormModel {
   /** The per-guest tool set chosen for each group; null = the default. */
-  settingIds: Record<TableSettingGroup, number | null>;
+  settingIds: ByGroup<number | null>;
   id?: number;
   name: string;
   description: string;
@@ -56,6 +62,7 @@ interface MenuFormModel {
   standalone: true,
   imports: [
     ExcelImportComponent,
+    TableSettingRowsComponent,
     RouterLink,
     CommonModule,
     FormsModule,
@@ -81,7 +88,13 @@ interface MenuFormModel {
 })
 export class MenusComponent implements OnInit, OnDestroy {
   menus: MenuTemplate[] = [];
-  settingOptions: Record<TableSettingGroup, { label: string; value: number | null }[]> = { disposable: [], real: [], tray: [] };
+  settingOptions: ByGroup<{ label: string; value: number | null }[]> = { disposable: [], real: [], tray: [] };
+  settingKinds: TableSettingKind[] = [];
+  /** Tools changed here for this menu; saved together with the menu. */
+  settingDrafts: Record<string, TableSettingItem[] | undefined> = {};
+  tools: ApiTool[] = [];
+  /** The menu's name before the edit: how the sets know it. */
+  private savedMenuName = '';
   filteredMenus: MenuTemplate[] = [];
   loading = false;
 
@@ -156,6 +169,7 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   constructor(
     private readonly tableSettingService: ApiTableSettingService,
+    private readonly toolService: ApiToolService,
     private readonly menuService: ApiMenuService,
     private readonly dishService: ApiDishService,
     private readonly messageService: MessageService,
@@ -219,6 +233,7 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   openCreateForm(): void {
     this.menuForm = this.getEmptyForm();
+    this.savedMenuName = '';
     this.menuFormMode = 'create';
     this.menuFormVisible = true;
     this.loadSettingOptions();
@@ -226,6 +241,7 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   openEditForm(menu: MenuTemplate): void {
     this.menuFormMode = 'edit';
+    this.savedMenuName = menu.name;
     this.menuForm = {
       id: menu.id,
       settingIds: { disposable: menu.disposable_setting_id ?? null, real: menu.real_setting_id ?? null, tray: menu.tray_setting_id ?? null },
@@ -246,18 +262,82 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   /** Read every time the dialog opens: the sets may have changed in Settings meanwhile. */
   private loadSettingOptions(): void {
+    this.settingDrafts = {};
+    if (!this.tools.length) this.toolService.getAllTools().pipe(take(1)).subscribe({ next: tools => this.tools = tools, error: () => undefined });
     this.tableSettingService.list().pipe(take(1)).subscribe({
-      next: kinds => (['disposable', 'real', 'tray'] as TableSettingGroup[]).forEach(group =>
-        this.settingOptions[group] = this.optionsOf(kinds.filter(k => k.group === group))),
+      next: kinds => { this.settingKinds = kinds; this.buildSettingOptions(); },
       error: () => this.messageService.add({ severity: 'error', summary: 'לא ניתן לטעון את סוגי העריכה' })
     });
   }
 
-  private optionsOf(kinds: TableSettingKind[]): { label: string; value: number | null }[] {
-    const main = kinds.find(k => k.is_default);
+  /** Again when the kind of menu changes: a sweet table or a Shabbat menu may have a default of its own. */
+  buildSettingOptions(): void {
+    for (const group of ['disposable', 'real', 'tray'] as TableSettingGroup[]) {
+      this.settingOptions[group] = this.optionsOf(this.settingKinds.filter(k => k.group === group), this.defaultSetting(group));
+    }
+  }
+
+  private defaultSetting(group: TableSettingGroup): TableSettingKind | undefined {
+    const kinds = this.settingKinds.filter(k => k.group === group);
+    const profile = this.menuForm.calcProfile;
+    const kindOfMenu = group === 'tray' ? null : profile === 'sweet' ? 'sweet' : profile.startsWith('shabbat') ? 'shabbat' : null;
+    return kinds.find(k => kindOfMenu && k.default_profiles?.includes(kindOfMenu)) || kinds.find(k => k.is_default);
+  }
+
+  private chosenSetting(group: TableSettingGroup): TableSettingKind | undefined {
+    return this.settingKinds.find(k => k.id === this.menuForm.settingIds[group]) || this.defaultSetting(group);
+  }
+
+  settingContents(group: TableSettingGroup): string {
+    const kind = this.chosenSetting(group);
+    return kind ? setSummary(kind.items) || 'לא נבחרו כלים בסט הזה.' : '';
+  }
+
+  chooseSetting(group: TableSettingGroup, id: number | null): void {
+    this.menuForm.settingIds[group] = id;
+  }
+
+  editSetting(group: TableSettingGroup): void {
+    this.settingDrafts[group] = (this.chosenSetting(group)?.items || []).map(item => ({ ...item }));
+  }
+
+  cancelSettingEdit(group: TableSettingGroup): void {
+    delete this.settingDrafts[group];
+  }
+
+  /** The set belongs to this menu alone, so it can be changed itself; any other set is copied. */
+  private isOwnSetting(group: TableSettingGroup): boolean {
+    const kind = this.settingKinds.find(k => k.id === this.menuForm.settingIds[group]);
+    return !!kind && !!this.savedMenuName && !kind.is_default && !kind.default_profiles?.length
+      && kind.menu_names.length === 1 && kind.menu_names[0] === this.savedMenuName;
+  }
+
+  draftNote(group: TableSettingGroup): string {
+    return this.isOwnSetting(group) ? 'הסט הזה שייך רק לתפריט הזה. השינוי נשמר עם התפריט.'
+      : 'בשמירת התפריט ייווצר סט חדש לתפריט הזה. שאר התפריטים לא משתנים.';
+  }
+
+  /** Saves the changed tools and makes the menu use them. */
+  private saveSetting(group: TableSettingGroup): Observable<TableSettingKind> {
+    const items = rowsToSave(this.settingDrafts[group]!);
+    const id = this.menuForm.settingIds[group];
+    const taken = new Set(this.settingKinds.filter(k => k.group === group).map(k => k.name));
+    const base = this.menuForm.name.trim();
+    let name = base;
+    for (let number = 2; taken.has(name); number++) name = `${base} ${number}`;
+    const call = this.isOwnSetting(group) ? this.tableSettingService.update(id!, { items }) : this.tableSettingService.create({ name, group, items });
+    return call.pipe(take(1), tap(kind => {
+      this.settingKinds = [...this.settingKinds.filter(k => k.id !== kind.id), kind];
+      this.menuForm.settingIds[group] = kind.id;
+      delete this.settingDrafts[group];
+      this.buildSettingOptions();
+    }));
+  }
+
+  private optionsOf(kinds: TableSettingKind[], main?: TableSettingKind): { label: string; value: number | null }[] {
     return [
       { label: `ברירת מחדל${main && !main.name.startsWith('ברירת מחדל') ? ` (${main.name})` : ''}`, value: null },
-      ...kinds.filter(k => !k.is_default || kinds.length > 1).map(k => ({ label: k.is_default ? `תמיד "${k.name}"` : k.name, value: k.id }))
+      ...kinds.filter(k => k !== main || kinds.length > 1).map(k => ({ label: k === main ? `תמיד "${k.name}"` : k.name, value: k.id }))
     ];
   }
 
@@ -269,7 +349,16 @@ export class MenusComponent implements OnInit, OnDestroy {
   submitForm(): void {
     if (!this.isFormValid()) return;
 
-    this.sendMenu();  // the server refuses a name that another menu has
+    // The changed tools first; the menu then points at them. The server refuses a name that another menu has.
+    const groups = (this.menuForm.isTrayMenu ? ['tray'] : ['disposable', 'real']) as TableSettingGroup[];
+    this.menuFormSubmitting = true;
+    from(groups.filter(group => this.settingDrafts[group])).pipe(concatMap(group => this.saveSetting(group)), toArray()).subscribe({
+      next: () => this.sendMenu(),
+      error: err => {
+        this.menuFormSubmitting = false;
+        this.messageService.add({ severity: 'error', summary: 'הכלים לסועד לא נשמרו', detail: apiErrorMessage(err, 'התפריט עוד לא נשמר') });
+      },
+    });
   }
 
   private sendMenu(): void {

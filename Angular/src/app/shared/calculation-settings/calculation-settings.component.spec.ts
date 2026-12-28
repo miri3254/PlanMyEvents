@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { MessageService } from 'primeng/api';
 import { of, throwError } from 'rxjs';
-import { CalculationSettingsComponent } from './calculation-settings.component';
+import { CALCULATION_TABS, CalculationSettingsComponent, CalculationTab } from './calculation-settings.component';
 import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
 import { ApiProductService } from '../../services/api-product.service';
 import { CalculationConfig } from '../../core/models/api.models';
@@ -16,7 +16,12 @@ describe('CalculationSettingsComponent', () => {
     rolls: { per_portion: amounts(1) },
     crackers: { portions_per_pack: amounts(0) },
     sweet_dishes: [], garnishes: [],
-    meat: { cholent_beef: 1, main_beef: 1, roulade: 1, chicken_breast: 1 },
+    meat: [{ key: 'roulade', name: 'רולדה', portions_per_unit: 8, unit: 'ק"ג' }],
+    rounding: { rolls: 'up', tablecloths: 'up', crackers: 'up', dishes: 'up', garnishes: 'none', waiters: 'up' },
+    general: { upcoming_days: 30, trend_months: 6, backups_kept: 14 },
+    serving_texts: { rolls_vessel: 'קערה', crackers_vessel: 'קסרול', central_rule: 'כלי לשולחן' },
+    serving_guide: [{ key: 'a', keywords: 'כרוב', contents: '', central: 'קערה', personal: '', central_real: '', personal_real: '' }],
+    assembly_texts: [{ key: 'b', keywords: 'חסה', text: 'לערבב' }],
     fees: { percent: 2.2, vat_percent: 18, max_installments: 3 },
     setting_prices: { tray: { price: 35, per: 12 }, regular: { price: 0, per: 1 }, sweet_full_table: 0 },
     shopping: { reserve_percent: 0 }, events: { guest_change_days: 7 },
@@ -42,7 +47,7 @@ describe('CalculationSettingsComponent', () => {
 
   it('shows every tab without an error', () => {
     const fixture = TestBed.createComponent(CalculationSettingsComponent);
-    for (const { key } of component.tabs) {
+    for (const key of CALCULATION_TABS) {
       fixture.componentInstance.tab = key;
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelectorAll('.cs-card').length).toBeGreaterThan(0);
@@ -51,6 +56,7 @@ describe('CalculationSettingsComponent', () => {
 
   it('does not save an empty number or a row without a name', () => {
     component.config!.tables.guests_per_table = null;
+    component.changed();
     component.save();
     component.config!.tables.guests_per_table = 10;
     component.addDrink();
@@ -71,12 +77,35 @@ describe('CalculationSettingsComponent', () => {
     expect(component.dirty).toBeTrue();
   });
 
+  it('tells which parts have unsaved changes, and forgets a change that was put back', () => {
+    const seen: CalculationTab[][] = [];
+    component.unsaved.subscribe(tabs => seen.push(tabs));
+    component.config!.rounding.rolls = 'down';
+    component.config!.general.backups_kept = 3;
+    component.changed();
+    expect(seen.pop()).toEqual(['rounding', 'display']);
+    component.config!.rounding.rolls = 'up';
+    component.config!.general.backups_kept = 14;
+    component.changed();
+    expect(component.dirty).toBeFalse();
+  });
+
+  it('a new serving row comes first and needs words to recognise the dish', () => {
+    component.addGuide();
+    component.save();
+    expect(api.save).not.toHaveBeenCalled();
+    component.config!.serving_guide[0].keywords = 'כרוב סגול';
+    component.save();
+    expect(api.save.calls.mostRecent().args[0].serving_guide.map(row => row.keywords)).toEqual(['כרוב סגול', 'כרוב']);
+  });
+
   it('restores the original numbers of the open tab only', () => {
+    component.tab = 'prices';
     component.config!.setting_prices.tray.price = 50;
-    component.config!.meat.roulade = 9;
+    component.config!.meat[0].portions_per_unit = 9;
     component.restoreDefaults();
     expect(component.config!.setting_prices.tray.price).toBe(35);
-    expect(component.config!.meat.roulade).toBe(9);
+    expect(component.config!.meat[0].portions_per_unit).toBe(9);
   });
 
   it('an item for all menus is stored as an empty list, and never for none', () => {

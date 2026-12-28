@@ -31,7 +31,8 @@
   color: var(--foreground);
   font-weight: 600;
   text-align: start;
-  white-space: nowrap;
+  > span:not(.settings-dot) { min-width: 0; white-space: normal; }
+  small { display: block; color: var(--muted-foreground); font-weight: 400; }
 
   i { color: var(--muted-foreground); }
   &:hover { background: var(--surface-hover); }
@@ -43,7 +44,25 @@
   }
 }
 
+.settings-nav-group {
+  display: grid;
+  gap: 0.15rem;
+  h2 { margin: 0.7rem 0.85rem 0.2rem; color: var(--muted-foreground); font-size: 0.8rem; font-weight: 700; }
+}
+
+.settings-search {
+  position: relative;
+  display: block;
+  i { position: absolute; inset-inline-start: 0.8rem; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); }
+  input { width: 100%; padding-inline-start: 2.3rem; }
+}
+
+.settings-dot { flex: none; width: 0.55rem; height: 0.55rem; margin-inline-start: auto; border-radius: 50%; background: var(--warning-dark); }
+.settings-none { margin: 0.5rem 0.85rem; color: var(--muted-foreground); }
+
 .settings-content { min-width: 0; }
+app-calculation-settings { display: block; &[hidden] { display: none; } }
+.settings-content .settings-group:not([hidden]) + app-calculation-settings { margin-top: 1rem; }
 
 .settings-content-head {
   margin-bottom: 0.9rem;

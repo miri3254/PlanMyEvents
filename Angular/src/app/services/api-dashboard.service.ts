@@ -23,8 +23,9 @@ export class ApiDashboardService extends BaseApiService {
     return this.get<DashboardStats>('/dashboard/stats');
   }
 
-  getUpcomingEvents(days: number = 30): Observable<UpcomingEvent[]> {
-    return this.get<UpcomingEvent[]>(`/dashboard/upcoming?days=${days}`);
+  /** The number of days is a number of Settings. */
+  getUpcomingEvents(): Observable<UpcomingEvent[]> {
+    return this.get<UpcomingEvent[]>('/dashboard/upcoming');
   }
 
   getLowStockAlerts(): Observable<LowStockResponse> {
@@ -43,10 +44,10 @@ export class ApiDashboardService extends BaseApiService {
 
   /**
    * Get revenue/profit chart data for line charts
-   * @param months Number of months for trend (default: 6)
+   * The number of months is a number of Settings.
    */
-  getRevenueChartData(months: number = 6): Observable<RevenueChartData> {
-    return this.get<RevenueChartData>(`/dashboard/profitability/chart/revenue?months=${months}`);
+  getRevenueChartData(): Observable<RevenueChartData> {
+    return this.get<RevenueChartData>('/dashboard/profitability/chart/revenue');
   }
 
   /**

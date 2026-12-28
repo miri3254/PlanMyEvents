@@ -1,3 +1,4 @@
+import { EventTableSettingComponent } from '../../shared/table-settings/event-table-setting.component';
 import { EquipmentListComponent } from '../../shared/equipment-list/equipment-list.component';
 import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
@@ -52,6 +53,7 @@ import {
   CalculationRequirement,
   RollSplit,
   ExtraProduct,
+  EventTableSetting,
   EventToolSetItem,
   SeatingSide
 } from '../../core/models/api.models';
@@ -313,6 +315,7 @@ interface CalendarRange {
   imports: [
     ExcelImportComponent,
     EquipmentListComponent,
+    EventTableSettingComponent,
     RouterLink,
     CommonModule,
     FormsModule,
@@ -1065,10 +1068,10 @@ export class EventsComponent implements OnInit, OnDestroy {
     this.saveCalculationSettings();
   }
 
-  /** Products that are not food: bags, covers, gloves. */
+  /** Anything from the stock can be added to an event: bags, covers, gloves. */
   private loadAidProducts(): void {
     this.productService.getProducts({ limit: 200 }).pipe(take(1), takeUntil(this.destroy$)).subscribe({
-      next: page => { this.aidProducts = (page.items || []).filter(item => ['ניקיון ועזרים', 'אחר'].includes(item.category)); },
+      next: page => { this.aidProducts = page.items || []; },
       error: () => { this.aidProducts = []; },
     });
   }
@@ -1079,6 +1082,7 @@ export class EventsComponent implements OnInit, OnDestroy {
       summary.settings.drink_types ??= {};
       summary.settings.roll_splits ||= [];
       summary.settings.event_tool_set_items ||= [];
+      this.oldToolSet = summary.settings.event_tool_set_items.length > 0;
       summary.settings.roll_splits.forEach(split => this.normalizeRollSplit(split));
       this.syncAllRollSplitQuantities(summary.settings.roll_splits);
     }
@@ -1228,6 +1232,20 @@ export class EventsComponent implements OnInit, OnDestroy {
 
   private roundRollPercent(value: number): number {
     return Math.round(value * 100) / 100;
+  }
+
+  /** The event has a set of tools of the old kind, which replaces the menu's set. */
+  oldToolSet = false;
+
+  dropOldToolSet(): void {
+    this.calculationSummary!.settings!.event_tool_set_items = [];
+    this.saveCalculationSettings();
+  }
+
+  /** Another table setting for this event only; null = back to the menu's. */
+  saveTableSetting(choice: EventTableSetting | null): void {
+    this.calculationSummary!.settings!.table_setting = choice;
+    this.saveCalculationSettings();
   }
 
   addEventToolSetItem(): void {
