@@ -422,11 +422,11 @@ def test_portions_per_guest_of_trays(db):
     first, _ = _dish(db, e, "בורקס", category)
     _dish(db, e, "טורטיה", category)
     s = _summary(db, e)
-    assert s.portions_per_guest["value"] == 0 and _row(s, "בורקס") is None  # not calculated until a number is set
-    _save(db, lambda c: c["portions"].update(tray=3))
-    row = _row(_summary(db, e), "בורקס")
-    assert row.quantity == 75 and row.details["suggested_trays"] == 7
+    row = _row(s, "בורקס")
+    assert s.portions_per_guest["value"] == 3 and row.quantity == 75 and row.details["suggested_trays"] == 7
     assert _row(_summary(db, e, portions_per_guest=5), "בורקס").quantity == 125
+    _save(db, lambda c: c["portions"].update(tray=0))
+    assert _row(_summary(db, e), "טורטיה").quantity == 125  # the event's own number stays
     # A number of trays that was set wins, and the other dishes keep their part.
     EventService(db).set_dish_trays(e.id, first.id, 4)
     db.refresh(e)

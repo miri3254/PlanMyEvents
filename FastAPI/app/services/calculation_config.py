@@ -80,8 +80,8 @@ DEFAULTS: dict = {
         {"key": "rice", "name": "אורז", "keywords": "אורז", "portions_per_unit": 3},
     ],
     # How many portions one guest eats. The amounts of "sweet_dishes" are built for SWEET_LIST_PORTIONS (the
-    # workbook: 1 first + 2 last), so another number scales them all. Trays: 0 = not calculated (no client number).
-    "portions": {"sweet": 3, "tray": 0},
+    # workbook: 1 first + 2 last), so another number scales them all. Trays: 3 by the user (not in the workbook), 0 = off.
+    "portions": {"sweet": 3, "tray": 3},
     "garnishes": [
         *[_garnish(key, name, factor, 8, unit, "תוספות ורטבים") for key, name, factor, unit in [
             ("pecan", "פקאן", 60, "גרם"), ("gala", "געלה", 55, "גרם"), ("cranberry_almond", "חמוציות ושקדים", 35, "גרם"),
