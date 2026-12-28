@@ -123,22 +123,6 @@ class ServingTexts(Strict):
     central_rule: Text
 
 
-class ServingGuideRow(Strict):
-    key: Key = ""
-    keywords: RequiredName = Field(max_length=300)
-    contents: Text = ""
-    central: Text = ""
-    personal: Text = ""
-    central_real: Text = ""
-    personal_real: Text = ""
-
-
-class AssemblyText(Strict):
-    key: Key = ""
-    keywords: RequiredName = Field(max_length=300)
-    text: RequiredName = Field(max_length=2000)
-
-
 class FeesConfig(Strict):
     percent: float = Field(ge=0, le=100)
     vat_percent: float = Field(ge=0, le=100)
@@ -202,8 +186,6 @@ class CalculationConfigPayload(Strict):
     portions: PortionsConfig
     general: GeneralConfig
     serving_texts: ServingTexts
-    serving_guide: list[ServingGuideRow] = Field(max_length=200)
-    assembly_texts: list[AssemblyText] = Field(max_length=200)
     fixed_items: list[FixedItem] = Field(max_length=200)
 
     @model_validator(mode="after")
@@ -221,7 +203,7 @@ class CalculationConfigPayload(Strict):
         """Rows added in the screen get a key of their own; it is never reused for another row."""
         payload = self.model_dump()
         for rows in (payload["drinks"]["items"], payload["sweet_dishes"], payload["garnishes"], payload["fixed_items"],
-                     payload["meat"], payload["serving_guide"], payload["assembly_texts"]):
+                     payload["meat"]):
             used: set[str] = set()
             number = max((int(row["key"][5:]) for row in rows if row["key"].startswith("added") and row["key"][5:].isdigit()), default=0)
             for row in rows:

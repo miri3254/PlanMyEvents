@@ -30,8 +30,6 @@
 .cs-item label.wide { flex: 1 1 14rem; }
 .cs-item label.wide.text { flex-basis: 24rem; }
 .cs textarea { width: 100%; min-width: 0; resize: vertical; }
-.cs button.cs-move.cs-move { min-width: 0; height: var(--control-h-sm); padding: 0 .4rem; border: 0; background: transparent; box-shadow: none; color: var(--muted-foreground); cursor: pointer; }
-.cs button.cs-move.cs-move:disabled { opacity: .35; cursor: default; }
 .cs-item-main label:has(select) { flex: 0 1 12rem; }
 .cs-item-more { margin-top: .7rem; padding: .8rem; border-radius: var(--radius-md); background: var(--surface-sunken); }
 .cs-item-more > label:not(.wide) { flex: 0 1 14rem; }

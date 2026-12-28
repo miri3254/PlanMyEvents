@@ -854,11 +854,6 @@ export interface MeatKind { key: string; name: string; portions_per_unit: number
 /** What happens to a part of a unit; "none" (stays a part) only for the garnishes. */
 export type RoundingMode = 'up' | 'nearest' | 'down' | 'none';
 export type RoundingKey = 'rolls' | 'tablecloths' | 'crackers' | 'dishes' | 'garnishes' | 'waiters';
-/** The vessels of a dish on the waiter sheet. An empty *_real text = as in disposable. */
-export interface ServingGuideRow {
-  key: string; keywords: string; contents: string; central: string; personal: string; central_real: string; personal_real: string;
-}
-export interface AssemblyText { key: string; keywords: string; text: string; }
 export interface SettingPrice { price: number | null; per: number | null; }
 export interface CalculationConfig {
   tables: { guests_per_table: number | null; sweet_share: number | null };
@@ -878,8 +873,6 @@ export interface CalculationConfig {
   events: { guest_change_days: number | null };
   general: { upcoming_days: number | null; trend_months: number | null; backups_kept: number | null };
   serving_texts: { rolls_vessel: string; crackers_vessel: string; central_rule: string };
-  serving_guide: ServingGuideRow[];
-  assembly_texts: AssemblyText[];
   fixed_items: FixedItemRule[];
 }
 export interface CalculationConfigResponse { config: CalculationConfig; defaults: CalculationConfig; updated_drafts: number; }

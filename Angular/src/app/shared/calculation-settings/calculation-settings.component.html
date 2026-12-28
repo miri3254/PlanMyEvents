@@ -110,51 +110,6 @@
       </section>
     </ng-container>
 
-    <!-- הגשה והרכבה -->
-    <ng-container *ngIf="tab === 'serving'">
-      <section class="cs-card">
-        <h3>באילו כלים מגישים כל מנה בדף המלצר</h3>
-        <p class="cs-hint">המנה מזוהה לפי המילים בשם שלה: פסיק מפריד בין אפשרויות. כשיש התאמה לשתי שורות, השורה הראשונה קובעת. שדה ריק של כלים אמיתיים אומר: כמו בחד פעמי. זה הטקסט של הדף, והכלים שיורדים מהמלאי נקבעים בערכות ההגשה.</p>
-        <p-button label="הוספת שורה" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addGuide()"></p-button>
-        <div class="cs-item" *ngFor="let row of c.serving_guide; let i = index; let last = last">
-          <div class="cs-item-main">
-            <label class="wide"><span>מילים בשם המנה</span><input type="text" maxlength="300" [(ngModel)]="row.keywords" (ngModelChange)="changed()"></label>
-            <label class="wide"><span>הגשה מרכזית</span><input type="text" maxlength="300" [(ngModel)]="row.central" (ngModelChange)="changed()"></label>
-            <button type="button" class="cs-move" [disabled]="i === 0" (click)="moveGuide(i, -1)" [attr.aria-label]="'להעלות את ' + row.keywords"><i class="pi pi-arrow-up"></i></button>
-            <button type="button" class="cs-move" [disabled]="last" (click)="moveGuide(i, 1)" [attr.aria-label]="'להוריד את ' + row.keywords"><i class="pi pi-arrow-down"></i></button>
-            <button type="button" class="cs-link" (click)="toggleGuide(row)">{{ openGuide.has(row) ? 'פחות' : 'עוד' }}</button>
-            <button type="button" class="cs-remove" (click)="remove(c.serving_guide, i)" [attr.aria-label]="'מחיקת ' + row.keywords"><i class="pi pi-trash"></i></button>
-          </div>
-          <div class="cs-item-more" *ngIf="openGuide.has(row)">
-            <label class="wide"><span>מה יש במנה</span><input type="text" maxlength="300" [(ngModel)]="row.contents" (ngModelChange)="changed()"></label>
-            <label class="wide"><span>הגשה אישית</span><input type="text" maxlength="300" [(ngModel)]="row.personal" (ngModelChange)="changed()"></label>
-            <label class="wide"><span>הגשה מרכזית בכלים אמיתיים</span><input type="text" maxlength="300" [(ngModel)]="row.central_real" (ngModelChange)="changed()" placeholder="כמו בחד פעמי"></label>
-            <label class="wide"><span>הגשה אישית בכלים אמיתיים</span><input type="text" maxlength="300" [(ngModel)]="row.personal_real" (ngModelChange)="changed()" placeholder="כמו בחד פעמי"></label>
-          </div>
-        </div>
-      </section>
-
-      <section class="cs-card">
-        <h3>טקסטים נוספים בדף המלצר</h3>
-        <div class="cs-item cs-item-main">
-          <label class="wide"><span>הכלי של הלחמניות</span><input type="text" maxlength="300" [(ngModel)]="c.serving_texts.rolls_vessel" (ngModelChange)="changed()"></label>
-          <label class="wide"><span>הכלי של המציות</span><input type="text" maxlength="300" [(ngModel)]="c.serving_texts.crackers_vessel" (ngModelChange)="changed()"></label>
-          <label class="wide"><span>ההסבר על כלים מרכזיים</span><input type="text" maxlength="300" [(ngModel)]="c.serving_texts.central_rule" (ngModelChange)="changed()"></label>
-        </div>
-      </section>
-
-      <section class="cs-card">
-        <h3>הוראות הרכבה מוכנות</h3>
-        <p class="cs-hint">כשפותחים מנה ששמה מתאים, הנוסח מוצע לשדה של הוראות ההרכבה. הוא נכנס למנה רק אם בוחרים בו.</p>
-        <div class="cs-item cs-item-main" *ngFor="let row of c.assembly_texts; let i = index">
-          <label class="wide"><span>מילים בשם המנה</span><input type="text" maxlength="300" [(ngModel)]="row.keywords" (ngModelChange)="changed()"></label>
-          <label class="wide text"><span>הנוסח</span><textarea rows="2" maxlength="2000" [(ngModel)]="row.text" (ngModelChange)="changed()"></textarea></label>
-          <button type="button" class="cs-remove" (click)="remove(c.assembly_texts, i)" [attr.aria-label]="'מחיקת ' + row.keywords"><i class="pi pi-trash"></i></button>
-        </div>
-        <p-button label="הוספת נוסח" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addAssembly()"></p-button>
-      </section>
-    </ng-container>
-
     <!-- שתייה, לחמניות ומפות -->
     <ng-container *ngIf="tab === 'drinks'">
       <section class="cs-card">
@@ -189,6 +144,15 @@
         </div>
         <div class="cs-sentence">ספייר למפות: מפה אחת נוספת לכל <input type="number" min="0" step="any" [(ngModel)]="c.tablecloths.spare_per" (ngModelChange)="changed()" aria-label="ספייר למפות"> מפות. 0 אומר בלי ספייר.</div>
         <p class="cs-hint">באירוע מגשים מספר המפות קבוע, ונקבע למטה.</p>
+      </section>
+      <section class="cs-card">
+        <h3>לחמניות, מציות וכלים מרכזיים בדף המלצר</h3>
+        <p class="cs-hint">הכלים וההוראות של כל מנה נקבעים במנה עצמה, במסך המנות.</p>
+        <div class="cs-item cs-item-main">
+          <label class="wide"><span>הכלי של הלחמניות</span><input type="text" maxlength="300" [(ngModel)]="c.serving_texts.rolls_vessel" (ngModelChange)="changed()"></label>
+          <label class="wide"><span>הכלי של המציות</span><input type="text" maxlength="300" [(ngModel)]="c.serving_texts.crackers_vessel" (ngModelChange)="changed()"></label>
+          <label class="wide"><span>ההסבר על כלים מרכזיים</span><input type="text" maxlength="300" [(ngModel)]="c.serving_texts.central_rule" (ngModelChange)="changed()"></label>
+        </div>
       </section>
     </ng-container>
 

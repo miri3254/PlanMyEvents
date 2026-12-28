@@ -127,7 +127,7 @@ SUMMARY_QUESTIONS = [
     "רעיונות לשדרוג, לחיסכון או לייעול",
 ]
 
-# (word starts in the dish name, how to put it together): the defaults of Settings, calculation_config "assembly_texts"
+# (word starts in the dish name, how to put it together): offered in the dish form and saved on the dish
 ASSEMBLY_TEXTS = [
     (("כרוב",), "לשים בקערת גלאס כרוב לבן עד חצי הגובה, להוסיף מעליו כרוב סגול עד למעלה ולפזר בצל ירוק מסביב. לערבב היטב את הרוטב ולשפוך על הכול, לא רק באמצע. לפזר את התוספת מעל."),
     (("חסה",), "לשים בקערה שקופה גדולה חסה עד 3/4 מהתכולה. להוסיף פטריות פרוסות, נבטים, שרי ובצל סגול ולערבב. לערבב היטב את הרוטב ולשפוך על הכול, לא רק באמצע. להוסיף את התוספת מעל."),

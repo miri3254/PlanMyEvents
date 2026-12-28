@@ -21,8 +21,6 @@ describe('CalculationSettingsComponent', () => {
     rounding: { rolls: 'up', tablecloths: 'up', crackers: 'up', dishes: 'up', garnishes: 'none', waiters: 'up' },
     general: { upcoming_days: 30, trend_months: 6, backups_kept: 14 },
     serving_texts: { rolls_vessel: 'קערה', crackers_vessel: 'קסרול', central_rule: 'כלי לשולחן' },
-    serving_guide: [{ key: 'a', keywords: 'כרוב', contents: '', central: 'קערה', personal: '', central_real: '', personal_real: '' }],
-    assembly_texts: [{ key: 'b', keywords: 'חסה', text: 'לערבב' }],
     fees: { percent: 2.2, vat_percent: 18, max_installments: 3 },
     setting_prices: { tray: { price: 35, per: 12 }, regular: { price: 0, per: 1 }, sweet_full_table: 0 },
     shopping: { reserve_percent: 0 }, events: { guest_change_days: 7 },
@@ -89,15 +87,6 @@ describe('CalculationSettingsComponent', () => {
     component.config!.general.backups_kept = 14;
     component.changed();
     expect(component.dirty).toBeFalse();
-  });
-
-  it('a new serving row comes first and needs words to recognise the dish', () => {
-    component.addGuide();
-    component.save();
-    expect(api.save).not.toHaveBeenCalled();
-    component.config!.serving_guide[0].keywords = 'כרוב סגול';
-    component.save();
-    expect(api.save.calls.mostRecent().args[0].serving_guide.map(row => row.keywords)).toEqual(['כרוב סגול', 'כרוב']);
   });
 
   it('restores the original numbers of the open tab only', () => {

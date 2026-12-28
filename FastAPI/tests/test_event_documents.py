@@ -234,16 +234,6 @@ def test_sweet_pies_default_zero_and_cigars_order_only(db):
     assert rows["נודלס"].quantity == rows["אורז"].quantity  # pies took no share of the hot group
 
 
-def test_serving_instructions_include_workbook_guide(db):
-    svc = EventDocumentsService(db)
-    e = _event_with_dishes(db)
-    rows = [r for rows in svc.dishes(e, svc._context(e)).values() for r in rows]
-    cabbage = next(r for r in rows if r["name"] == "סלט כרוב")
-    # User 2026-12-10: no guessed "contents" line; the vessel fallback stays.
-    assert "כרוב לבן + כרוב סגול" not in cabbage["instructions"] and "קערה גלאס" in cabbage["vessels"]
-    assert "קערה שקופה כפולה" in next(r for r in rows if "לנט" in r["name"])["vessels"]
-
-
 def test_sweet_pie_order_quantity_typed_in_wizard(db):
     e = event(db, 250, "שולחן מתוק")
     pie = Dish(name="פשטידת קישואים", serving_size=1)
