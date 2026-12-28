@@ -77,7 +77,9 @@ console.log('- closing the window stops everything');
 
 assert.match(setup(), /נשארו כמו שהם/);
 const again = await openProgram();
-const names = await again.browser.contexts()[0].pages()[0].evaluate(() => fetch('/api/products').then((r) => r.text()));
+const reopened = again.browser.contexts()[0].pages()[0];
+await reopened.getByRole('heading', { name: 'לוח בקרה' }).waitFor({ timeout: 20_000 });
+const names = await reopened.evaluate(() => fetch('/api/products').then((r) => r.text()));
 assert.ok(names.includes('מוצר חדש'));
 await wait(6000);
 await (await again.browser.newBrowserCDPSession()).send('Browser.close').catch(() => {});
