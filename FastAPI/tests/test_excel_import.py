@@ -240,6 +240,7 @@ def test_tray_menu_event(client):
         מנות_באירוע=[["שם האירוע", "שם המנה", "כמות"], ["xl-אירוע מגשים", "xl-מגש סלטים", 3]]))
     event = assert_ok(client.get(f"/api/events/{items(client, 'events', 'xl-אירוע מגשים')[0]['id']}"), 200)
     assert [(t["tray_count"], t["price_per_tray"]) for t in event["tray_selections"]] == [(3, 90)]
+    assert len(event["dishes"]) == 1  # the dish is chosen too, so the preparation and tool lists know it
     assert event["calculation_settings"]["tray_tablecloths"] == 3
     saved(client, book(אירועים=[["שם האירוע", "מספר אורחים"], ["xl-אירוע מגשים", 25]]))
     event = assert_ok(client.get(f"/api/events/{event['id']}"), 200)
@@ -313,3 +314,52 @@ def test_settings_lists_and_desserts(client):
 def test_a_wrong_setting_names_its_row(client):
     answer = send(client, book(הגדרות_כלליות=[["ההגדרה", "ערך"], ["קינוחים: כמה יחידות לסועד", 500], ["אזהרה על מספר אורחים מעל", 0]]))
     assert [(e["row"], e["column"]) for e in answer["errors"]] == [(2, "ערך"), (3, "ערך")]
+
+
+# ── files over data that exists (user 2026-12-28: the client's own file failed) ──────────
+
+def recipe(client, dish):
+    dish_id = items(client, "dishes", dish)[0]["id"]
+    return [(i["name"], i["quantity"], i["unit"]) for i in assert_ok(client.get(f"/api/dishes/{dish_id}"), 200)["ingredients"]]
+
+
+def test_values_missing_from_a_list_are_added_to_it(client):
+    content = book(
+        מוצרים=[["שם המוצר", "קטגוריה"], ["xl-רוטב", "xl-רטבים"], ["xl-רוטב ב", "xl-רטבים"]],
+        רשימות=[["הרשימה", "ערך"], ["קטגוריות מוצרים", "xl-מוכנים"]],
+        מנות=[["שם המנה", "סוג המנה"], ["xl-מנה מסוג חדש", "xl-סוג"]])
+    checked = send(client, content, dry_run=True)
+    assert not checked["errors"] and [w["row"] for w in checked["warnings"] if w["sheet"] == "מוצרים"] == [2]
+    assert "xl-רטבים" not in assert_ok(client.get("/api/lookup"), 200)["product_categories"]
+    # The lists sheet is last in the file, and its values may be used by the sheets before it.
+    saved(client, book(מוצרים=[["שם המוצר", "קטגוריה"], ["xl-מוכן", "xl-מוכנים"]], רשימות=[["הרשימה", "ערך"], ["קטגוריות מוצרים", "xl-מוכנים"]]))
+    saved(client, content)
+    lists = assert_ok(client.get("/api/lookup"), 200)
+    assert lists["product_categories"].count("xl-רטבים") == lists["product_categories"].count("xl-מוכנים") == 1
+    assert "xl-סוג" in lists["dish_types"]
+    assert items(client, "products", "xl-רוטב")[0]["category"] == "xl-רטבים"
+
+
+def test_a_product_that_is_twice_in_a_recipe(client):
+    head = ["שם המנה", "שם המוצר", "כמות", "יחידת מידה"]
+    twice = book(מוצרים=[["שם המוצר", "יחידת מידה", "כמות באריזה", "מחיר לאריזה"], ["xl-סוכר", "גרם", 1000, 10]],
+                 מנות=[["שם המנה", "יחידה אחת מספיקה לכמה סועדים"], ["xl-עוגה", 1]],
+                 מרכיבי_מנות=[head, ["xl-עוגה", "xl-סוכר", 100, "גרם"], ["xl-עוגה", "xl-סוכר", 200, "גרם"]])
+    for _ in range(2):  # the same file again changes nothing
+        saved(client, twice)
+        assert recipe(client, "xl-עוגה") == [("xl-סוכר", 100, "גרם"), ("xl-סוכר", 200, "גרם")]
+        assert items(client, "dishes", "xl-עוגה")[0]["base_price"] == pytest.approx(3)
+    # One row with the whole amount: the split recipe already says the same.
+    answer = send(client, book(מרכיבי_מנות=[head, ["xl-עוגה", "xl-סוכר", 0.3, 'ק"ג']],
+                               המרות_יחידות=[["מיחידה", "ליחידה", "כמה זה"], ['ק"ג', "גרם", 1000]]))
+    assert not answer["errors"] and not answer["warnings"] and answer["sheets"][0]["unchanged"] == 1
+    assert len(recipe(client, "xl-עוגה")) == 2
+    # Another amount: the file decides, and the check says so.
+    changed = book(מרכיבי_מנות=[head, ["xl-עוגה", "xl-סוכר", 500, "גרם"]])
+    assert send(client, changed, dry_run=True)["warnings"]
+    saved(client, changed)
+    assert recipe(client, "xl-עוגה") == [("xl-סוכר", 500, "גרם")]
+    assert items(client, "dishes", "xl-עוגה")[0]["base_price"] == pytest.approx(5)
+    # A price in the file reaches the cost of the dish, although the dish itself is not in the file.
+    saved(client, book(מוצרים=[["שם המוצר", "מחיר לאריזה"], ["xl-סוכר", 20]]))
+    assert items(client, "dishes", "xl-עוגה")[0]["base_price"] == pytest.approx(10)

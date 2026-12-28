@@ -74,7 +74,7 @@ import { apiErrorMessage } from '../../core/utils/api-error.util';
             <i class="pi pi-info-circle"></i>
             <p>
               הגיבוי כולל את כל הנתונים במערכת: אירועים, מנות, מוצרים וכלים.
-              בכל יום שבו המערכת פועלת נשמר גיבוי אוטומטי במחשב הזה, בתיקייה FastAPI/data/backups, ל־14 הימים האחרונים.
+              בכל יום שבו המערכת פועלת נשמר גיבוי אוטומטי במחשב הזה, והוא מופיע ברשימה שלמטה. כמה גיבויים אוטומטיים נשמרים קובעים בהגדרות.
               מומלץ להוריד מדי פעם גיבוי ולשמור אותו גם מחוץ למחשב.
             </p>
           </div>
@@ -277,7 +277,7 @@ export class BackupComponent implements OnInit {
     if (name.startsWith('before_restore')) return 'נשמר לפני שחזור';
     if (name.startsWith('before_import')) return 'נשמר לפני ייבוא מאקסל';
     if (name.includes('before')) return 'נשמר לפני עדכון גרסה';
-    return 'גיבוי אוטומטי';
+    return name.startsWith('auto_') ? 'גיבוי אוטומטי' : 'גיבוי ידני';
   }
 
   loadBackups(): void {

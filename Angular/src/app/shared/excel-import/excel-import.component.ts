@@ -106,9 +106,10 @@ export class ExcelImportComponent {
 
   get created(): number { return this.sum('created'); }
   get updated(): number { return this.sum('updated'); }
+  get unchanged(): number { return this.sum('unchanged'); }
   get hasChanges(): boolean { return this.created + this.updated > 0; }
 
-  private sum(key: 'created' | 'updated'): number {
+  private sum(key: 'created' | 'updated' | 'unchanged'): number {
     return (this.result?.sheets || []).reduce((total, sheet) => total + sheet[key], 0);
   }
 
