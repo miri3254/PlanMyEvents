@@ -46,6 +46,7 @@ interface MenuFormModel {
   realDishesExtraPerGuest: number | null;  // תוספת כלים אמיתיים לסועד
   isTrayMenu: boolean;
   settingSurcharge: boolean | null;  // null = only when it is a tray menu
+  trayTablecloths: number | null;  // tray menu; null = the Settings default
   kosherType: string;  // בשרי/חלבי/פרווה
   calcProfile: TableclothProfile;
 }
@@ -235,6 +236,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       realDishesExtraPerGuest: menu.real_dishes_extra_per_guest ?? null,
       isTrayMenu: menu.is_tray_menu,
       settingSurcharge: menu.setting_surcharge ?? null,
+      trayTablecloths: menu.tray_tablecloths ?? null,
       kosherType: menu.kosher_type || 'פרווה',
       calcProfile: menu.tablecloth_profile || 'regular'
     };
@@ -285,6 +287,7 @@ export class MenusComponent implements OnInit, OnDestroy {
         real_dishes_extra_per_guest: this.menuForm.realDishesExtraPerGuest ?? null,
         is_tray_menu: this.menuForm.isTrayMenu,
         setting_surcharge: this.menuForm.settingSurcharge,
+        tray_tablecloths: this.menuForm.trayTablecloths,
         kosher_type: this.menuForm.kosherType,
         tablecloth_profile: this.menuForm.calcProfile
       };
@@ -324,6 +327,7 @@ export class MenusComponent implements OnInit, OnDestroy {
         real_dishes_extra_per_guest: this.menuForm.realDishesExtraPerGuest ?? null,
         is_tray_menu: this.menuForm.isTrayMenu,
         setting_surcharge: this.menuForm.settingSurcharge,
+        tray_tablecloths: this.menuForm.trayTablecloths,
         kosher_type: this.menuForm.kosherType,
         tablecloth_profile: this.menuForm.calcProfile
       };
@@ -794,6 +798,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       realDishesExtraPerGuest: null,
       isTrayMenu: false,
       settingSurcharge: null,
+      trayTablecloths: null,
       kosherType: 'פרווה',
       calcProfile: 'regular'
     };

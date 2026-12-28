@@ -28,7 +28,7 @@ FIELD_LABELS = {
     "tray_cost": "עלות למגש", "units_per_guest": "יחידות לסועד", "tray_quantity": "כמות מגשים", "quota": "מספר מנות לבחירה",
     "extra_charge": "תוספת מחיר", "split_extra_charge": "תוספת מחיר לפיצול", "display_order": "סדר הצגה",
     "box_type": "סוג ארגז", "notes": "הערות", "value": "ערך", "limit": "סף האזהרה", "hours": "מספר שעות",
-    "serving_mode": "צורת הגשה", "quantity_basis": "בסיס הכמות", "ids": "פריטים",
+    "tray_tablecloths": "מספר מפות", "serving_mode": "צורת הגשה", "quantity_basis": "בסיס הכמות", "ids": "פריטים",
 }
 ROW_LABELS = {
     "owners": "בעל אירוע", "ingredients": "מרכיב", "items": "שורה", "rows": "שורה", "boxes": "ארגז",

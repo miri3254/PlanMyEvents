@@ -806,6 +806,7 @@ class EventService:
             is_morning_split=getattr(event, "is_morning_split", False) if event else False,
             split_extra_charge=getattr(event, "split_extra_charge", None) if event else None,
             menu_type=menu_type,
+            final_price=event.final_price if event else None,
             status=event.status if event else EventStatus.DRAFT,
         )
         parts = self._price_parts(probe)
@@ -1593,9 +1594,12 @@ class EventService:
             parts.append(part)
 
         # Credit-card clearing is a client charge. It is calculated once on the
-        # explicit credit amount, or on the event base total when "all price" is selected.
+        # explicit credit amount; when "all price" is selected, on the agreed final price
+        # (user 2026-12-28) or on the event base total.
         if calculation_settings and calculation_settings.credit_card_enabled:
             credit_base = calculation_settings.credit_card_amount
+            if credit_base is None:
+                credit_base = event.final_price
             if credit_base is None:
                 credit_base = sum(part["amount"] for part in parts)
             parts.append({"label": "עמלת אשראי", "kind": "credit_fee",

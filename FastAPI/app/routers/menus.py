@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.schemas.names import RequiredName
 from app.services.menu_service import MenuService
+from app.services.tray_tablecloths import MAXIMUM as MAX_TABLECLOTHS
 
 router = APIRouter(prefix="/menus", tags=["menus"])
 
@@ -34,6 +35,7 @@ class MenuTemplateCreateSchema(BaseModel):
     is_tray_menu: bool = False
     kosher_type: Literal["פרווה", "בשרי", "חלבי"] = "פרווה"
     setting_surcharge: Optional[bool] = None  # null = only in a tray menu
+    tray_tablecloths: Optional[int] = Field(None, ge=0, le=MAX_TABLECLOTHS)  # tray menu; null = the Settings default
     # regular / sweet / shabbat / shabbat_split — drives drinks, rolls and tablecloths
     tablecloth_profile: Optional[str] = None
 
@@ -51,6 +53,7 @@ class MenuTemplateUpdateSchema(BaseModel):
     is_tray_menu: Optional[bool] = None
     kosher_type: Optional[Literal["פרווה", "בשרי", "חלבי"]] = None
     setting_surcharge: Optional[bool] = None
+    tray_tablecloths: Optional[int] = Field(None, ge=0, le=MAX_TABLECLOTHS)
     tablecloth_profile: Optional[str] = None
 
 

@@ -355,3 +355,17 @@ def test_a_full_setting_on_a_sweet_table(db):
     calc.update_settings(e.id, EventCalculationSettingsUpdate(full_setting=True))
     db.commit()
     assert (calc.table_count(e), _total(db, e)) == (10, 500)
+    assert _row(_summary(db, e), "מפות מלבן").quantity == 12  # set for all 80: 10 and 2 spare, not 5 and 1
+
+
+def test_the_card_fee_is_always_of_the_agreed_final_price(db):
+    e = event(db, 100)
+    e.base_price_per_guest = 100
+    calc = EventService(db).calculations
+    calc.update_settings(e.id, EventCalculationSettingsUpdate(credit_card_enabled=True))
+    db.commit()
+    assert _total(db, e) == pytest.approx(10259.6)
+    e.final_price = 9000
+    assert _total(db, e) == pytest.approx(10233.64)
+    assert _summary(db, e).charge_requirements[0].amount == pytest.approx(233.64)
+    assert calc.credit_fee_in_price(e) == pytest.approx(233.64) and calc.revenue_before_fee(e) == 9000

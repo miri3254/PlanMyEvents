@@ -13,8 +13,8 @@ import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { DessertConfig, DessertItem, DessertPricingMode, DessertSet, DessertSetItem, DessertSetPreview } from '../../core/models/api.models';
 
 /**
- * Settings → "קינוחים" (user 2026-12-26): which desserts exist, the sets and the percent of the guests that
- * takes each one (user 2026-12-27), and what the client pays. The server computes; a save reaches every draft with desserts, approved events keep their own copy.
+ * Settings → "קינוחים" (user 2026-12-26): which desserts exist, the sets and the percent of all the desserts that
+ * each one is (user 2026-12-28), and what the client pays. The server computes; a save reaches every draft with desserts, approved events keep their own copy.
  */
 @Component({
   selector: 'app-dessert-settings',
@@ -28,7 +28,7 @@ import { DessertConfig, DessertItem, DessertPricingMode, DessertSet, DessertSetI
     <ng-container *ngIf="config">
       <section class="ds-card">
         <h3>סטים של קינוחים</h3>
-        <p class="ds-hint">סט הוא הקינוחים שיוצאים יחד לאירוע. האחוז הוא כמה מהסועדים לוקחים מכל קינוח, והכמות תמיד מעוגלת למעלה.
+        <p class="ds-hint">סט הוא הקינוחים שיוצאים יחד לאירוע. האחוז הוא החלק של הקינוח מסך הקינוחים באירוע (הסך נקבע לפי הכמות לסועד), והכמות תמיד מעוגלת למעלה.
           קינוח בלי אחוז מקבל חלק שווה ממה שנשאר מהסך הכול. באירוע בוחרים סט, ואפשר לשנות בו כל כמות.</p>
 
         <div class="ds-sets" role="tablist" aria-label="סטים">
@@ -47,19 +47,19 @@ import { DessertConfig, DessertItem, DessertPricingMode, DessertSet, DessertSetI
           </div>
           <div class="ds-table">
             <div class="ds-row ds-head">
-              <span>קינוח</span><span>אחוז מהסועדים</span>
+              <span>קינוח</span><span>אחוז מסך הקינוחים</span>
               <label class="ds-guests">כמות ל־<input type="number" min="0" max="100000" [(ngModel)]="guests" (ngModelChange)="refreshPreview()" aria-label="מספר סועדים לדוגמה"> סועדים</label>
             </div>
             <div class="ds-row" *ngFor="let item of config.items" [class.off]="!entry(set, item)">
               <label class="ds-check"><input type="checkbox" [ngModel]="!!entry(set, item)" (ngModelChange)="toggle(set, item, $event)"> {{ item.name || 'קינוח בלי שם' }}</label>
               <ng-container *ngIf="entry(set, item) as chosen; else notChosen">
-                <p-inputNumber [(ngModel)]="chosen.percent" (ngModelChange)="changed()" [min]="0" [max]="1000" [maxFractionDigits]="1" suffix="%"
+                <p-inputNumber [(ngModel)]="chosen.percent" (ngModelChange)="changed()" [min]="0" [max]="100" [maxFractionDigits]="1" suffix="%"
                   placeholder="חלק שווה" [ariaLabel]="'אחוז ' + item.name" inputStyleClass="ds-number"></p-inputNumber>
                 <strong class="ds-quantity">{{ quantity(set, item) ?? '—' }}</strong>
               </ng-container>
               <ng-template #notChosen><span class="ds-none">לא בסט</span><span></span></ng-template>
             </div>
-            <div class="ds-row ds-total"><span>סך הכול</span><span></span><strong class="ds-quantity">{{ total(set) ?? '—' }}</strong></div>
+            <div class="ds-row ds-total"><span>סך הכול</span><span class="ds-over" role="alert">{{ percentSum(set) > 100 ? 'האחוזים מגיעים ל־' + percentSum(set) + '%' : '' }}</span><strong class="ds-quantity">{{ total(set) ?? '—' }}</strong></div>
           </div>
         </div>
       </section>
@@ -140,6 +140,7 @@ import { DessertConfig, DessertItem, DessertPricingMode, DessertSet, DessertSetI
       padding: .3rem 1rem; border-top: 1px solid var(--border); }
     .ds-row.off { color: var(--muted-foreground); background: var(--surface-sunken); }
     .ds-head { border-top: 0; background: var(--table-header-bg); font-size: .88rem; font-weight: 700; }
+    .ds-over { color: var(--danger-dark); font-size: .85rem; }
     .ds-total { background: var(--primary-tint); font-weight: 700; }
     .ds-guests { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
     .ds-guests input { width: 4.6rem; padding-inline: .4rem; text-align: center; }
@@ -249,6 +250,10 @@ export class DessertSettingsComponent implements OnInit, OnDestroy {
 
   quantity(set: DessertSet, item: DessertItem): number | undefined {
     return this.preview.find(row => row.set_id === set.id)?.quantities[item.id!];
+  }
+
+  percentSum(set: DessertSet): number {
+    return Math.round(set.items.reduce((sum, item) => sum + (item.percent ?? 0), 0) * 10) / 10;
   }
 
   total(set: DessertSet): number | undefined {

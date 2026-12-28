@@ -14,9 +14,14 @@ LEGACY_PROFILES = {
 }
 
 
-def calculate_tablecloths(guests, profile, config: dict | None = None):
-    rules = (config or DEFAULTS)["tablecloths"]
+def calculate_tablecloths(guests, profile, config: dict | None = None, full_setting: bool = False):
+    """full_setting: a sweet table that is set for all the guests, not for the share of Settings (user
+    2026-12-28). One tablecloth then covers fewer guests, by the same share: 16 × 50% = 8."""
+    config = config or DEFAULTS
+    rules = config["tablecloths"]
     portions, multiplier = number(rules["portions_per_cloth"].get(profile)), number(rules["multipliers"].get(profile, 1))
+    if full_setting and profile == "sweet":
+        portions *= number(config["tables"]["sweet_share"])
     raw = max(0, guests or 0) / portions * multiplier if portions > 0 else number(0)
     base = ceil(raw)
     spare_per = number(rules["spare_per"])

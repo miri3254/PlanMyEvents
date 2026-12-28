@@ -476,6 +476,11 @@
         </ng-container>
         <ng-template #traySetting>
           <div class="form-field">
+            <label for="trayTablecloths">מספר מפות לאירוע</label>
+            <p-inputnumber [(ngModel)]="menuForm.trayTablecloths" [min]="0" [max]="1000" inputId="trayTablecloths" class="w-full" placeholder="ברירת המחדל מההגדרות"></p-inputnumber>
+            <small class="form-hint">מספר קבוע, בלי קשר לסועדים. בכל אירוע אפשר לשנות אותו.</small>
+          </div>
+          <div class="form-field">
             <label>חד פעמי ספייר</label>
             <p-select [options]="settingOptions.tray" optionLabel="label" optionValue="value" [(ngModel)]="menuForm.settingIds.tray" appendTo="body" styleClass="w-full" placeholder="ברירת מחדל" ariaLabel="חד פעמי ספייר"></p-select>
           </div>

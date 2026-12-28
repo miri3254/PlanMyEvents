@@ -24,6 +24,7 @@ export interface MenuTemplate {
   is_tray_menu: boolean;
   kosher_type?: KosherType;        // בשרי/חלבי/פרווה
   setting_surcharge?: boolean | null; // תוספת עריכה בתשלום; null = רק בתפריט מגשים
+  tray_tablecloths?: number | null;   // מפות לכל אירוע מגשים; null = ברירת המחדל מההגדרות
   sub_meals?: MenuSubMeal[];
   categories?: MenuCategory[];
   created_at?: string;
@@ -92,6 +93,7 @@ export interface MenuTemplateCreate {
   is_tray_menu?: boolean;
   kosher_type?: string;  // בשרי/חלבי/פרווה
   setting_surcharge?: boolean | null;
+  tray_tablecloths?: number | null;
   tablecloth_profile?: TableclothProfile;  // drives drinks, rolls and tablecloths
 }
 

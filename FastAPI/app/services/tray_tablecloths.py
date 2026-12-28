@@ -1,5 +1,6 @@
 """Tablecloths of a tray event (user 2026-12-27): not calculated from the guests. Each event has its own
-number; until one is typed it is the default, 2, edited in Settings.
+number; until one is typed it is the number of its menu (menu_templates.tray_tablecloths, user 2026-12-28),
+and when the menu has none, the default, 2, edited in Settings.
 Stored as one lookup_data row: category "tray_tablecloths_default".
 """
 from __future__ import annotations

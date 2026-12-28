@@ -212,7 +212,14 @@ def _dessert_ids(client):
     return {i["name"]: i["id"] for i in assert_ok(client.get("/api/app-settings/desserts"), 200)["items"]}
 
 
-def test_rules_percent_of_the_guests_is_always_rounded_up():
+def test_rules_percent_of_all_the_desserts_is_always_rounded_up():
+    config = {**dessert_rules.DEFAULT_CONFIG, **dessert_rules.PERCENT_OF_TOTAL, "sets": [{"id": 1, "is_default": True, "items": [
+        {"dessert_id": 1, "percent": 50}, {"dessert_id": 2, "percent": 33.3}, {"dessert_id": 3, "percent": None}]}]}
+    rows = dessert_rules.quantities(config, None, 71)  # total ceil(71 × 1.5) = 107; 53.5 -> 54, 35.6 -> 36, 17 are left
+    assert [r["quantity"] for r in rows] == [54, 36, 17] and "107 קינוחים × 50%" in rows[0]["formula"]
+
+
+def test_rules_an_event_approved_before_keeps_the_percent_of_the_guests():
     config = {**dessert_rules.DEFAULT_CONFIG, "sets": [
         {"id": 1, "name": "א", "is_default": True, "items": [
             {"dessert_id": 1, "percent": 50}, {"dessert_id": 2, "percent": 33.3}, {"dessert_id": 3, "percent": None}]},
@@ -238,7 +245,7 @@ def test_sets_are_saved_chosen_in_the_event_and_frozen_on_approval(client):
     items = [*before["items"], {"id": -5, "name": "פבלובה"}]
     preview = assert_ok(client.post("/api/app-settings/desserts/preview", json={
         "config": {**before, "items": items, "sets": sets}, "guests": 75}), 200)
-    assert preview[1] == {"set_id": -1, "total": 23 + 64, "quantities": {str(first["id"]): 23, "-5": 64}}
+    assert preview[1] == {"set_id": -1, "total": 34 + 97, "quantities": {str(first["id"]): 34, "-5": 97}}  # of 113
     saved = _save(client, items=items, sets=sets)
     new_id = _dessert_ids(client)["פבלובה"]
     festive = saved["sets"][1]
@@ -246,14 +253,14 @@ def test_sets_are_saved_chosen_in_the_event_and_frozen_on_approval(client):
     assert [i["name"] for i in saved["items"] if i["is_default"]] == [first["name"], "פבלובה"]
 
     e = create_event(client, name="dessert-set", guest_count=75)
-    assert _rows(_choose(client, e["id"])) == {first["name"]: 23, "פבלובה": 64}
+    assert _rows(_choose(client, e["id"])) == {first["name"]: 34, "פבלובה": 97}
     everyday = _choose(client, e["id"], set_id=saved["sets"][0]["id"])
     assert sum(_rows(everyday).values()) == 113 and everyday["desserts"]["set_id"] == saved["sets"][0]["id"]
     back = _choose(client, e["id"], set_id=festive["id"], selected_ids=None, quantities={})
     assert {o["name"]: o["percent"] for o in back["desserts"]["options"] if o["selected"]} == {first["name"]: 30, "פבלובה": 85}
     _status(client, e["id"], "מאושר")
     _save(client, sets=[{"name": "אחר", "is_default": True, "items": [{"dessert_id": new_id, "percent": 1}]}])
-    assert _rows(assert_ok(client.get(f"/api/events/{e['id']}/calculations/summary"), 200)) == {first["name"]: 23, "פבלובה": 64}
+    assert _rows(assert_ok(client.get(f"/api/events/{e['id']}/calculations/summary"), 200)) == {first["name"]: 34, "פבלובה": 97}
     again = assert_ok(client.get("/api/app-settings/desserts"), 200)
     assert again["sets"][0]["id"] > festive["id"]  # an event that chose a deleted set never gets the new one
 

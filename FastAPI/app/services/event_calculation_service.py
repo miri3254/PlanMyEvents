@@ -369,10 +369,13 @@ class EventCalculationService:
         settings = settings or self.get_settings(event.id, create=False)
         if not settings or not settings.credit_card_enabled:
             return 0.0
-        base = settings.credit_card_amount
-        if base is None:
-            base = self._price_without_fee(event, settings)
-        return self.clearing_fee(event, base, settings)
+        return self.clearing_fee(event, self._fee_base(event, settings), settings)
+
+    def _fee_base(self, event: Event, settings) -> float:
+        """What the card is charged for: the typed amount, else the agreed final price (user 2026-12-28), else the price."""
+        if settings.credit_card_amount is not None:
+            return settings.credit_card_amount
+        return float(event.final_price) if event.final_price is not None else self._price_without_fee(event, settings)
 
     def clearing_fee(self, event: Event, amount: float, settings) -> float:
         return clearing_fee(amount, settings, self.config(event))
@@ -631,15 +634,22 @@ class EventCalculationService:
         profile, template = self._menu_calculation_profile(event)
         is_tray = bool(template and template.is_tray_menu)
         if is_tray:
-            typed = settings.tray_tablecloths
-            base, spare, cell = tray_tablecloths.get_default(self.db) if typed is None else typed, 0, None
+            # User 2026-12-28: the event's own number, else the number of the menu, else the Settings default.
+            if settings.tray_tablecloths is not None:
+                base, origin = settings.tray_tablecloths, "כמות שהוזנה באירוע"
+            elif template.tray_tablecloths is not None:
+                base, origin = template.tray_tablecloths, "לפי התפריט"
+            else:
+                base, origin = tray_tablecloths.get_default(self.db), "לפי ברירת המחדל בהגדרות"
+            spare, cell = 0, None
             raw = quantity = base
         else:
-            raw, base, spare, cell, expression = calculate_tablecloths(event.guest_count, profile, self.config(event))
+            raw, base, spare, cell, expression = calculate_tablecloths(
+                event.guest_count, profile, self.config(event), full_setting=bool(settings.full_setting))
             quantity = base + spare
         tool = self.db.query(Tool).filter(Tool.id == settings.tablecloth_tool_id).first() if settings.tablecloth_tool_id else None
         name = f"{tool.name} {shape_label}" if tool else f"מפות {shape_label}"
-        formula = (f"תפריט מגשים: {base} מפות לאירוע, {'לפי ברירת המחדל בהגדרות' if typed is None else 'כמות שהוזנה באירוע'}" if is_tray else
+        formula = (f"תפריט מגשים: {base} מפות לאירוע, {origin}" if is_tray else
                    f"עיגול למעלה({expression}) = {base}; ספייר: מפה אחת לכל {self.config(event)['tablecloths']['spare_per']:g} = {spare}; שולחן {shape_label}")
         details = {'profile': profile, 'base_quantity': base, 'spare_quantity': spare,
                    'source_sheet': 'חישוב מפות', 'source_cell': cell, 'reserve_cell': 'A8',
@@ -651,7 +661,8 @@ class EventCalculationService:
         # either "add" (on top) or "replace" (taken out of the main type's count).
         counts: dict[str, int] = {shape: quantity}
         named: list[tuple[str, int]] = []
-        for row in tablecloth_rows(settings.tablecloth_split, shape):
+        # A tray event has one kind of tablecloth (user 2026-12-28), so rows of other kinds do not count in it.
+        for row in [] if is_tray else tablecloth_rows(settings.tablecloth_split, shape):
             row_shape, count, mode = row["shape"], row["quantity"], row["mode"]
             if count <= 0:
                 continue
@@ -817,12 +828,7 @@ class EventCalculationService:
     def _calculate_credit_card_fee(self, event, settings, trace) -> list[CalculationCharge]:
         if not settings or not settings.credit_card_enabled:
             return []
-        base_amount = settings.credit_card_amount
-        if base_amount is None:
-            if event.final_price is not None:
-                base_amount = event.final_price
-            else:
-                base_amount = self._price_without_fee(event, settings)
+        base_amount = self._fee_base(event, settings)
         fee = self.clearing_fee(event, base_amount, settings)
         formula = f"סכום העסקה {base_amount:,.2f} × {clearing_rate(settings, self.config(event)):g}% × מע״מ {settings.credit_card_vat_multiplier:g}; {settings.credit_card_installments} תשלומים"
         trace.append({"type": "credit_card_fee", "base_amount": base_amount, "fee": fee, "formula": formula})
