@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from app.db.session import get_db
+from app.services.calculation_config import CalculationConfigService
 from app.services.dish_service import DishService, assembly_text
 from app.schemas.dish import (
     DishCreate, DishUpdate, DishActiveUpdate, DishListResponse, DishResponse,

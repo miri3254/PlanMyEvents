@@ -5,14 +5,13 @@ Performs WAL checkpoint before copying the DB file.
 """
 
 import json
-import shutil
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi.responses import FileResponse
-from sqlalchemy import text
+from starlette.background import BackgroundTask
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -81,12 +80,6 @@ class BackupService:
         if not db_path.exists():
             return {"success": False, "message": "קובץ מסד נתונים לא נמצא"}
 
-        # Checkpoint WAL to make sure all data is in the main file
-        try:
-            self.db.execute(text("PRAGMA wal_checkpoint(FULL)"))
-        except Exception as e:
-            logger.warning(f"WAL checkpoint failed: {e}")
-
         # Create backup directory
         backup_dir = db_path.parent / "backups"
         backup_dir.mkdir(exist_ok=True)
@@ -97,7 +90,8 @@ class BackupService:
         backup_path = backup_dir / backup_name
 
         try:
-            shutil.copy2(str(db_path), str(backup_path))
+            # Through SQLite, so changes that still wait in the -wal file are in the copy too
+            upgrade.copy_database(db_path, backup_path)
             logger.info(f"גיבוי נוצר: {backup_path}")
             return {
                 "success": True,
@@ -228,14 +222,20 @@ class BackupService:
             from fastapi import HTTPException
             raise HTTPException(status_code=404, detail="קובץ מסד נתונים לא נמצא")
 
-        # Checkpoint WAL before download
+        # A finished copy is sent and not the live file: a change that is saved during the download, or that
+        # still waits in the -wal file, would otherwise make a damaged or incomplete backup.
+        folder = db_path.parent / "backups"
+        folder.mkdir(exist_ok=True)
+        copy = folder / f"download_{uuid4().hex}.partial"
         try:
-            self.db.execute(text("PRAGMA wal_checkpoint(FULL)"))
-        except Exception as e:
-            logger.warning(f"WAL checkpoint failed: {e}")
+            upgrade.copy_database(db_path, copy)
+        except Exception:
+            copy.unlink(missing_ok=True)
+            raise
 
         return FileResponse(
-            path=str(db_path),
+            path=str(copy),
+            background=BackgroundTask(copy.unlink, missing_ok=True),
             filename=f"planmyevents_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db",
             media_type="application/octet-stream",
         )

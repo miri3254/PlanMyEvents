@@ -6,6 +6,7 @@ Every method gets the filled cells of the row as {field: value} and returns CREA
 """
 from __future__ import annotations
 
+from collections import Counter
 from copy import deepcopy
 from html import escape
 
@@ -46,6 +47,7 @@ from app.services.serving_template_service import ServingTemplateService
 from app.services.table_setting_service import TableSettingService
 from app.services.tool_service import ToolService
 from app.services.unit_conversion_service import UnitConversionService
+from app.utils.errors import AppException
 from app.utils.validation_messages import hebrew_detail
 
 CREATED, UPDATED, SKIPPED = "created", "updated", "skipped"
@@ -73,6 +75,11 @@ class Handlers:
         self._desserts: dict | None = None
         self._checked_desserts: dict | None = None  # the last state without a wrong value
         self._next_temporary_id = -1
+        # Every row of the recipes in the file, by (dish, product): the same product may be in a recipe twice.
+        self.recipe_rows: dict[tuple[str, str], list[dict]] = {}
+        self._recipe_seen: Counter = Counter()
+        self._recipe_kept: set[tuple[str, str]] = set()
+        self._closed_events: set[int] = set()  # already told once that the file does not change them
 
     # ── finding by name ───────────────────────────────────────────────
     def _index(self, kind: str) -> dict[str, list[int]]:
@@ -140,8 +147,21 @@ class Handlers:
             if row.get(field) is None:
                 raise RowError(f"חסר: {label}. זה פריט חדש, ולכן חובה למלא.", field)
 
+    def _known_value(self, row: dict, field: str, key: str, title: str) -> None:
+        """A value that is not in its list in Settings yet is added to it, so a file never fails on it.
+        The check shows it before anything is saved, so a typing mistake can still be corrected."""
+        value = clean(row.get(field))
+        if not value:
+            return
+        same = next((v for v in get_lookup_data(self.db).get(key, []) if name_key(v) == value), None)
+        if same is None:
+            add_lookup_value(key, LookupValuePayload(value=value), self.db)
+            self.warnings.append(f"'{value}' עוד לא ברשימת {title}, ולכן הערך יתווסף לרשימה")
+        row[field] = same or value
+
     # ── stock ─────────────────────────────────────────────────────────
     def product(self, row: dict) -> str:
+        self._known_value(row, "category", "product_categories", "קטגוריות המוצרים")
         found = self._find("product", row["name"])
         service = ProductService(self.db)
         if found:
@@ -183,6 +203,7 @@ class Handlers:
         return UPDATED
 
     def dish_type_kit(self, row: dict) -> str:
+        self._known_value(row, "dish_type", "dish_types", "סוגי המנות")
         values = {f"{mode}_template_id": self._need("kit", row[mode], mode) for mode in ("personal", "central") if row.get(mode)}
         if not values:
             return SKIPPED
@@ -223,6 +244,7 @@ class Handlers:
 
     # ── dishes ────────────────────────────────────────────────────────
     def dish(self, row: dict) -> str:
+        self._known_value(row, "dish_type", "dish_types", "סוגי המנות")
         kits = {mode: self._need("kit", row.pop(f"kit_{mode}"), f"kit_{mode}")
                 for mode in ("personal", "central") if row.get(f"kit_{mode}")}
         found = self._find("dish", row["name"])
@@ -254,24 +276,62 @@ class Handlers:
         if "unit" not in values and product_id:
             values["unit"] = _value(self.db.get(Product, product_id).unit)
         service = DishService(self.db)
-        lines = self.db.query(DishIngredient).filter(DishIngredient.dish_id == dish_id, DishIngredient.is_deleted == False).all()  # noqa: E712
+        lines = self.db.query(DishIngredient).filter(
+            DishIngredient.dish_id == dish_id, DishIngredient.is_deleted == False).order_by(DishIngredient.id).all()  # noqa: E712
         same = [line for line in lines if (product_id and line.product_id == product_id)
                 or (not line.product_id and name_key(line.name) == name_key(name))]
-        if len(same) > 1:
-            raise RowError(f"המרכיב '{name}' מופיע {len(same)} פעמים במתכון, ולכן אי אפשר לדעת איזו שורה לעדכן. "
-                           "צריך לעדכן אותו במסך המנה.", "product")
-        if same:
-            if "unit" not in row and same[0].unit is not None:
+        # The first row of a product in the file is its first line in the recipe, the second row the second line.
+        key = (name_key(row["dish"]), name_key(name))
+        in_file, turn = self.recipe_rows.get(key) or [row], self._recipe_seen[key]
+        self._recipe_seen[key] += 1
+        if turn == 0 and len(in_file) > 1:
+            self.warnings.append(f"'{name}' מופיע בקובץ {len(in_file)} פעמים באותו מתכון. כל שורה נשמרת בנפרד, והכמויות מצטברות")
+        if turn == 0 and len(same) > len(in_file):
+            if self._same_amount(in_file, same, product_id):
+                self._recipe_kept.add(key)  # one row with the whole amount, and a recipe that splits it: nothing to change
+            else:
+                for extra in same[len(in_file):]:
+                    service.remove_ingredient(dish_id, extra.id)
+                self.warnings.append(f"'{name}' מופיע במתכון שבמערכת {len(same)} פעמים. הוא יתעדכן לפי הקובץ: "
+                                     + ("שורה אחת עם הכמות שבקובץ" if len(in_file) == 1 else f"{len(in_file)} שורות"))
+                same = same[:len(in_file)]
+        if key in self._recipe_kept:
+            return SKIPPED
+        if turn < len(same):
+            line = same[turn]
+            if "unit" not in row and line.unit is not None:
                 values.pop("unit", None)
-            if product_id and not same[0].product_id:
+            if product_id and not line.product_id:
                 values["product_id"] = product_id
-            service.update_ingredient(dish_id, same[0].id, DishIngredientUpdate(**values))
+            service.update_ingredient(dish_id, line.id, DishIngredientUpdate(**values))
             return UPDATED
         if "quantity" not in values:
             self.warnings.append(f"לא נכתבה כמות של '{name}', ולכן היא תישמר כחסרה")
         service.add_ingredient(dish_id, DishIngredientCreate(
             **{"quantity": None, "unit": None, **values, "product_id": product_id, "name": name}))
         return CREATED
+
+    def _same_amount(self, rows: list[dict], lines: list[DishIngredient], product_id: int | None) -> bool:
+        """Does the file ask for the amount that these lines already have together?"""
+        if any(row.get("quantity") is None for row in rows):
+            return True  # an empty cell changes nothing
+        product = self.db.get(Product, product_id) if product_id else None
+        unit = rows[0].get("unit") or _value(lines[0].unit) or (_value(product.unit) if product else None)
+        if any(line.quantity is None for line in lines):
+            return False
+        convert = UnitConversionService(self.db).convert
+
+        def total(amounts, into) -> float:
+            return sum(convert(float(quantity), _value(own) or unit, into)[0] if (_value(own) or unit) != into else float(quantity)
+                       for quantity, own in amounts)
+        for into in {unit, _value(lines[0].unit) or unit}:  # some conversions are registered in one direction only
+            try:
+                wanted = total(((r["quantity"], r.get("unit")) for r in rows), into)
+                present = total(((i.quantity, i.unit) for i in lines), into)
+            except AppException:
+                continue
+            return abs(wanted - present) <= abs(present) * 0.005
+        return False  # units that cannot be compared
 
     # ── menus ─────────────────────────────────────────────────────────
     def menu(self, row: dict) -> str:
@@ -497,7 +557,9 @@ class Handlers:
         """An approved event froze its prices, stock and reservations: a file never changes it."""
         if _value(event.status) == EventStatus.DRAFT.value:
             return False
-        self.warnings.append(f"האירוע '{event.name}' במצב {_value(event.status)}, ולכן הוא לא מתעדכן מהקובץ")
+        if event.id not in self._closed_events:
+            self._closed_events.add(event.id)
+            self.warnings.append(f"האירוע '{event.name}' במצב {_value(event.status)}, ולכן הוא והמנות שלו לא מתעדכנים מהקובץ")
         return True
 
     @staticmethod
@@ -529,9 +591,7 @@ class Handlers:
             row["date"] = row["date"].replace(hour=12)  # as the event form stores a day without an hour
         if "dishware_type" in row:
             row["is_real_dishes"] = row["dishware_type"] == "כלים אמיתיים"
-        category = row.get("event_category")
-        if category and all(name_key(c) != name_key(category) for c in get_lookup_data(self.db).get("event_categories", [])):
-            self.warnings.append(f"הקטגוריה '{category}' לא נמצאת ברשימת קטגוריות האירועים")
+        self._known_value(row, "event_category", "event_categories", "קטגוריות האירועים")
         found = self._find("event", row["name"])
         service = EventService(self.db)
         if not found:
@@ -603,6 +663,16 @@ class Handlers:
             values["tray_count"] = row["quantity"]
         if "notes" in row:
             values["notes"] = row["notes"]
+        # As in the event screen: the dish is chosen for the event, and the trays are counted beside it.
+        # Without the choice the preparation, tool and stock lists would not know the dish.
+        chosen = self.db.query(EventDish).filter(EventDish.event_id == event.id, EventDish.dish_id == dish_id,
+                                                 EventDish.category_id == category.id, EventDish.is_deleted == False).first()  # noqa: E712
+        if not chosen:
+            if not same:
+                self._require(row, ("quantity", "כמות (מספר המגשים)"))
+            answer = service.bulk_save_dishes(event.id, [EventDishCreate(
+                dish_id=dish_id, category_id=category.id, sub_meal_id=category.sub_meal_id)], is_draft=False)
+            self.warnings += answer.get("warnings") or []
         if same:
             service.update_tray(event.id, same.id, EventTrayUpdate(**values))
             return UPDATED
