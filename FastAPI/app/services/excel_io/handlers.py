@@ -34,13 +34,14 @@ from app.schemas.product import ProductCreate, ProductUpdate
 from app.schemas.tool import ToolCreate, ToolUpdate
 from app.schemas.unit_conversion import UnitConversionCreate, UnitConversionUpdate
 from app.services import delivery_notes, guest_limits, save_checks, stock_timing, tray_tablecloths
+from app.services.calculation_config import CalculationConfigService
 from app.services.dessert_service import DessertService
 from app.services.dish_service import DishService
 from app.services.document_text_service import DocumentTextService
 from app.services.event_service import EventService
 from app.services.excel_io.columns import BlockedRow, RowError, clean, name_key, read_cell
 from app.services.excel_io.hebrew_date import hebrew_date
-from app.services.excel_io.sheets import GENERAL
+from app.services.excel_io.sheets import GENERAL, MENU_PROFILES
 from app.services.menu_service import MenuService
 from app.services.product_service import ProductService
 from app.services.serving_template_service import ServingTemplateService
@@ -73,6 +74,7 @@ class Handlers:
         self.failed: set[tuple[str, str]] = set()  # names whose own row could not be saved
         self._names: dict[str, dict[str, list[int]]] = {}
         self._desserts: dict | None = None
+        self._dessert_names: dict[str, int] = {}  # what the file calls a dessert that is known by its product
         self._checked_desserts: dict | None = None  # the last state without a wrong value
         self._next_temporary_id = -1
         # Every row of the recipes in the file, by (dish, product): the same product may be in a recipe twice.
@@ -334,6 +336,16 @@ class Handlers:
         return False  # units that cannot be compared
 
     # ── menus ─────────────────────────────────────────────────────────
+    def _calculation_row(self, name: str) -> str:
+        """The key of a calculation row by its name; also the fixed names of older files."""
+        rows = CalculationConfigService(self.db).get()["menu_rows"]
+        by_name = {clean(row["name"]): row["key"] for row in rows}
+        old = {clean(label): key for label, key in MENU_PROFILES.items() if any(row["key"] == key for row in rows)}
+        key = by_name.get(clean(name)) or old.get(clean(name))
+        if not key:
+            raise RowError(f"אין בהגדרות שורת חישוב בשם '{name}'. אפשר לבחור: {', '.join(row['name'] for row in rows)}", "tablecloth_profile")
+        return key
+
     def menu(self, row: dict) -> str:
         values = {key: value for key, value in row.items() if not key.endswith("_setting")}
         for group in ("disposable", "real", "tray"):
@@ -344,6 +356,8 @@ class Handlers:
                     raise RowError(f"לא נמצא סט עריכה ({TABLE_GROUP[group]}) בשם '{name}'. "
                                    "צריך להוסיף אותו בגיליון עריכת שולחן או לתקן את השם.", f"{group}_setting")
                 values[f"{group}_setting_id"] = setting["id"]
+        if values.get("tablecloth_profile"):
+            values["tablecloth_profile"] = self._calculation_row(values["tablecloth_profile"])
         found = self._find("menu", row["name"])
         service = MenuService(self.db)
         if found:
@@ -437,14 +451,23 @@ class Handlers:
         self._next_temporary_id -= 1
         return self._next_temporary_id
 
+    def _dessert_named(self, name: str) -> dict | None:
+        known = self._dessert_names.get(name_key(name))
+        return next((item for item in self._dessert_config()["items"]
+                     if name_key(item["name"]) == name_key(name) or item["id"] == known), None)
+
     def dessert(self, row: dict) -> str:
         config = self._dessert_config()
         values = {key: row[key] for key in ("units_per_guest", "client_price") if key in row}
         if row.get("product"):
             values["product_id"] = self._need("product", row["product"], "product")
-        same = next((item for item in config["items"] if name_key(item["name"]) == name_key(row["name"])), None)
+        # A dessert carries the name of its product, so a file that calls it otherwise is matched by the product.
+        same = self._dessert_named(row["name"]) or next(
+            (item for item in config["items"] if values.get("product_id") and item.get("product_id") == values["product_id"]), None)
         result = UPDATED if same else CREATED
-        if not same:
+        if same:
+            self._dessert_names[name_key(row["name"])] = same["id"]
+        else:
             same = {"id": self._new_id(), "name": row["name"], "product_id": None, "units_per_guest": None,
                     "client_price": 0, "is_default": False}
             config["items"].append(same)
@@ -454,7 +477,7 @@ class Handlers:
 
     def dessert_set(self, row: dict) -> str:
         config = self._dessert_config()
-        dessert = next((item for item in config["items"] if name_key(item["name"]) == name_key(row["dessert"])), None)
+        dessert = self._dessert_named(row["dessert"])
         if not dessert:
             raise RowError(f"לא נמצא קינוח בשם '{row['dessert']}'. צריך להוסיף אותו בגיליון קינוחים או לתקן את השם.", "dessert")
         same = next((s for s in config["sets"] if name_key(s["name"]) == name_key(row["name"])), None)

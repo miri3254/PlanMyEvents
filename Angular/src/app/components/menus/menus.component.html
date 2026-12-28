@@ -423,7 +423,7 @@
       </div>
 
       <div class="form-field">
-        <label>סוג חישוב כמויות</label>
+        <label>שורת החישוב של התפריט</label>
         <p-select
           [(ngModel)]="menuForm.calcProfile" (ngModelChange)="buildSettingOptions()"
           [options]="calcProfileOptions"
@@ -431,7 +431,7 @@
           optionValue="value"
           class="w-full">
         </p-select>
-        <small class="field-help">קובע איך מחושבים שתייה, לחמניות ומפות באירועים על התפריט. אירועים מאושרים שומרים את החישוב שאושר.</small>
+        <small class="field-help">לפי המספרים של השורה מחושבים השתייה, הלחמניות, המפות, המציות והמלצרים. את השורות עורכים בהגדרות, בנושא "שתייה, לחמניות ומפות". אירועים מאושרים שומרים את החישוב שאושר.</small>
       </div>
       <div class="form-field">
         <label>שם התפריט *</label>

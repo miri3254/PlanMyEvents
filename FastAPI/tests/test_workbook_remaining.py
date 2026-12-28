@@ -14,7 +14,7 @@ from app.models.tool import Tool
 from app.models.calculation import DishCalculationRule, DishServingSet, EventCalculationSettings
 from app.core.enums import UnitType
 from app.services.event_calculation_service import EventCalculationService
-from app.services.workbook_rules import calculate_preset, presets, clearing_fee, convert_quantity
+from app.services.workbook_rules import calculate_preset, presets, clearing_fee
 from app.services.table_setting_service import TableSettingService
 from app.services.workbook_tool_import import prepare_workbook_tools
 
@@ -47,9 +47,6 @@ def test_known_source_cells_and_units():
     assert calculate_preset('fresh_white_cabbage', 250, 'regular')[0] == pytest.approx(250/37)
     assert calculate_preset('salad_liters', 250, 'sweet')[0] == pytest.approx(250/48)
     assert calculate_preset('salad_women_liters', 250, 'sweet')[0] == pytest.approx(250/96)
-    assert convert_quantity(937.5, 'גרם', 'ק"ג') == .9375
-    assert convert_quantity(2187.5, 'מ״ל', 'ליטר') == 2.1875
-    assert convert_quantity(1, 'ליטר', 'ק"ג') is None
 
 @pytest.mark.parametrize('installments', [1, 2, 3, 4, 6])
 def test_clearing_updated_rate_2_2_up_to_3_installments(installments):

@@ -33,7 +33,7 @@
       <div class="settings-group" *ngIf="opened.events" [hidden]="section !== 'events'">
         <section class="setting-card">
           <h3>קטגוריות אירועים</h3>
-          <p class="setting-hint">הקטגוריות זמינות בכל יצירה או עריכה של אירוע. שינוי כאן לא משנה אירועים קיימים.</p>
+          <p class="setting-hint">רשימת הבחירה בשדה הקטגוריה של אירוע, בלי השפעה על החישובים. הקטגוריות זמינות בכל יצירה או עריכה של אירוע. שינוי כאן לא משנה אירועים קיימים.</p>
           <p class="setting-hint" *ngIf="loadingEventCategories">טוען קטגוריות...</p>
           <div class="lookup-items" *ngIf="!loadingEventCategories">
             <div class="lookup-row" *ngFor="let category of eventCategories; let i = index; trackBy: trackByIndex">
@@ -50,7 +50,7 @@
         <section class="setting-card setting-line">
           <div>
             <h3>אזהרה על מספר אורחים חריג</h3>
-            <p class="setting-hint">מעל המספר הזה תופיע אזהרה באירוע, למקרה שנוספה ספרה בטעות. האזהרה לא חוסמת שמירה.</p>
+            <p class="setting-hint">מספר סועדים שלם. מעל המספר הזה תופיע אזהרה באירוע, למקרה שנוספה ספרה בטעות. האזהרה לא חוסמת שמירה.</p>
           </div>
           <div class="setting-value">
             <p-inputNumber [(ngModel)]="guestWarningLimit" [min]="1" [max]="1000000" inputStyleClass="setting-number"
@@ -195,7 +195,7 @@
       <div class="settings-group" *ngIf="opened.units" [hidden]="section !== 'units'">
         <section class="setting-card">
           <h3>יחידות תפוקה למנות</h3>
-          <p class="setting-hint">גסטרונום, מגש או כלי: רשימת הבחירה בשדה "תפוקה" במסך המנות.</p>
+          <p class="setting-hint">גסטרונום, מגש או כלי: רשימת הבחירה בשדה "יחידת הכמות שיוצאת" במנה. זה תיאור בלבד: הוא לא נכנס לחישוב הכמויות. מנות קיימות לא משתנות כשעורכים כאן.</p>
           <div class="lookup-items">
             <div class="lookup-row" *ngFor="let unit of dishYieldUnits; let i = index; trackBy: trackByIndex">
               <input pInputText [attr.aria-label]="'יחידת תפוקה ' + unit" [(ngModel)]="dishYieldUnits[i]" (change)="updateDishYieldUnit(i)" />
@@ -210,31 +210,38 @@
 
         <section class="setting-card">
           <h3>המרות בין יחידות</h3>
-          <p class="setting-hint">כמה גרם יש בכף, בכפית או בקורט. המרות קבועות, כמו ק"ג לגרם, לא ניתנות לשינוי.</p>
+          <p class="setting-hint">כשמתכון או חישוב כתובים ביחידה אחת והמוצר במלאי נספר ביחידה אחרת, הכמות מומרת לפי הטבלה הזו: בעלות המנה, ברשימת הקניות ובמה שיורד מהמלאי.
+            כשאין המרה, הכמות לא יורדת מהמלאי ומופיעה אזהרה באירוע.</p>
+          <p class="setting-hint">המספר הוא כמה מהיחידה השנייה יש ביחידה אחת מהראשונה. הכיוון ההפוך מחושב לבד. שינוי חל על עלות המנות ועל הטיוטות, ואירוע מאושר לא משתנה.</p>
           <p class="setting-hint" *ngIf="loadingConversions">טוען המרות...</p>
-          <div class="conversions">
-            <div class="conversion" *ngFor="let conv of unitConversions; trackBy: trackById">
-              <span class="conversion-from">1 {{ conv.fromUnit }}</span>
-              <span class="conversion-eq">=</span>
-              <p-inputNumber *ngIf="!conv.isSystem; else fixedFactor" [(ngModel)]="conv.factor" [min]="0.001" [maxFractionDigits]="6"
-                [ariaLabel]="'כמה ' + conv.toUnit + ' ב' + conv.fromUnit" (onBlur)="updateConversion(conv)" (keydown.enter)="blurField($event)"
-                inputStyleClass="conversion-input"></p-inputNumber>
-              <ng-template #fixedFactor><strong class="conversion-fixed">{{ conv.factor | number:'1.0-6' }}</strong></ng-template>
-              <span class="conversion-to">{{ conv.toUnit }}</span>
-              <i class="pi pi-lock conversion-lock" *ngIf="conv.isSystem" pTooltip="המרה קבועה"></i>
-              <p-button *ngIf="!conv.isSystem" class="conversion-delete" icon="pi pi-trash" severity="danger" [text]="true" size="small"
-                ariaLabel="מחיקת ההמרה" (onClick)="deleteConversion(conv.id)"></p-button>
+          <ng-container *ngFor="let part of conversionParts">
+            <h4 class="conversions-title" *ngIf="part.rows.length">{{ part.label }}</h4>
+            <div class="conversions">
+              <div class="conversion" *ngFor="let conv of part.rows; trackBy: trackById">
+                <span class="conversion-from">1 {{ conv.fromUnit }}</span>
+                <span class="conversion-eq">=</span>
+                <p-inputNumber *ngIf="!conv.isSystem; else fixedFactor" [(ngModel)]="conv.factor" [min]="0.000001" [maxFractionDigits]="6"
+                  [ariaLabel]="'כמה ' + conv.toUnit + ' ב' + conv.fromUnit" (onBlur)="updateConversion(conv)" (keydown.enter)="blurField($event)"
+                  inputStyleClass="conversion-input"></p-inputNumber>
+                <ng-template #fixedFactor><strong class="conversion-fixed">{{ conv.factor | number:'1.0-6' }}</strong></ng-template>
+                <span class="conversion-to">{{ conv.toUnit }}</span>
+                <i class="pi pi-lock conversion-lock" *ngIf="conv.isSystem" pTooltip="המרה קבועה"></i>
+                <p-button *ngIf="!conv.isSystem" class="conversion-delete" icon="pi pi-trash" severity="danger" [text]="true" size="small"
+                  ariaLabel="מחיקת ההמרה" (onClick)="deleteConversion(conv.id)"></p-button>
+              </div>
             </div>
-          </div>
+          </ng-container>
+          <h4 class="conversions-title">הוספת המרה</h4>
           <div class="conversion-add">
-            <label>מיחידה <p-select [options]="measurementUnitsOptions" [(ngModel)]="newConversion.fromUnit" optionLabel="label" optionValue="value"
+            <label>1 מהיחידה <p-select [options]="measurementUnitsOptions" [(ngModel)]="newConversion.fromUnit" optionLabel="label" optionValue="value"
               placeholder="בחירה" appendTo="body"></p-select></label>
-            <label>שווה <p-inputNumber [(ngModel)]="newConversion.factor" [min]="0.001" [maxFractionDigits]="6" inputStyleClass="setting-number"></p-inputNumber></label>
+            <label>שווה <p-inputNumber [(ngModel)]="newConversion.factor" [min]="0.000001" [maxFractionDigits]="6" inputStyleClass="setting-number"></p-inputNumber></label>
             <label>ביחידה <p-select [options]="measurementUnitsOptions" [(ngModel)]="newConversion.toUnit" optionLabel="label" optionValue="value"
               placeholder="בחירה" appendTo="body"></p-select></label>
             <p-button label="הוספת המרה" icon="pi pi-plus" [outlined]="true" (onClick)="addConversion()"
               [disabled]="!newConversion.fromUnit || !newConversion.toUnit || !newConversion.factor"></p-button>
           </div>
+          <p class="setting-hint">אפשר גם בין יחידה שסופרים לבין משקל, למשל 1 שן = 5 גרם. ההמרה חלה על כל המוצרים, ולכן לא כדאי להגדיר משקל של "חבילה" אם יש חבילות במשקלים שונים.</p>
         </section>
       </div>
 

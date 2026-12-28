@@ -431,6 +431,7 @@
                 <span class="ov-stat-value">{{ calculationSummary.table_count }}</span><span class="ov-stat-label">שולחנות</span>
               </div>
             </div>
+            <p class="status-hint" *ngIf="calculationSummary?.menu_row as row">חושב לפי השורה "{{ row.name }}" בהגדרות{{ row.linked ? ', שהתפריט מקושר אליה' : ', ברירת המחדל לתפריט שלא קושר לשורה' }}.</p>
             <ng-template #calcLoading><p class="status-hint">{{ calculationLoading ? 'מחשב…' : 'החישוב אינו זמין' }}</p></ng-template>
 
             <div class="ov-split" *ngIf="calculationSummary?.settings as calcSettings">

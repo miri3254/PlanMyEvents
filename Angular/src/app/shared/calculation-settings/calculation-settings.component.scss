@@ -11,11 +11,9 @@
 .cs-table { margin: .4rem 0 .9rem; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
 .cs-row { display: grid; align-items: center; gap: .6rem; min-width: 38rem; padding: .4rem .8rem; border-top: 1px solid var(--border); }
 .cs-head { border-top: 0; background: var(--table-header-bg); font-size: .86rem; font-weight: 700; }
-.cs-total { background: var(--primary-tint); font-weight: 700; }
-.waiters .cs-row { grid-template-columns: minmax(8rem, 1.4fr) repeat(3, 1fr); }
-.drinks .cs-row { min-width: 54rem; grid-template-columns: minmax(7rem, 1.4fr) repeat(4, minmax(4.4rem, .8fr)) 6.5rem minmax(9rem, 1.4fr) 2.4rem; }
-.profiles .cs-row { grid-template-columns: minmax(13rem, 2.2fr) repeat(4, 1fr); }
-.garnish .cs-row { min-width: 56rem; grid-template-columns: minmax(11rem, 2fr) 5.5rem 5.5rem 7rem minmax(8rem, 1.2fr) 7rem 2.4rem; }
+.waiters .cs-row { grid-template-columns: minmax(16rem, 2.6fr) repeat(3, minmax(6rem, 1fr)); }
+.drinks .cs-row { grid-template-columns: minmax(8rem, 1fr) 8rem minmax(12rem, 1.8fr) 2.4rem; }
+.garnish .cs-row { min-width: 58rem; grid-template-columns: minmax(10rem, 1.5fr) minmax(11rem, 1.5fr) 4.6rem 5.6rem 5.6rem minmax(7.5rem, 1fr) 6.1rem 2.4rem; }
 
 .meat .cs-row { min-width: 46rem; grid-template-columns: 1.4fr 1fr .8fr 1.6fr 2.4rem; }
 .cs-used { color: var(--muted-foreground); font-size: .9rem; }
@@ -38,6 +36,13 @@
 .cs-item label.wide.text { flex-basis: 24rem; }
 .cs textarea { width: 100%; min-width: 0; resize: vertical; }
 .cs-item-main label:has(select) { flex: 0 1 12rem; }
+.cs-pick { min-width: 0; }
+:host ::ng-deep .cs-pick .p-select, :host ::ng-deep .cs-pick .p-multiselect { width: 100%; min-width: 0; }
+.cs .cs-warn { color: var(--warning-dark); }
+.cs-unlinked { margin: 0 0 .8rem; padding: .55rem .8rem; border: 1px solid var(--primary-border); border-radius: var(--radius-md); background: var(--primary-tint); line-height: 1.5; }
+.cs-item-note { margin: .35rem 0 0; color: var(--muted-foreground); font-size: .9rem; }
+.cs-item-note strong { margin-inline-end: .4rem; color: var(--foreground); }
+.cs-words { flex: 1 1 100%; margin: 0; }
 .cs-item-more { margin-top: .7rem; padding: .8rem; border-radius: var(--radius-md); background: var(--surface-sunken); }
 .cs-item-more > label:not(.wide) { flex: 0 1 14rem; }
 .cs-menus { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem; min-height: var(--control-h); }
@@ -46,6 +51,22 @@
 
 .cs button.cs-remove.cs-remove { display: inline-flex; align-items: center; justify-content: center; width: 2.4rem; min-width: 0; height: var(--control-h-sm); padding: 0; border: 0; background: transparent; color: var(--danger); cursor: pointer; }
 .cs button.cs-link.cs-link { min-height: var(--control-h-sm); padding: 0 .3rem; border: 0; background: transparent; box-shadow: none; color: var(--primary-text); text-decoration: underline; cursor: pointer; }
+.cs h4 { margin: 1.1rem 0 .6rem; font-size: 1rem; }
+.cs-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .9rem; }
+.cs-fields label { display: flex; flex-direction: column; gap: .3rem; }
+.cs-fields label > span { font-size: .88rem; font-weight: 600; }
+.cs-line-head label { display: flex; flex-direction: column; gap: .3rem; }
+.cs-line-head label > span { font-size: .85rem; font-weight: 600; color: var(--muted-foreground); }
+.cs-line-head label.wide { flex: 1 1 14rem; }
+.cs-line-head label.cs-default { flex: 0 0 auto; flex-direction: row; align-items: center; min-height: var(--control-h); font-weight: 600; }
+.cs button.cs-remove.cs-remove:disabled { color: var(--muted-foreground); opacity: .4; cursor: default; }
+.cs-links { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .7rem; }
+.cs-links-title { font-size: .88rem; font-weight: 600; }
+.cs .cs-links select { width: auto; max-width: 16rem; }
+.cs-muted { color: var(--muted-foreground); font-size: .9rem; }
+.cs-chip { display: inline-flex; align-items: center; gap: .3rem; padding-block: .15rem; padding-inline: .7rem .3rem; border: 1px solid var(--primary-border); border-radius: 999px; background: var(--primary-tint); font-size: .9rem; }
+.cs .cs-chip button { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; min-width: 0; height: 1.5rem; min-height: 0; padding: 0; border: 0; background: transparent; box-shadow: none; color: inherit; cursor: pointer; }
+.cs-chip button i { font-size: .7rem; }
 .cs-reset { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .cs-save { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .75rem 1.1rem; border: 1px solid var(--primary-border); border-radius: var(--radius-lg); background: var(--card-bg); box-shadow: var(--shadow-md); }
 .cs-dirty { flex: 1 1 14rem; color: var(--warning-dark); }

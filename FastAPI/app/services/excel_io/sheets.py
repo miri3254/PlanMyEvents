@@ -151,7 +151,8 @@ SHEETS: tuple[Sheet, ...] = (
     Sheet("menus", "תפריטים", "menus", "menu", "התפריטים עצמם. הקטגוריות והמנות ממולאות בגיליונות הבאים.", (
         C("שם התפריט", "name", required=True, example="תפריט בשרי חגיגי"),
         C("כשרות", "kosher_type", "choice", "בשרי", choices=KOSHER, hint="ריק בתפריט חדש = פרווה"),
-        C("סוג חישוב כמויות", "tablecloth_profile", "choice", "אירוע רגיל", choices=MENU_PROFILES),
+        C("סוג חישוב כמויות", "tablecloth_profile", "choice", "אירוע רגיל", choices={}, open_list=True,
+          hint="שם של שורת חישוב מההגדרות: שתייה, לחמניות, מפות, מציות ומלצרים. ריק = שורת ברירת המחדל"),
         C("תפריט מגשים", "is_tray_menu", "bool", "לא"),
         C("מינימום אורחים", "min_guests", "int", 50),
         C("מחיר לסועד", "base_price_per_guest", "number", 180, hint="בתפריט מגשים משאירים ריק"),

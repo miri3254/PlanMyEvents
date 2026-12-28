@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.schemas.calculation import DessertConfigPayload, DessertConfigResponse, DessertPreviewRequest, DessertSetPreview
-from app.schemas.calculation_config import CalculationConfigPayload, CalculationConfigResponse
+from app.schemas.calculation_config import CalculationConfigResponse, CalculationConfigUpdate
 from app.schemas.event import DeliveryNoteTemplateResponse
 from app.schemas.names import RequiredName
 from app.services import delivery_notes, guest_limits, save_checks, stock_timing, tray_tablecloths
@@ -105,8 +105,8 @@ def calculation_config_usage(db: Session = Depends(get_db)):
 
 
 @router.put("/calculations", response_model=CalculationConfigResponse)
-def set_calculation_config(payload: CalculationConfigPayload, db: Session = Depends(get_db)):
-    return EventService(db).save_calculation_config(payload.with_keys())
+def set_calculation_config(payload: CalculationConfigUpdate, db: Session = Depends(get_db)):
+    return EventService(db).save_calculation_config(payload.with_keys(), payload.menu_links)
 
 
 @router.delete("/calculations", response_model=CalculationConfigResponse)

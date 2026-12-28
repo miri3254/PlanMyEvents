@@ -635,22 +635,15 @@ export class DishesComponent implements OnInit, OnDestroy {
           this.messageService.add({ severity: 'info', summary: 'מנה הוסרה', detail: `${dish.name} הוסרה מהאירוע` });
         });
     } else {
-      const quantity = this.calculateDishQuantity(dish);
-      const dishData: EventDishCreate = { dish_id: dish.id, quantity };
+      const dishData: EventDishCreate = { dish_id: dish.id };  // the server counts, by the rounding of Settings
 
       this.eventService.addDishToEvent(this.eventId, dishData)
         .pipe(takeUntil(this.destroy$), catchError(() => EMPTY))
         .subscribe(() => {
           this.selectedDishIds.add(dish.id);
-          this.messageService.add({ severity: 'success', summary: 'מנה נוספה', detail: `${dish.name} נוספה לאירוע (${quantity} מנות)` });
+          this.messageService.add({ severity: 'success', summary: 'מנה נוספה', detail: `${dish.name} נוספה לאירוע` });
         });
     }
-  }
-
-  calculateDishQuantity(dish: Dish): number {
-    if (!this.currentEvent?.guestCount) return 1;
-    const servingSize = dish.servingSize || 1;
-    return Math.ceil(this.currentEvent.guestCount / servingSize);
   }
 
   goBackToEvents(openEventPopup: boolean = false): void {
@@ -1003,6 +996,13 @@ export class DishesComponent implements OnInit, OnDestroy {
   }
 
   /** The Settings number of a ready-made calculation, shown while this dish has none of its own. */
+  /** The product that Settings gives this calculation, used when the dish has none of its own. */
+  presetProduct(rule: { rule_type: string; params?: Record<string, any> | null }): string | null {
+    const id = rule.rule_type === 'workbook' && rule.params ? this.presetOf(rule.params)?.product_id : null;
+    const product = id ? this.products.find(item => item.id === id) : null;
+    return product ? `לפי ההגדרות (${product.name})` : null;
+  }
+
   presetOf(params: Record<string, any>): WorkbookPreset | undefined {
     return this.workbookPresets.find(item => item.key === params['formula_key']);
   }

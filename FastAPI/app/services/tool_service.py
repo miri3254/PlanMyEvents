@@ -12,6 +12,7 @@ from app.models.tool import Tool
 from app.core.enums import AuditAction
 from app.schemas.tool import ToolCreate, ToolUpdate, ToolResponse
 from app.services.table_setting_service import TableSettingService
+from app.services.calculation_config import CalculationConfigService
 from app.services.usage_service import UsageService, bulk_delete_message, ensure_unused
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
@@ -131,6 +132,7 @@ class ToolService:
             return changed
 
         moved += TableSettingService(self.db).repoint_tool(source_id, target_id)
+        moved += CalculationConfigService(self.db).repoint_tool(source_id, target_id)
         for settings in self.db.query(EventCalculationSettings).filter(EventCalculationSettings.event_tool_set_items.isnot(None)):
             items = [dict(row) for row in settings.event_tool_set_items or []]
             if repoint(items, ("tool_id",)):

@@ -18,6 +18,7 @@ from app.models.calculation import (
 from app.models.dish import Dish, DishIngredient, ServingDish
 from app.models.event import Event, EventDish, EventTraySelection
 from app.models.menu import MenuCategory, MenuTemplate
+from app.services.calculation_config import CalculationConfigService
 from app.services.dessert_service import DessertService
 from app.services.table_setting_service import TableSettingService
 from app.utils.errors import ConflictError
@@ -67,14 +68,28 @@ class UsageService:
         events = self._open_events().filter(Event.id.in_(rolls)).all() if rolls else []
         desserts = [i["name"] for i in DessertService(self.db).get_config()["items"] if i.get("product_id") == product_id]
         return [p for p in (self._part(self._dish_names(ids), "מנה", "מנות"), self._event_part(events),
-                            self._part(desserts, "קינוח בהגדרות", "קינוחים בהגדרות")) if p]
+                            self._part(desserts, "קינוח בהגדרות", "קינוחים בהגדרות"),
+                            *self._settings_parts("product_id", product_id)) if p]
+
+    def _settings_parts(self, field: str, value: int) -> list[str | None]:
+        """The rows of Settings (services/settings_links.py) that point at this product, tool, dish or menu."""
+        config = CalculationConfigService(self.db).get()
+
+        def names(rows) -> list[str]:
+            return [row["name"] for row in rows if row.get(field) == value or value in (row.get(field + "s") or [])]
+
+        breads = [{"name": name, **config[section]} for section, name in (("rolls", "לחמניות"), ("crackers", "מציות"))]
+        return [self._part(names(config["fixed_items"]), "פריט קבוע בהגדרות", "פריטים קבועים בהגדרות"),
+                self._part(names(config["garnishes"]), "תוספת בהגדרות", "תוספות וסלטים בהגדרות"),
+                self._part(names(config["drinks"]["items"]), "משקה בהגדרות", "משקאות בהגדרות"),
+                self._part(names(breads), "שורה בהגדרות", "שורות בהגדרות")]
 
     def dish(self, dish_id: int) -> list[str]:
         events = self._open_events().filter(or_(
             Event.id.in_(self.db.query(EventDish.event_id).filter(EventDish.dish_id == dish_id)),
             Event.id.in_(self.db.query(EventTraySelection.event_id).filter(EventTraySelection.dish_id == dish_id)),
         )).all()
-        return [p for p in (self._event_part(events),) if p]
+        return [p for p in (self._event_part(events), *self._settings_parts("dish_id", dish_id)) if p]
 
     def tool(self, tool_id: int) -> list[str]:
         kits = [t.name for t in self.db.query(ServingTemplate).join(ServingTemplateItem).filter(
@@ -98,12 +113,13 @@ class UsageService:
             self._part(self._dish_names(dish_ids), "מנה", "מנות"),
             self._part(settings_sets, "סט כלים לסועד", "סטים של כלים לסועד"),
             self._event_part(events),
+            *self._settings_parts("tool_id", tool_id),
         ) if p]
 
     def menu(self, template: MenuTemplate) -> list[str]:
         # events.menu_type holds the menu's name (or its older menu_type key)
         events = self._open_events().filter(Event.menu_type.in_([template.name, template.menu_type])).all()
-        return [p for p in (self._event_part(events),) if p]
+        return [p for p in (self._event_part(events), *self._settings_parts("menu_id", template.id)) if p]
 
     def categories(self, category_ids: Iterable[int]) -> list[str]:
         ids = list(category_ids)
