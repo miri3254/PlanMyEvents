@@ -159,7 +159,7 @@ def test_the_final_price_is_locked_when_the_event_ended(client):
 
 # ── 2 and 6. files: restore and upgrade ───────────────────────────────
 
-HEAD, OLD = "c9d0e1f2a3b5", "a1b2c3d4e5f6"
+HEAD, OLD = "d0e1f2a3b4c6", "a1b2c3d4e5f6"
 
 
 def _new_file(path, revision=HEAD, names=("קמח",)):

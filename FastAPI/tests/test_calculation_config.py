@@ -397,3 +397,42 @@ def test_food_cost_of_a_regular_menu_stays_per_guest(db):
     e = event(db, 100)
     _dish(db, e, "אורז", base_price=10)
     assert _summary(db, e).production_cost == 1000
+
+
+def test_portions_per_guest_on_a_sweet_table(db):
+    """User 2026-12-28: a number in Settings, and another one for a single event. 3 = the workbook."""
+    e = event(db, 90, "שולחן מתוק")
+    _dish(db, e, "אורז", base_price=10)
+    pie, _ = _dish(db, e, "פשטידת בצל")
+    s = _summary(db, e, dish_order_quantities={str(pie.id): 20})
+    assert s.portions_per_guest == {"kind": "sweet", "value": 3, "default": 3, "typed": False}
+    assert _row(s, "אורז").quantity == 30
+    _save(db, lambda c: c["portions"].update(sweet=4))
+    assert _row(_summary(db, e), "אורז").quantity == 40
+    s = _summary(db, e, portions_per_guest=6, dish_order_quantities={str(pie.id): 20})
+    assert (_row(s, "אורז").quantity, _row(s, "פשטידת בצל").quantity, s.production_cost) == (60, 20, 600)
+    assert s.portions_per_guest["typed"] and s.portions_per_guest["default"] == 4
+    assert _row(_summary(db, e, portions_per_guest=None), "אורז").quantity == 40
+
+
+def test_portions_per_guest_of_trays(db):
+    menu, category = _menu(db, is_tray_menu=True)
+    category.tray_quantity = 12
+    e = event(db, 50, "בדיקה")
+    first, _ = _dish(db, e, "בורקס", category)
+    _dish(db, e, "טורטיה", category)
+    s = _summary(db, e)
+    row = _row(s, "בורקס")
+    assert s.portions_per_guest["value"] == 3 and row.quantity == 75 and row.details["suggested_trays"] == 7
+    assert _row(_summary(db, e, portions_per_guest=5), "בורקס").quantity == 125
+    _save(db, lambda c: c["portions"].update(tray=0))
+    assert _row(_summary(db, e), "טורטיה").quantity == 125  # the event's own number stays
+    # A number of trays that was set wins, and the other dishes keep their part.
+    EventService(db).set_dish_trays(e.id, first.id, 4)
+    db.refresh(e)
+    s = _summary(db, e)
+    assert (_row(s, "בורקס").quantity, _row(s, "טורטיה").quantity) == (48, 125)
+
+
+def test_regular_menus_have_no_portions_per_guest(db):
+    assert _summary(db, event(db, 50)).portions_per_guest is None

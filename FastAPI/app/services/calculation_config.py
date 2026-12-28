@@ -47,6 +47,8 @@ _SET_MENUS = ("regular", "shabbat")
 _PERSONAL = ("צלחת שקופה פשוטה + מזלג פשוט", "", "צלחת פשוטה + מזלג פשוט")
 _BOTTLE = lambda sweet: _profiles(9, sweet, 8, 8)  # noqa: E731
 
+SWEET_LIST_PORTIONS = 3
+
 DEFAULTS: dict = {
     "tables": {"guests_per_table": 8, "sweet_share": 0.5},
     "waiters": {"regular": {"guests": 50, "disposable": 2, "real": 3}, "shabbat": {"guests": 70, "disposable": 3, "real": 4}},
@@ -77,6 +79,9 @@ DEFAULTS: dict = {
         {"key": "cholent", "name": "צ'ולנט / תפו\"א פיקנטי", "keywords": "צולנט, צונט, חמין, תפו פיקנט", "portions_per_unit": 3},
         {"key": "rice", "name": "אורז", "keywords": "אורז", "portions_per_unit": 3},
     ],
+    # How many portions one guest eats. The amounts of "sweet_dishes" are built for SWEET_LIST_PORTIONS (the
+    # workbook: 1 first + 2 last), so another number scales them all. Trays: 3 by the user (not in the workbook), 0 = off.
+    "portions": {"sweet": 3, "tray": 3},
     "garnishes": [
         *[_garnish(key, name, factor, 8, unit, "תוספות ורטבים") for key, name, factor, unit in [
             ("pecan", "פקאן", 60, "גרם"), ("gala", "געלה", 55, "גרם"), ("cranberry_almond", "חמוציות ושקדים", 35, "גרם"),

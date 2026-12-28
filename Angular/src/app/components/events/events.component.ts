@@ -1242,6 +1242,12 @@ export class EventsComponent implements OnInit, OnDestroy {
     this.saveCalculationSettings();
   }
 
+  /** Portions for each guest of a sweet table or a tray event; empty = the number of Settings. */
+  setPortions(value: string | null): void {
+    this.calculationSummary!.settings!.portions_per_guest = Number(value) > 0 ? Number(value) : null;
+    this.saveCalculationSettings();
+  }
+
   /** Another table setting for this event only; null = back to the menu's. */
   saveTableSetting(choice: EventTableSetting | null): void {
     this.calculationSummary!.settings!.table_setting = choice;

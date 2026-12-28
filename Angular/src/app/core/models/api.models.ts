@@ -775,6 +775,7 @@ export interface EventCalculationSettings {
   desserts_enabled?: boolean;           // קינוחים; הבחירה והמחיר ב-EventCalculationSummary.desserts
   other_drinks?: OtherDrink[] | null;   // שתייה אחרת
   dish_order_quantities?: Record<string, number | null> | null; // כמות להזמנה ידנית (פשטידות בשולחן מתוק)
+  portions_per_guest?: number | null;                           // מנות לאדם באירוע הזה; null = לפי ההגדרות
   full_setting?: boolean | null;                                // שולחן מתוק: עריכה לכל הסועדים, בתוספת תשלום לשולחן
   quantity_overrides?: Record<string, number | null> | null;    // כמות שהוזנה באירוע במקום החישוב, לפי override_key
   extra_products?: ExtraProduct[] | null;                       // מוצרים שנוספו לאירוע
@@ -861,6 +862,7 @@ export interface AssemblyText { key: string; keywords: string; text: string; }
 export interface SettingPrice { price: number | null; per: number | null; }
 export interface CalculationConfig {
   tables: { guests_per_table: number | null; sweet_share: number | null };
+  portions: { sweet: number | null; tray: number | null };   // מנות לאדם; במגשים 0 = לא מחושב
   waiters: { regular: WaiterRule; shabbat: WaiterRule };
   drinks: { items: DrinkRule[]; multipliers: ProfileAmounts };
   tablecloths: { portions_per_cloth: ProfileAmounts; multipliers: ProfileAmounts; spare_per: number | null };
@@ -954,6 +956,8 @@ export interface EventDessertsUpdate {
 export interface EventCalculationSummary {
   desserts?: EventDessertsSummary | null;
   table_setting?: EventTableSettingView | null;
+  /** Sweet table and tray menus only. */
+  portions_per_guest?: { kind: 'sweet' | 'tray'; value: number; default: number; typed: boolean } | null;
   event_id: number;
   event_name: string;
   settings?: EventCalculationSettings;

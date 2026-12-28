@@ -497,6 +497,7 @@ class EventService:
                 "other_drinks": calc_settings.other_drinks,
                 "dish_order_quantities": calc_settings.dish_order_quantities,
                 "full_setting": calc_settings.full_setting,
+                "portions_per_guest": calc_settings.portions_per_guest,
                 "table_setting": calc_settings.table_setting,
                 "quantity_overrides": calc_settings.quantity_overrides,
                 "extra_products": calc_settings.extra_products,
@@ -731,6 +732,9 @@ class EventService:
 
         if menu_changed:
             self._replace_dishes_after_menu_change(event)
+            settings = self.calculations.get_settings(event.id, create=False)
+            if settings:
+                settings.portions_per_guest = None  # typed for the previous kind of menu
         if menu_changed and not self._is_status(event, EventStatus.APPROVED):
             # Approved events keep their approved prices (user decision Q046).
             template = self.menu_repo.get_template_by_type(str(event.menu_type))

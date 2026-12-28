@@ -37,6 +37,8 @@ class EventCalculationSettings(BaseModel):
     other_drinks = Column(JSON, nullable=True)
     # {"<dish_id>": quantity}: manual order quantity (sweet-table pies default to 0), user 2026-12-07
     dish_order_quantities = Column(JSON, nullable=True)
+    # Sweet table and tray menus: portions for each guest in this event; null = the Settings number
+    portions_per_guest = Column(Float, nullable=True)
     # Sweet table: set a place for every guest, for an extra price per table (Settings)
     full_setting = Column(Boolean, nullable=True)
     # The table setting of this event only: {"group", "kind_id", "items"}; null = by the menu (table_setting_service.py)

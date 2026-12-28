@@ -48,6 +48,7 @@ class EventCalculationSettingsBase(BaseModel):
     other_drinks: Optional[list[dict[str, Any]]] = None  # [{"name", "quantity", "notes"}]
     dish_order_quantities: Optional[dict[str, Optional[Annotated[float, Field(ge=0, le=1_000_000)]]]] = None  # {"<dish_id>": quantity}
     table_setting: Optional[EventTableSetting] = None  # null = by the menu
+    portions_per_guest: Optional[float] = Field(None, gt=0, le=50)  # sweet table and trays; null = Settings
     full_setting: Optional[bool] = None  # sweet table: a place for every guest, charged per table
     quantity_overrides: Optional[dict[str, Optional[Annotated[float, Field(ge=0, le=1_000_000)]]]] = None  # {"<override_key>": quantity}
     extra_products: Optional[list[ExtraProduct]] = Field(None, max_length=100)
@@ -223,6 +224,7 @@ class EventCalculationSummary(BaseModel):
     fee_percent: float = 0  # of Settings, when the event has no percent of its own
     drink_options: list[dict[str, str]] = []  # [{"key", "name"}] the drinks of Settings
     fixed_items: list[FixedItemRow] = []
+    portions_per_guest: Optional[dict[str, Any]] = None  # {"kind", "value", "default", "typed"}; null = a regular menu
     table_setting: Optional[dict[str, Any]] = None  # the set this event uses, and where it comes from
     desserts: Optional[EventDessertsSummary] = None
     product_requirements: list[CalculationRequirement] = []
