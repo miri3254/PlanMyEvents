@@ -86,6 +86,7 @@ class Garnish(Strict):
     unit: RequiredName = Field(max_length=30)
     group: RequiredName = Field(max_length=100)
     audience_fraction: float = Field(1, ge=0, le=1)
+    product_id: Optional[int] = None  # the product that is used up, unless the dish names another one
 
 
 class MeatKind(Strict):
@@ -158,15 +159,24 @@ class FixedItem(Strict):
     basis: Literal["event", "table", "waiter", "guest", "beyond_setting"] = "event"
     per: Positive = 1
     menus: list[FixedMenu] = []  # empty = every menu
-    keywords: str = Field("", max_length=300)  # only when such a dish is served
+    menu_ids: list[int] = Field(default_factory=list, max_length=500)  # only these menus; replaces the kinds above
+    dish_ids: list[int] = Field(default_factory=list, max_length=2000)  # only when one of these dishes is served
+    keywords: str = Field("", max_length=300)  # or when a dish with such a name is served
     kosher: list[str] = Field(default_factory=list, max_length=3)
-    product_id: Optional[int] = None
+    product_id: Optional[int] = None  # a stock product, or a tool; never both
+    tool_id: Optional[int] = None
     notes: str = Field("", max_length=300)
 
     @field_validator("unit")
     @classmethod
     def _unit(cls, value: str) -> str:
         return value.strip() or "יחידות"
+
+    @model_validator(mode="after")
+    def _one_link(self):
+        if self.product_id and self.tool_id:
+            raise ValueError(f"'{self.name}': אפשר לקשר למוצר או לכלי, לא לשניהם")
+        return self
 
 
 class CalculationConfigPayload(Strict):

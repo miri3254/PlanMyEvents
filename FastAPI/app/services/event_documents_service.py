@@ -506,7 +506,9 @@ class EventDocumentsService:
             meal_ctx = self._context(meal) if meal is not event else ctx
             rows = [self._row(r) for r in self._reqs(meal_ctx, "tool") if _get(r, "is_reusable")]
             per_event, per_waiter = self._waiter_tools(meal, meal_ctx)
-            groups.append((self._meal_label(meal), [(n, q, u, "") for n, q, u in rows + per_event + per_waiter]))
+            counted = {row[0] for row in rows}  # a waiter's tool that is linked to a tool is already among them
+            waiters = [row for row in per_event + per_waiter if row[0] not in counted]
+            groups.append((self._meal_label(meal), [(n, q, u, "") for n, q, u in rows + waiters]))
         fixed = [(name, "", "", "") for name in driver_lines(self.db, "driver_return_fixed")]
         headers, widths = ["פריט", "יצא", "יחידה", "חזר בפועל"], [8, 2, 3, 3]
         table = (B.grouped_table(headers, [*groups, ("בכל משלוח", fixed)], widths) if len(meals) > 1

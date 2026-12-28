@@ -664,7 +664,7 @@
                 <strong *ngIf="rule.rule_type === 'workbook'; else ruleType">חישוב מוכן</strong>
                 <ng-template #ruleType><select [(ngModel)]="rule.rule_type" (ngModelChange)="ruleTypeChanged(rule)" aria-label="סוג החישוב"><option value="salad_garnish">תוספת לסלט</option><option value="meat">בשר</option><option value="custom_product">מוצר מותאם</option></select></ng-template>
                 <input pInputText [(ngModel)]="rule.name" (ngModelChange)="autosaveRule(rule)" placeholder="שם החישוב / המוצר">
-                <select [(ngModel)]="rule.product_id" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">ללא מוצר</option><option *ngFor="let product of products" [ngValue]="product.id">{{ product.name }}</option></select>
+                <select [(ngModel)]="rule.product_id" (ngModelChange)="autosaveRule(rule)" aria-label="המוצר שיורד מהמלאי"><option [ngValue]="undefined">{{ presetProduct(rule) || 'ללא מוצר' }}</option><option *ngFor="let product of products" [ngValue]="product.id">{{ product.name }}</option></select>
                 <select [(ngModel)]="rule.replaces_ingredient_product_id" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">לא מחליף מרכיב</option><option *ngFor="let product of products" [ngValue]="product.id">מחליף: {{ product.name }}</option></select>
                 <label><input type="checkbox" [(ngModel)]="rule.is_active" (ngModelChange)="autosaveRule(rule)"> פעיל</label>
                 <button type="button" class="link-btn" (click)="deleteDishCalculationRule(rule)">מחיקה</button>

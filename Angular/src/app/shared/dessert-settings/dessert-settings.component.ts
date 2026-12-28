@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { EMPTY, Subject, catchError, debounceTime, switchMap, takeUntil } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -19,7 +20,7 @@ import { DessertConfig, DessertItem, DessertPricingMode, DessertSet, DessertSetI
 @Component({
   selector: 'app-dessert-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, ButtonModule, InputNumberModule, InputTextModule, SelectModule],
+  imports: [CommonModule, FormsModule, ButtonModule, InputNumberModule, InputTextModule, RouterLink, SelectModule],
   template: `
   <div class="ds" dir="rtl">
     <p *ngIf="!config && !loadFailed">טוען...</p>
@@ -66,14 +67,14 @@ import { DessertConfig, DessertItem, DessertPricingMode, DessertSet, DessertSetI
 
       <section class="ds-card">
         <h3>רשימת הקינוחים</h3>
-        <p class="ds-hint">העלות שלך נלקחת ממחיר המוצר במלאי ונכנסת לרווח המוערך. היא לא משנה את המחיר ללקוח.</p>
-        <p *ngIf="!config.items.length">אין קינוחים ברשימה. אפשר להוסיף בשורה שלמטה.</p>
+        <p class="ds-hint">כל קינוח הוא מוצר מהמלאי. הכמות באירוע יורדת מהמוצר ונכנסת לרשימת הקניות. העלות שלך נלקחת ממחיר המוצר במלאי ונכנסת לרווח המוערך. היא לא משנה את המחיר ללקוח.</p>
+        <p *ngIf="!config.items.length">אין קינוחים ברשימה. בוחרים מוצר בשורה שלמטה.</p>
         <div class="ds-item" *ngFor="let item of config.items; let i = index">
-          <label class="ds-field ds-name"><span>שם</span>
-            <input pInputText maxlength="255" [(ngModel)]="item.name" (ngModelChange)="changed()"></label>
-          <label class="ds-field ds-product"><span>מוצר במלאי</span>
-            <p-select [options]="products" optionLabel="name" optionValue="id" [(ngModel)]="item.product_id" (ngModelChange)="changed()"
-              [filter]="true" filterBy="name" [showClear]="true" placeholder="לפי השם" emptyFilterMessage="לא נמצא מוצר" appendTo="body"></p-select></label>
+          <label class="ds-field ds-product"><span>מוצר מהמלאי</span>
+            <p-select [options]="optionsFor(item)" optionLabel="name" optionValue="id" [ngModel]="item.product_id" (ngModelChange)="link(item, $event)"
+              [filter]="true" filterBy="name" placeholder="בחירת מוצר" emptyFilterMessage="לא נמצא מוצר" emptyMessage="אין עדיין מוצרים" appendTo="body" [ariaLabel]="'המוצר של ' + item.name"></p-select>
+            <small class="ds-unlinked" *ngIf="!item.product_id"><strong>{{ item.name }}</strong> לא מקושר למוצר: לא יורד מהמלאי ולא נכנס לעלות</small>
+            <small class="ds-unlinked" *ngIf="stockProblem(item) as problem">{{ problem }}</small></label>
           <label class="ds-field" *ngIf="hasOwnAmounts"><span>כמות משלו לסועד</span>
             <p-inputNumber [(ngModel)]="item.units_per_guest" (ngModelChange)="changed()" [min]="0" [max]="100" [maxFractionDigits]="3"
               placeholder="חלק שווה" inputStyleClass="ds-number"></p-inputNumber></label>
@@ -83,9 +84,10 @@ import { DessertConfig, DessertItem, DessertPricingMode, DessertSet, DessertSetI
           <p-button icon="pi pi-trash" severity="danger" [text]="true" [ariaLabel]="'הסרת ' + item.name" (onClick)="remove(i)"></p-button>
         </div>
         <div class="ds-add">
-          <input pInputText maxlength="255" placeholder="שם של קינוח חדש" aria-label="שם של קינוח חדש" [(ngModel)]="newName"
-            (keyup.enter)="add(); $event.preventDefault()">
-          <p-button label="הוספה" icon="pi pi-plus" [outlined]="true" [disabled]="!newName.trim()" (onClick)="add()"></p-button>
+          <label class="ds-field ds-product"><span>הוספת קינוח מהמלאי</span>
+            <p-select [options]="freeProducts" optionLabel="name" optionValue="id" [(ngModel)]="newProduct" (ngModelChange)="add()" [filter]="true" filterBy="name"
+              placeholder="בחירת מוצר" emptyFilterMessage="לא נמצא מוצר" emptyMessage="אין מוצרים להוספה" appendTo="body" ariaLabel="הוספת קינוח מהמלאי"></p-select>
+            <small>קינוח שלא ברשימה מוסיפים קודם במסך <a routerLink="/products">המוצרים</a>, ביחידת מידה "יחידות".</small></label>
         </div>
       </section>
 
@@ -146,7 +148,8 @@ import { DessertConfig, DessertItem, DessertPricingMode, DessertSet, DessertSetI
     .ds-guests input { width: 4.6rem; padding-inline: .4rem; text-align: center; }
     .ds-quantity { font-size: 1.05rem; }
     .ds-item { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; padding: .6rem 0; border-top: 1px solid var(--border); }
-    .ds-name, .ds-product { flex: 1 1 11rem; min-width: 0; }
+    .ds-product { flex: 1 1 18rem; max-width: 26rem; min-width: 0; }
+    .ds small.ds-unlinked { color: var(--warning-dark); }
     .ds-add { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding-top: .9rem; border-top: 1px dashed var(--border); }
     .ds-save { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .75rem 1.1rem;
       border: 1px solid var(--primary-border); border-radius: var(--radius-lg); background: var(--card-bg); box-shadow: var(--shadow-md); }
@@ -168,8 +171,9 @@ export class DessertSettingsComponent implements OnInit, OnDestroy {
   config: DessertConfig | null = null;
   /** The set that is open for editing; one of config.sets. */
   current: DessertSet | null = null;
-  products: { id: number; name: string }[] = [];
-  newName = '';
+  products: { id: number; name: string; unit: string }[] = [];
+  freeProducts: { id: number; name: string; unit: string }[] = []; // not a dessert yet
+  newProduct: number | null = null;
   dirty = false;
   saving = false;
   loadFailed = false;
@@ -208,7 +212,8 @@ export class DessertSettingsComponent implements OnInit, OnDestroy {
     ).subscribe(preview => { this.preview = preview; this.cdr.markForCheck(); });
     this.load();
     this.productService.getProducts({ limit: 200 } as any).pipe(takeUntil(this.destroy$)).subscribe({
-      next: page => { this.products = page.items.map(({ id, name }) => ({ id, name })); this.cdr.markForCheck(); },
+      next: page => { this.products = page.items.map(({ id, name, unit }) => ({ id, name, unit: unit || 'יחידות' }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'he')); this.refreshFree(); this.cdr.markForCheck(); },
       error: () => this.messages.add({ severity: 'warn', summary: 'רשימת המוצרים לא נטענה' }),
     });
   }
@@ -218,7 +223,6 @@ export class DessertSettingsComponent implements OnInit, OnDestroy {
     this.desserts.getConfig().pipe(takeUntil(this.destroy$)).subscribe({
       next: config => {
         this.apply(config);
-        this.newName = '';
         this.cdr.markForCheck();
       },
       error: () => { this.loadFailed = !this.config; this.cdr.markForCheck(); },
@@ -231,11 +235,13 @@ export class DessertSettingsComponent implements OnInit, OnDestroy {
     this.current = open || config.sets.find(set => set.is_default) || config.sets[0] || null;
     this.hasOwnAmounts = config.items.some(item => item.units_per_guest != null);
     this.dirty = false;
+    this.refreshFree();
     this.refreshPreview();
   }
 
   changed(): void {
     this.dirty = true;
+    this.refreshFree();
     this.refreshPreview();
   }
 
@@ -288,18 +294,44 @@ export class DessertSettingsComponent implements OnInit, OnDestroy {
   }
 
   // ── the list ──
-  add(): void {
-    const name = this.newName.trim();
-    if (!name || !this.config) return;
-    if (this.config.items.some(item => item.name.trim() === name)) {
-      this.messages.add({ severity: 'warn', summary: 'הקינוח כבר ברשימה', detail: name });
-      return;
+  /** A product can be one dessert only. */
+  private refreshFree(): void {
+    const taken = new Set((this.config?.items || []).map(item => item.product_id));
+    this.freeProducts = this.products.filter(product => !taken.has(product.id));
+    this.options.clear();
+  }
+
+  private readonly options = new Map<DessertItem, { id: number; name: string }[]>();
+  optionsFor(item: DessertItem): { id: number; name: string }[] {
+    let options = this.options.get(item);
+    if (!options) {
+      const own = this.products.find(product => product.id === item.product_id);
+      this.options.set(item, options = own ? [own, ...this.freeProducts] : this.freeProducts);
     }
-    const item: DessertItem = { id: --this.newId, name, product_id: null, units_per_guest: null, client_price: 0, is_default: true };
+    return options;
+  }
+
+  link(item: DessertItem, productId: number | null): void {
+    const product = this.products.find(row => row.id === productId);
+    if (!product) return;
+    item.product_id = product.id;
+    item.name = product.name;
+    this.changed();
+  }
+
+  stockProblem(item: DessertItem): string | null {
+    const unit = this.products.find(row => row.id === item.product_id)?.unit;
+    return !unit || unit === 'יחידות' ? null : `במלאי המוצר נמדד ב"${unit}". קינוחים נספרים ביחידות, ולכן הכמות והעלות לא ייכנסו.`;
+  }
+
+  add(): void {
+    const product = this.products.find(row => row.id === this.newProduct);
+    if (!product || !this.config) return;
+    const item: DessertItem = { id: --this.newId, name: product.name, product_id: product.id, units_per_guest: null, client_price: 0, is_default: true };
     this.config.items.push(item);
     this.current?.items.push({ dessert_id: item.id!, percent: null }); // joins the set that is open
-    this.newName = '';
     this.changed();
+    setTimeout(() => { this.newProduct = null; this.cdr.markForCheck(); }); // the list closes first
   }
 
   remove(index: number): void {
@@ -320,8 +352,6 @@ export class DessertSettingsComponent implements OnInit, OnDestroy {
 
   save(): void {
     if (!this.config || this.saving) return;
-    this.add(); // a name typed but not yet added is not lost
-    if (this.newName.trim()) return;
     if (this.config.items.some(item => !item.name.trim())) {
       this.messages.add({ severity: 'warn', summary: 'יש קינוח בלי שם' });
       return;

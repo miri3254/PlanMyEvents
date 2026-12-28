@@ -996,6 +996,13 @@ export class DishesComponent implements OnInit, OnDestroy {
   }
 
   /** The Settings number of a ready-made calculation, shown while this dish has none of its own. */
+  /** The product that Settings gives this calculation, used when the dish has none of its own. */
+  presetProduct(rule: { rule_type: string; params?: Record<string, any> | null }): string | null {
+    const id = rule.rule_type === 'workbook' && rule.params ? this.presetOf(rule.params)?.product_id : null;
+    const product = id ? this.products.find(item => item.id === id) : null;
+    return product ? `לפי ההגדרות (${product.name})` : null;
+  }
+
   presetOf(params: Record<string, any>): WorkbookPreset | undefined {
     return this.workbookPresets.find(item => item.key === params['formula_key']);
   }

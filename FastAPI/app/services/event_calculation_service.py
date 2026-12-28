@@ -40,7 +40,7 @@ from app.services.table_setting_service import TableSettingService
 from app.services import tray_tablecloths
 from app.services.tablecloth_rules import calculate_tablecloths, LEGACY_PROFILES
 from app.services.roll_rules import calculate_rolls
-from app.services.workbook_rules import UNIT_SCALE, calculate_preset, clearing_fee, clearing_rate, presets, vat_multiplier
+from app.services.workbook_rules import calculate_preset, clearing_fee, clearing_rate, presets, vat_multiplier
 from app.repositories.menu_repo import MenuRepository
 from app.models.tool import Tool
 from app.utils.errors import AppException
@@ -90,8 +90,6 @@ def tray_value(tray: EventTraySelection, field: str):
     mapping = next((m for m in category.dish_mappings if m.dish_id == tray.dish_id and not m.is_deleted), None)
     value = getattr(mapping, field, None) if mapping else None
     return value if value is not None else getattr(category, field, None)
-
-KNOWN_UNITS = {unit.value for unit in UnitType} | set(UNIT_SCALE)
 
 
 class EventCalculationService:
@@ -264,6 +262,7 @@ class EventCalculationService:
         tool_requirements.extend(self._calculate_tablecloths(event, settings, trace, warnings))
         tool_requirements.extend(self._calculate_event_tool_set_tools(event, settings, trace))
         tool_requirements.extend(self._manual_tools(event, trace))
+        tool_requirements.extend(self._calculate_fixed_tools(event, warnings))
         charges.extend(self._calculate_credit_card_fee(event, settings, trace))
 
         product_requirements.extend(self._calculate_dish_orders(event, settings, trace))
@@ -482,14 +481,16 @@ class EventCalculationService:
             return set()
         rows = (
             self.db.query(DishCalculationRule.dish_id, DishCalculationRule.product_id,
-                          DishCalculationRule.replaces_ingredient_product_id)
+                          DishCalculationRule.replaces_ingredient_product_id, DishCalculationRule.params)
             .filter(DishCalculationRule.dish_id.in_(dish_ids))
             .filter(DishCalculationRule.is_active == True)  # noqa: E712
             .all()
         )
         covered: set[tuple[int, int]] = set()
-        for dish_id, product_id, replaced_id in rows:
-            for pid in (product_id, replaced_id):
+        catalogue = presets(self.config(event))
+        for dish_id, product_id, replaced_id, params in rows:
+            from_settings = catalogue.get((params or {}).get("formula_key")) or {}
+            for pid in (product_id or from_settings.get("product_id"), replaced_id):
                 if pid:
                     covered.add((int(dish_id), int(pid)))
         return covered
@@ -934,7 +935,8 @@ class EventCalculationService:
                     if not unit:
                         warnings.append(f"{dish.name} — {rule.name}: חסרה יחידת מידה במקור; יש להגדיר יחידה לפני שימוש במלאי")
                         continue
-                    item = self._product_req('workbook', rule.name or catalogue[key]['name'], qty, unit, formula, raw, rule.product_id)
+                    item = self._product_req('workbook', rule.name or catalogue[key]['name'], qty, unit, formula, raw,
+                                             rule.product_id or catalogue[key].get('product_id'))
                     item.details = {'source_sheet': catalogue[key]['sheet'], 'source_cell': catalogue[key]['cell'], 'formula_key': key, 'dish_id': dish.id}
                     result.append(item)
                 elif rule.rule_type == "salad_garnish":
@@ -972,7 +974,7 @@ class EventCalculationService:
         if kind:
             portions, unit = kind["portions_per_unit"], kind["unit"]
             raw, formula = guests / number(portions), f"סועדים / {text(portions)} {unit}"
-            if unit in UNIT_SCALE:
+            if self.conversions.is_measured(unit):
                 return float(raw), unit, formula  # weight and volume may be a part of a unit
             how = config["rounding"].get("meat", "up")
             return rounded(raw, how), unit, f"{formula}, {ROUND_LABELS[how]}"
@@ -1124,16 +1126,22 @@ class EventCalculationService:
         menu = "tray" if template and template.is_tray_menu else "shabbat" if profile.startswith("shabbat") else profile
         kosher = (template.kosher_type if template else "") or ""
         names = [ed.dish.name for ed in event.dishes if ed.dish]
+        dish_ids = {ed.dish_id for ed in event.dishes}
         guests = max(0, event.guest_count or 0)
         counts = {"event": 1, "table": self.table_count(event), "waiter": self.waiter_count(event), "guest": guests,
                   "beyond_setting": max(0, guests - self._place_setting_count(event))}
         rows = []
         for item in self.config(event)["fixed_items"]:
-            if item.get("menus") and menu not in item["menus"]:
+            if item.get("menu_ids"):
+                if not template or template.id not in item["menu_ids"]:
+                    continue
+            elif item.get("menus") and menu not in item["menus"]:
                 continue
             if item.get("kosher") and kosher not in item["kosher"]:
                 continue
-            if (item.get("keywords") or "").strip() and not any(matches(item["keywords"], name) for name in names):
+            words = (item.get("keywords") or "").strip()
+            if (words or item.get("dish_ids")) and not (
+                    dish_ids & set(item.get("dish_ids") or []) or any(matches(words, name) for name in names)):
                 continue
             basis, per = item.get("basis") or "event", float(item.get("per") or 1)
             quantity = fixed_quantity(item, counts[basis])
@@ -1147,14 +1155,41 @@ class EventCalculationService:
 
     def _calculate_fixed_items(self, event) -> list[CalculationRequirement]:
         """The extras are supplies that are used up, so they are always listed. The waiters' tools and the
-        spare are listed here only when they are linked to a stock product."""
+        spare are listed here only when they are linked to a stock product; an item that is linked to a tool
+        is counted with the tools (_calculate_fixed_tools)."""
         result = []
         for item, quantity, label in self._fixed_rows(event):
+            if item.get("tool_id"):
+                continue
             if item["group"] != "extras" and not item.get("product_id"):
                 continue
-            row = self._product_req("fixed_item", item["name"], quantity, item.get("unit") or "יחידות", label, quantity, item.get("product_id"))
+            unit = item.get("unit") or "יחידות"
+            product = self.db.get(Product, item["product_id"]) if item.get("product_id") else None
+            if product and unit == UnitType.BUNDLE.value and product.unit == UnitType.UNIT and (product.package_quantity or 0) > 1:
+                quantity, unit = quantity * product.package_quantity, UnitType.UNIT.value
+                label = f"{label}, {product.package_quantity:g} בחבילה"
+            row = self._product_req("fixed_item", item["name"], quantity, unit, label, quantity, item.get("product_id"))
             row.details = {"fixed_group": item["group"], "notes": item.get("notes") or ""}
             result.append(row)
+        return result
+
+    def _calculate_fixed_tools(self, event, warnings) -> list[CalculationRequirement]:
+        """Fixed items that are tools (user 2026-12-28): a real one is reserved for the date and comes back,
+        a disposable one costs money and leaves the stock. A quantity in packages becomes single units."""
+        rows = [row for row in self._fixed_rows(event) if row[0].get("tool_id")]
+        tools = {t.id: t for t in self.db.query(Tool).filter(Tool.id.in_([item["tool_id"] for item, _, _ in rows]))} if rows else {}
+        result = []
+        for item, quantity, label in rows:
+            tool = tools.get(item["tool_id"])
+            if not tool:
+                continue
+            if item.get("unit") == UnitType.BUNDLE.value:
+                if (tool.package_quantity or 1) > 1:
+                    quantity, label = quantity * tool.package_quantity, f"{label}, {tool.package_quantity} בחבילה"
+                else:
+                    warnings.append(f"{tool.name}: לא הוגדר בכרטיס הכלי כמה יחידות יש בחבילה, ולכן חבילה נספרה כיחידה אחת")
+            result.append(self._tool_req("fixed_item", tool.name, quantity, "יחידות", f"פריט קבוע: {label}", tool.id,
+                                         self._tool_is_reusable(tool)))
         return result
 
     def _calculate_extra_products(self, settings) -> list[CalculationRequirement]:
@@ -1449,15 +1484,13 @@ class EventCalculationService:
     def _enrich_product_requirements(self, rows: list[CalculationRequirement]) -> list[CalculationRequirement]:
         grouped: dict[tuple[Any, str, str], CalculationRequirement] = {}
         all_products = self.db.query(Product).all()
-        product_by_name = {p.name: p for p in all_products}
+        product_by_name = {p.name: p for p in all_products if not p.is_deleted}
         product_by_id = {p.id: p for p in all_products}
         for row in rows:
             product = product_by_id.get(row.product_id) if row.product_id else (None if row.source_type == "drink" or row.source_type.startswith("workbook") else product_by_name.get(row.name))
             if product and row.source_type in CONVERTED_SOURCES:
                 target_unit = product.unit.value if hasattr(product.unit, 'value') else str(product.unit)
                 converted = self.convert(row.quantity, row.unit, target_unit)
-                if converted is None and row.source_type == "meat" and target_unit == UnitType.UNIT.value and row.unit not in KNOWN_UNITS:
-                    converted = row.quantity  # "חצאי חזות" of Settings: the pieces that the product is counted in
                 if converted is None:
                     row.details = {**(row.details or {}), 'unit_warning': (f'{row.name}: ' if row.source_type not in ('workbook', 'salad_garnish') else '') + f'לא ניתן להמיר {row.unit} ל־{target_unit}; לא קוזז מלאי'}
                     row.product_id = None

@@ -50,6 +50,7 @@ from app.utils.app_logging import logger
 from app.services.event_calculation_service import EventCalculationService, tray_value
 from app.services.document_text_service import DocumentTextService
 from app.services.calculation_config import DEFAULTS, CalculationConfigService, number, rounded
+from app.services.settings_links import LinkResolver
 from app.services.dessert_service import DessertService
 from app.services.workbook_rules import vat_multiplier
 
@@ -1690,11 +1691,10 @@ class EventService:
         service = CalculationConfigService(self.db)
         before = service.get()
         old_vat = vat_multiplier(before)
-        for row in [*(payload or {}).get("fixed_items", []), *((payload or {}).get("drinks") or {}).get("items", [])]:
-            if row.get("product_id"):
-                product = self.db.get(Product, row["product_id"])
-                if not product or product.is_deleted:
-                    raise AppException(422, f"המוצר שמקושר ל'{row['name']}' כבר לא קיים במלאי")
+        links = LinkResolver(self.db)
+        for row in [*(payload or {}).get("fixed_items", []), *(payload or {}).get("garnishes", []),
+                    *((payload or {}).get("drinks") or {}).get("items", [])]:
+            links.check(row)
         if payload is not None:
             alive = {row.id for row in self.db.query(Dish.id).filter(Dish.is_deleted == False)}  # noqa: E712
             for row in payload["sweet_dishes"]:

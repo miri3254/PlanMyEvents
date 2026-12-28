@@ -16,6 +16,7 @@ from app.models.calculation import DishCalculationRule
 from app.models.calculation_config import CalculationConfig
 from app.models.dish import Dish
 from app.models.menu import MenuTemplate
+from app.services.settings_links import LinkResolver
 
 # The menu's calculation type (MenuTemplate.tablecloth_profile); tray menus are recognised separately.
 PROFILES = ("regular", "sweet", "shabbat", "shabbat_split")
@@ -37,7 +38,8 @@ def _garnish(key, name, factor, divisor, unit, group, audience=1.0) -> dict:
 
 def _fixed(key, group, name, quantity=1, unit="יחידות", basis="event", per=1, menus=(), keywords="", kosher=(), notes="") -> dict:
     return {"key": key, "group": group, "name": name, "quantity": quantity, "unit": unit, "basis": basis, "per": per,
-            "menus": list(menus), "keywords": keywords, "kosher": list(kosher), "product_id": None, "notes": notes}
+            "menus": list(menus), "menu_ids": [], "dish_ids": [], "keywords": keywords, "kosher": list(kosher),
+            "product_id": None, "tool_id": None, "notes": notes}
 
 
 _SET_MENUS = ("regular", "shabbat")
@@ -237,7 +239,7 @@ class CalculationConfigService:
 
     def get(self) -> dict:
         row = self._row()
-        return merged(row.payload if row else None)
+        return LinkResolver(self.db).calculations(merged(row.payload if row else None))
 
     def save(self, payload: dict) -> dict:
         row = self._row()
@@ -247,6 +249,18 @@ class CalculationConfigService:
             self.db.add(CalculationConfig(payload=payload))
         self.db.flush()
         return self.get()
+
+    def repoint_tool(self, source_id: int, target_id: int) -> int:
+        """Two tools became one (tool_service.merge_into): the fixed items follow."""
+        row = self._row()
+        items = deepcopy((row.payload or {}).get("fixed_items") or []) if row else []
+        linked = [item for item in items if item.get("tool_id") == source_id]
+        for item in linked:
+            item["tool_id"] = target_id
+        if linked:
+            row.payload = {**row.payload, "fixed_items": items}
+            self.db.flush()
+        return len(linked)
 
     def reset(self) -> dict:
         """The original numbers; the dishes stay linked to their rows."""
