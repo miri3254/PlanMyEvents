@@ -104,7 +104,9 @@ class DashboardService:
 
         events = (
             self._active(Event)
-            .filter(Event.date >= today, Event.date <= end)
+            # Event.date has an hour: compare to the day after, so the whole last day counts.
+            .filter(Event.date >= today, Event.date < end + timedelta(days=1),
+                    Event.status.notin_([EventStatus.CANCELLED, EventStatus.COMPLETED]))
             .order_by(Event.date)
             .all()
         )
@@ -305,10 +307,11 @@ class DashboardService:
         prev_events_count = len(prev_events)
         
         # Calculate comparisons (% change)
-        def calc_change(current: float, previous: float) -> float:
-            if previous == 0:
-                return 100.0 if current > 0 else 0.0
-            return round(((current - previous) / previous) * 100, 1)
+        # None: nothing to compare to. abs: after a loss, a better result is still a rise.
+        def calc_change(current: float, previous: float) -> float | None:
+            if not previous:
+                return None
+            return round(((current - previous) / abs(previous)) * 100, 1)
         
         revenue_change = calc_change(total_revenue, prev_revenue)
         profit_change = calc_change(total_profit, prev_profit)

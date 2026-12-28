@@ -627,9 +627,9 @@ export interface ProfitabilityDashboard {
   profit_margin_percent: number;
   
   // Comparisons
-  revenue_vs_last_period: number;
-  profit_vs_last_period: number;
-  events_vs_last_period: number;
+  revenue_vs_last_period: number | null;
+  profit_vs_last_period: number | null;
+  events_vs_last_period: number | null;
   
   // Event stats
   total_events: number;
