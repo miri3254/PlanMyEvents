@@ -28,6 +28,11 @@ class TablesConfig(Strict):
     sweet_share: float = Field(gt=0, le=1)
 
 
+class PortionsConfig(Strict):
+    sweet: float = Field(gt=0, le=50)
+    tray: float = Field(ge=0, le=50)  # 0 = not calculated
+
+
 class WaiterGroup(Strict):
     guests: Positive
     disposable: Amount
@@ -194,6 +199,7 @@ class CalculationConfigPayload(Strict):
     setting_prices: SettingPricesConfig
     shopping: ShoppingConfig
     events: EventsConfig
+    portions: PortionsConfig
     general: GeneralConfig
     serving_texts: ServingTexts
     serving_guide: list[ServingGuideRow] = Field(max_length=200)

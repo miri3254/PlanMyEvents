@@ -10,6 +10,7 @@ describe('CalculationSettingsComponent', () => {
   const amounts = (value: number) => ({ regular: value, sweet: value, shabbat: value, shabbat_split: value });
   const config = (): CalculationConfig => ({
     tables: { guests_per_table: 8, sweet_share: 0.5 },
+    portions: { sweet: 3, tray: 0 },
     waiters: { regular: { guests: 50, disposable: 2, real: 3 }, shabbat: { guests: 70, disposable: 3, real: 4 } },
     drinks: { items: [], multipliers: amounts(1) },
     tablecloths: { portions_per_cloth: amounts(8), multipliers: amounts(1), spare_per: 0 },

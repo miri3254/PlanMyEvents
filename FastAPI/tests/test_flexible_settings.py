@@ -56,6 +56,8 @@ def world(db):
         if name == "sweet":
             for row in DEFAULTS["sweet_dishes"]:
                 _dish(db, e, row["keywords"].split(",")[0], category)
+        if name == "tray":
+            _dish(db, e, "בורקס", category)
     db.commit()
     return events
 

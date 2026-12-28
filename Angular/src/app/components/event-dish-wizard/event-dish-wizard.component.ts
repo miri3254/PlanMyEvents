@@ -145,11 +145,12 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
 
   /** What the server gives when nothing is typed: the menu's quantity, the Settings list, or the guests. */
   orderHint(dishId: number): string {
-    const row = (this.calcSummary?.product_requirements || []).find(item => {
-      const details = (item.details || {}) as Record<string, unknown>;
-      return details['order_quantity'] && details['dish_id'] === dishId;
-    });
+    const row = this.orderRow(dishId);
     return row ? `${row.quantity}` : 'לפי הסועדים';
+  }
+
+  private orderRow(dishId: number) {
+    return (this.calcSummary?.product_requirements || []).find(item => item.details?.['order_quantity'] && item.details['dish_id'] === dishId);
   }
 
   setOrder(dishId: number, value: number | string | null): void {
@@ -162,6 +163,19 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
 
   trayCount(dishId: number): number | null {
     return this.event?.tray_selections?.find(tray => tray.dish_id === dishId)?.tray_count ?? null;
+  }
+
+  /** Trays that hold the portions of all the guests; offered until a number of trays is set. */
+  suggestedTrays(dishId: number): number | null {
+    return (this.orderRow(dishId)?.details?.['suggested_trays'] as number | null) ?? null;
+  }
+
+  /** Portions for each guest in this event; empty = the number of Settings. */
+  setPortions(value: string | null): void {
+    const settings = this.calcSummary?.settings;
+    if (!settings) return;
+    settings.portions_per_guest = Number(value) > 0 ? Number(value) : null;
+    this.saveCalcSettings();
   }
 
   setTrayCount(dishId: number, value: number | string | null): void {

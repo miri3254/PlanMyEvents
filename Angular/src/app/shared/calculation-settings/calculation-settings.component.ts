@@ -12,10 +12,11 @@ import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
 import { ApiProductService } from '../../services/api-product.service';
 
-export type CalculationTab = 'waiters' | 'drinks' | 'sweet' | 'garnish' | 'fixed' | 'rounding' | 'prices' | 'events' | 'stock' | 'serving' | 'display';
+export type CalculationTab = 'waiters' | 'portions' | 'drinks' | 'sweet' | 'garnish' | 'fixed' | 'rounding' | 'prices' | 'events' | 'stock' | 'serving' | 'display';
 /** The parts of the numbers in each tab: what "original numbers" restores, and what counts as a change in it. */
 const TAB_SECTIONS: Record<CalculationTab, (keyof CalculationConfig)[]> = {
   waiters: ['tables', 'waiters'],
+  portions: ['portions'],
   drinks: ['drinks', 'rolls', 'tablecloths', 'crackers'],
   sweet: ['sweet_dishes'],
   garnish: ['garnishes', 'meat'],
