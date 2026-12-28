@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { of, throwError } from 'rxjs';
 import { DessertSettingsComponent } from './dessert-settings.component';
@@ -23,21 +24,28 @@ describe('DessertSettingsComponent', () => {
     TestBed.configureTestingModule({
       imports: [DessertSettingsComponent],
       providers: [MessageService, { provide: ApiDessertService, useValue: api },
-        { provide: ApiProductService, useValue: { getProducts: () => of({ items: [] }) } }],
+        { provide: ApiProductService, useValue: { getProducts: () => of({ items: [
+          { id: 7, name: 'עוגה', unit: 'יחידות' }, { id: 8, name: 'גלידה', unit: 'ליטר' }] }) } }, provideRouter([])],
     });
     const fixture = TestBed.createComponent(DessertSettingsComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
 
-  it('adds a dessert once and saves a name that was typed but not added', () => {
-    component.newName = ' מוס ';
+  it('adds a dessert from the stock, and a product only once', () => {
+    component.newProduct = 7;
     component.add();
-    expect(component.config!.items.length).toBe(1);
-    component.newName = 'עוגה';
     component.save();
-    expect(api.saveConfig.calls.mostRecent().args[0].items.map(i => i.name)).toEqual(['מוס', 'עוגה']);
+    expect(api.saveConfig.calls.mostRecent().args[0].items.map(i => [i.name, i.product_id])).toEqual([['מוס', null], ['עוגה', 7]]);
     expect(component.dirty).toBeFalse();
+    expect(component.freeProducts.map(p => p.id)).toEqual([8]);
+  });
+
+  it('links an old dessert to a product and warns about a unit that is not counted', () => {
+    const [item] = component.config!.items;
+    component.link(item, 8);
+    expect([item.name, item.product_id, component.dirty]).toEqual(['גלידה', 8, true]);
+    expect(component.stockProblem(item)).toContain('ליטר');
   });
 
   it('keeps the edits when the server refuses, and drops them on cancel', () => {
@@ -62,7 +70,8 @@ describe('DessertSettingsComponent', () => {
     const festive = component.current!;
     component.toggle(festive, component.config!.items[0], true);
     component.entry(festive, component.config!.items[0])!.percent = 30;
-    component.newName = 'עוגה';
+    component.newProduct = 7;
+    component.add();
     component.save();
     const saved = api.saveConfig.calls.mostRecent().args[0];
     const cake = saved.items[1].id!;

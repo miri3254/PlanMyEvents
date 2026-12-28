@@ -3,6 +3,9 @@ import { MessageService } from 'primeng/api';
 import { of, throwError } from 'rxjs';
 import { CALCULATION_TABS, CalculationSettingsComponent, CalculationTab } from './calculation-settings.component';
 import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
+import { ApiDishService } from '../../services/api-dish.service';
+import { ApiMenuService } from '../../services/api-menu.service';
+import { ApiToolService } from '../../services/api-tool.service';
 import { ApiProductService } from '../../services/api-product.service';
 import { CalculationConfig } from '../../core/models/api.models';
 
@@ -25,10 +28,11 @@ describe('CalculationSettingsComponent', () => {
     setting_prices: { tray: { price: 35, per: 12 }, regular: { price: 0, per: 1 }, sweet_full_table: 0 },
     shopping: { reserve_percent: 0 }, events: { guest_change_days: 7 },
     fixed_items: [{ key: 'gloves', group: 'extras', name: 'כפפות', quantity: 1, unit: 'חבילה', basis: 'event', per: 1,
-      menus: [], keywords: '', kosher: [], product_id: null, notes: '' }],
+      menus: [], menu_ids: [], dish_ids: [], keywords: '', kosher: [], product_id: null, tool_id: null, notes: '' }],
   });
   let api: jasmine.SpyObj<ApiCalculationSettingsService>;
   let component: CalculationSettingsComponent;
+  const createProduct = jasmine.createSpy('createProduct').and.callFake((product: any) => of({ id: 9, name: product.name }));
 
   beforeEach(() => {
     api = jasmine.createSpyObj('ApiCalculationSettingsService', ['load', 'save']);
@@ -37,7 +41,11 @@ describe('CalculationSettingsComponent', () => {
     TestBed.configureTestingModule({
       imports: [CalculationSettingsComponent],
       providers: [MessageService, { provide: ApiCalculationSettingsService, useValue: api },
-        { provide: ApiProductService, useValue: { getProducts: () => of({ items: [] }) } }],
+        { provide: ApiProductService, useValue: { getProducts: () => of({ items: [
+          { id: 1, name: 'כפפות ניטריל', unit: 'חבילה' }, { id: 2, name: 'פקאן', unit: 'ק"ג' }] }), createProduct } },
+        { provide: ApiToolService, useValue: { getAllTools: () => of([{ id: 1, name: 'מצקת' }]) } },
+        { provide: ApiDishService, useValue: { getDishes: () => of({ items: [] }) } },
+        { provide: ApiMenuService, useValue: { getMenuTemplates: () => of([]) } }],
     });
     const fixture = TestBed.createComponent(CalculationSettingsComponent);
     component = fixture.componentInstance;
@@ -106,5 +114,26 @@ describe('CalculationSettingsComponent', () => {
     expect(item.menus).toEqual([]);
     for (const key of ['regular', 'sweet', 'shabbat', 'tray']) component.setMenu(item, key, false);
     expect(item.menus).toEqual(['tray']);
+  });
+
+  it('a fixed item is chosen from the products and tools, with a unit the stock knows', () => {
+    const [item] = component.config!.fixed_items;
+    expect(component.unlinkedOf('extras')).toBe(1);
+    component.setLink(item, 'p2');
+    expect([item.name, item.product_id, item.tool_id, item.unit]).toEqual(['פקאן', 2, null, 'ק"ג']);
+    component.setLink(item, 't1');
+    expect([item.name, item.product_id, item.tool_id, item.unit]).toEqual(['מצקת', null, 1, 'יחידות']);
+    expect(component.unlinkedOf('extras')).toBe(0);
+    component.addFixed('extras');
+    component.save();
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('opens an unlinked item in the stock and links it', () => {
+    const [item] = component.config!.fixed_items;
+    component.createInStock(item);
+    expect(createProduct.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ name: 'כפפות', unit: 'חבילה', quantity_in_stock: 0 }));
+    expect(component.linkOf(item)).toBe('p9');
+    expect(component.dirty).toBeTrue();
   });
 });

@@ -50,6 +50,7 @@ from app.utils.app_logging import logger
 from app.services.event_calculation_service import EventCalculationService, tray_value
 from app.services.document_text_service import DocumentTextService
 from app.services.calculation_config import DEFAULTS, CalculationConfigService
+from app.services.settings_links import LinkResolver
 from app.services.dessert_service import DessertService
 from app.services.workbook_rules import vat_multiplier
 
@@ -1685,11 +1686,10 @@ class EventService:
         payload None = back to the defaults."""
         service = CalculationConfigService(self.db)
         old_vat = vat_multiplier(service.get())
-        for row in [*(payload or {}).get("fixed_items", []), *((payload or {}).get("drinks") or {}).get("items", [])]:
-            if row.get("product_id"):
-                product = self.db.get(Product, row["product_id"])
-                if not product or product.is_deleted:
-                    raise AppException(422, f"המוצר שמקושר ל'{row['name']}' כבר לא קיים במלאי")
+        links = LinkResolver(self.db)
+        for row in [*(payload or {}).get("fixed_items", []), *(payload or {}).get("garnishes", []),
+                    *((payload or {}).get("drinks") or {}).get("items", [])]:
+            links.check(row)
         config = service.save(payload) if payload is not None else service.reset()
         self.calculations = EventCalculationService(self.db)
         new_vat = vat_multiplier(config)

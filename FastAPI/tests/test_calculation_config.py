@@ -228,7 +228,7 @@ def test_fixed_items_count_link_to_stock_and_reach_the_documents(db):
     assert any(item["key"] == "added1" for item in saved["config"]["fixed_items"])
     s = _summary(db, e)
     extras = {r.name: r.quantity for r in s.fixed_items if r.group == "extras"}
-    assert extras == {"כפפות": 1, "אשפתונים": 8, "מלחיות": 10, "ברכונים": 60, "נרות": 15}
+    assert extras == {"כפפות": 1, "שקיות אשפה": 8, "מלחיות": 10, "ברכונים": 60, "נרות": 15}
     row = _row(s, "שקיות אשפה")
     assert (row.product_id, row.quantity, row.need_to_buy_quantity) == (bags.id, 8, 5)
     assert EventService(db)._stock_movements(e) == {bags.id: 8}

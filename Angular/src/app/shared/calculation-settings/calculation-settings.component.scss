@@ -16,7 +16,7 @@
 .drinks .cs-row { min-width: 54rem; grid-template-columns: minmax(7rem, 1.4fr) repeat(4, minmax(4.4rem, .8fr)) 6.5rem minmax(9rem, 1.4fr) 2.4rem; }
 .profiles .cs-row { grid-template-columns: minmax(13rem, 2.2fr) repeat(4, 1fr); }
 .sweet .cs-row { grid-template-columns: 1fr 1.5fr 10rem 2.4rem; }
-.garnish .cs-row { min-width: 56rem; grid-template-columns: minmax(11rem, 2fr) 5.5rem 5.5rem 7rem minmax(8rem, 1.2fr) 7rem 2.4rem; }
+.garnish .cs-row { min-width: 66rem; grid-template-columns: minmax(10rem, 1.6fr) minmax(12rem, 1.6fr) 5.5rem 5.5rem 7rem minmax(8rem, 1.2fr) 7rem 2.4rem; }
 
 .meat .cs-row { grid-template-columns: 1.6fr 1fr 1fr 2.4rem; }
 .rounding .cs-row { min-width: 0; grid-template-columns: 1.6fr minmax(8rem, 1fr); }
@@ -31,6 +31,13 @@
 .cs-item label.wide.text { flex-basis: 24rem; }
 .cs textarea { width: 100%; min-width: 0; resize: vertical; }
 .cs-item-main label:has(select) { flex: 0 1 12rem; }
+.cs-pick { min-width: 0; }
+:host ::ng-deep .cs-pick .p-select, :host ::ng-deep .cs-pick .p-multiselect { width: 100%; min-width: 0; }
+.cs .cs-warn { color: var(--warning-dark); }
+.cs-unlinked { margin: 0 0 .8rem; padding: .55rem .8rem; border: 1px solid var(--primary-border); border-radius: var(--radius-md); background: var(--primary-tint); line-height: 1.5; }
+.cs-item-note { margin: .35rem 0 0; color: var(--muted-foreground); font-size: .9rem; }
+.cs-item-note strong { color: var(--foreground); }
+.cs-words { flex: 1 1 100%; margin: 0; }
 .cs-item-more { margin-top: .7rem; padding: .8rem; border-radius: var(--radius-md); background: var(--surface-sunken); }
 .cs-item-more > label:not(.wide) { flex: 0 1 14rem; }
 .cs-menus { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem; min-height: var(--control-h); }

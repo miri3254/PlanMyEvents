@@ -1,17 +1,23 @@
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subject, takeUntil } from 'rxjs';
+import { Observable, Subject, map, takeUntil } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
+import { MultiSelectModule } from 'primeng/multiselect';
+import { SelectModule } from 'primeng/select';
 import { MessageService } from 'primeng/api';
 import {
-  CalculationConfig, CalculationConfigResponse, CalculationProfile, FixedItemGroup, FixedItemRule, ProfileAmounts,
-  RoundingKey, RoundingMode,
+  CalculationConfig, CalculationConfigResponse, CalculationProfile, FixedItemGroup, FixedItemRule, GarnishRule, ProfileAmounts,
+  ProductCreate, RoundingKey, RoundingMode,
 } from '../../core/models/api.models';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
+import { ApiDishService } from '../../services/api-dish.service';
+import { ApiMenuService } from '../../services/api-menu.service';
 import { ApiProductService } from '../../services/api-product.service';
+import { ApiToolService } from '../../services/api-tool.service';
 
+interface StockItem { id: number; name: string; unit: string; }
 export type CalculationTab = 'waiters' | 'portions' | 'drinks' | 'sweet' | 'garnish' | 'fixed' | 'rounding' | 'prices' | 'events' | 'stock' | 'display';
 /** The parts of the numbers in each tab: what "original numbers" restores, and what counts as a change in it. */
 const TAB_SECTIONS: Record<CalculationTab, (keyof CalculationConfig)[]> = {
@@ -37,7 +43,7 @@ export const CALCULATION_TABS = Object.keys(TAB_SECTIONS) as CalculationTab[];
 @Component({
   selector: 'app-calculation-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, ButtonModule],
+  imports: [CommonModule, FormsModule, ButtonModule, MultiSelectModule, SelectModule],
   templateUrl: './calculation-settings.component.html',
   styleUrls: ['./calculation-settings.component.scss'],
 })
@@ -51,7 +57,13 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   dirty = false;
   saving = false;
   loadFailed = false;
-  products: { id: number; name: string }[] = [];
+  products: StockItem[] = [];
+  tools: StockItem[] = [];
+  dishes: { id: number; name: string }[] = [];
+  menus: { id: number; name: string }[] = [];
+  /** Everything a fixed item can be: 'p12' is product 12, 't5' is tool 5. */
+  linkOptions: { label: string; items: { label: string; value: string }[] }[] = [];
+  creating = false;
   /** Fixed items whose extra details are shown. */
   readonly open = new Set<FixedItemRule>();
 
@@ -80,9 +92,9 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     { key: 'up', label: 'למעלה' }, { key: 'nearest', label: 'למספר הקרוב' }, { key: 'down', label: 'למטה' }, { key: 'none', label: 'בלי עיגול' },
   ];
   readonly fixedGroups: { key: FixedItemGroup; label: string; hint: string }[] = [
-    { key: 'extras', label: 'תוספות וציוד נלווה', hint: 'יוצאים לכל אירוע לפי המספרים כאן, ומופיעים באירוע, ברשימת הקניות ובדפים. כשיש במלאי מוצר באותו שם, או מוצר שמקשרים כאן, הכמות יורדת ממנו.' },
-    { key: 'spare', label: 'ספייר', hint: 'ציוד פשוט שיוצא לביטחון. בתפריט מגשים הספייר נקבע בנושא "עריכת שולחן לסועד".' },
-    { key: 'waiter_event', label: 'כלי מלצר לאירוע', hint: 'יוצאים פעם אחת לאירוע וחוזרים אחריו.' },
+    { key: 'extras', label: 'תוספות וציוד נלווה', hint: 'יוצאים לכל אירוע לפי המספרים כאן, ומופיעים באירוע, ברשימת הקניות ובדפים. הכמות יורדת מהמלאי של המוצר שנבחר.' },
+    { key: 'spare', label: 'ספייר', hint: 'ציוד פשוט שיוצא לביטחון. כלי חד פעמי יורד מהמלאי והעלות שלו נכנסת לעלות האירוע. בתפריט מגשים הספייר נקבע בנושא "עריכת שולחן לסועד".' },
+    { key: 'waiter_event', label: 'כלי מלצר לאירוע', hint: 'יוצאים פעם אחת לאירוע וחוזרים אחריו. כלי אמיתי נשמר לתאריך של האירוע ולא יורד מהמלאי.' },
     { key: 'waiter_each', label: 'כלי מלצר לכל מלצר', hint: 'נספרים לפי מספר המלצרים באירוע.' },
   ];
   readonly bases: { key: FixedItemRule['basis']; label: string }[] = [
@@ -92,22 +104,41 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   readonly menuKinds = [
     { key: 'regular', label: 'רגיל' }, { key: 'sweet', label: 'שולחן מתוק' }, { key: 'shabbat', label: 'שבת' }, { key: 'tray', label: 'מגשים' },
   ];
+  private readonly allUnits = ['יחידות', 'חבילה', 'אריזה', 'קופסה', 'שקית', 'בקבוק', 'שרוול', 'גרם', 'ק"ג', 'מ"ל', 'ליטר'];
   readonly units = ['יחידות', 'חבילה', 'גליל', 'גרם', 'ק"ג', 'מ"ל', 'ליטר'];
   private readonly destroy$ = new Subject<void>();
 
   constructor(
     private readonly api: ApiCalculationSettingsService,
     private readonly productService: ApiProductService,
+    private readonly toolService: ApiToolService,
+    private readonly dishService: ApiDishService,
+    private readonly menuService: ApiMenuService,
     private readonly messages: MessageService,
     private readonly cdr: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
     this.load();
-    this.productService.getProducts({ limit: 200 } as any).pipe(takeUntil(this.destroy$)).subscribe({
-      next: page => { this.products = page.items.map(({ id, name }) => ({ id, name })); this.cdr.markForCheck(); },
-      error: () => this.messages.add({ severity: 'warn', summary: 'רשימת המוצרים לא נטענה' }),
+    const byName = <T extends { name: string }>(rows: T[]) => rows.sort((a, b) => a.name.localeCompare(b.name, 'he'));
+    // limit 200 = all of them: the services follow the pages.
+    const lists: [string, Observable<unknown>][] = [
+      ['המוצרים', this.productService.getProducts({ limit: 200 } as any).pipe(map(page =>
+        this.products = byName(page.items.map(({ id, name, unit }) => ({ id, name, unit: unit || 'יחידות' })))))],
+      ['הכלים', this.toolService.getAllTools().pipe(map(rows => this.tools = byName(rows.map(({ id, name }) => ({ id, name, unit: 'יחידות' })))))],
+      ['המנות', this.dishService.getDishes({ limit: 200 } as any).pipe(map(page => this.dishes = byName(page.items.map(({ id, name }) => ({ id, name })))))],
+      ['התפריטים', this.menuService.getMenuTemplates().pipe(map(rows => this.menus = byName(rows.map(({ id, name }) => ({ id: id!, name })))))],
+    ];
+    for (const [label, list] of lists) list.pipe(takeUntil(this.destroy$)).subscribe({
+      next: () => { this.refreshLinkOptions(); this.cdr.markForCheck(); },
+      error: () => this.messages.add({ severity: 'warn', summary: `רשימת ${label} לא נטענה` }),
     });
+  }
+
+  private refreshLinkOptions(): void {
+    const options = (prefix: string, rows: StockItem[]) => rows.map(row => ({ label: row.name, value: prefix + row.id }));
+    this.linkOptions = [{ label: 'מוצרים', items: options('p', this.products) }, { label: 'כלים', items: options('t', this.tools) }]
+      .filter(group => group.items.length);
   }
 
   load(): void {
@@ -174,7 +205,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   }
 
   addGarnish(): void {
-    this.config!.garnishes.push({ key: '', name: '', factor: 0, divisor: 8, unit: 'גרם', group: 'תוספות ורטבים', audience_fraction: 1 });
+    this.config!.garnishes.push({ key: '', name: '', factor: 0, divisor: 8, unit: 'גרם', group: 'תוספות ורטבים', audience_fraction: 1, product_id: null });
     this.changed();
   }
 
@@ -189,7 +220,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
 
   addFixed(group: FixedItemGroup): void {
     this.config!.fixed_items.push({ key: '', group, name: '', quantity: 1, unit: 'יחידות', basis: group === 'waiter_each' ? 'waiter' : 'event',
-      per: 1, menus: [], keywords: '', kosher: [], product_id: null, notes: '' });
+      per: 1, menus: [], menu_ids: [], dish_ids: [], keywords: '', kosher: [], product_id: null, tool_id: null, notes: '' });
     this.changed();
   }
 
@@ -197,6 +228,94 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     this.config!.fixed_items = this.config!.fixed_items.filter(row => row !== item);
     this.open.delete(item);
     this.changed();
+  }
+
+  // ── links to the stock ──
+  linkOf(item: FixedItemRule): string | null {
+    return item.product_id ? `p${item.product_id}` : item.tool_id ? `t${item.tool_id}` : null;
+  }
+
+  setLink(item: FixedItemRule, value: string | null): void {
+    const id = value ? Number(value.slice(1)) : null;
+    item.product_id = value?.startsWith('p') ? id : null;
+    item.tool_id = value?.startsWith('t') ? id : null;
+    const linked = this.linked(item);
+    if (linked) {
+      item.name = linked.name;
+      if (!this.unitsOfStock(item, linked).includes(item.unit)) item.unit = linked.unit;
+    }
+    this.changed();
+  }
+
+  private linked(item: { product_id?: number | null; tool_id?: number | null }): StockItem | undefined {
+    return item.product_id ? this.products.find(row => row.id === item.product_id)
+      : item.tool_id ? this.tools.find(row => row.id === item.tool_id) : undefined;
+  }
+
+  /** The units that can be taken from the stock of this item. */
+  private unitsOfStock(item: { tool_id?: number | null }, linked: StockItem): string[] {
+    if (item.tool_id || linked.unit === 'יחידות') return ['יחידות', 'חבילה'];
+    const same = [['גרם', 'ק"ג'], ['מ"ל', 'ליטר']].find(units => units.includes(linked.unit));
+    return same || [linked.unit];
+  }
+
+  unitsOf(item: FixedItemRule): string[] {
+    const linked = this.linked(item);
+    const units = linked ? this.unitsOfStock(item, linked) : this.allUnits;
+    return units.includes(item.unit) ? units : [...units, item.unit]; // what was saved is never lost
+  }
+
+  unitProblem(item: { unit: string; product_id?: number | null; tool_id?: number | null }): string | null {
+    const linked = this.linked(item);
+    return !linked || item.tool_id || this.unitsOfStock(item, linked).includes(item.unit.replace(/״/g, '"')) ? null
+      : `במלאי המוצר נמדד ב"${linked.unit}". בלי המרה ביניהן הכמות לא תרד מהמלאי.`;
+  }
+
+  unlinkedOf(group: FixedItemGroup): number {
+    return this.itemsOf(group).filter(item => !this.linkOf(item) && item.name).length;
+  }
+
+  get unlinkedGarnishes(): number {
+    return this.config!.garnishes.filter(item => !item.product_id).length;
+  }
+
+  garnishLinked(item: GarnishRule): void {
+    const linked = this.linked(item);
+    if (linked && !item.name.trim()) item.name = linked.name;
+    this.changed();
+  }
+
+  /** The row in words, e.g. "6 יחידות לכל שולחן". */
+  describe(item: FixedItemRule): string {
+    const [one, many] = { event: ['לאירוע', ''], table: ['לכל שולחן', 'שולחנות'], waiter: ['לכל מלצר', 'מלצרים'], guest: ['לכל סועד', 'סועדים'],
+      beyond_setting: ['לכל סועד שלא עורכים לו מקום', 'סועדים שלא עורכים להם מקום'] }[item.basis];
+    return `יוצא: ${item.quantity ?? 0} ${item.unit} ${item.basis === 'event' || item.per === 1 ? one : `לכל ${item.per ?? 0} ${many}`}`;
+  }
+
+  /** An item that is not in the stock yet: opens it there with amount 0, and links it. */
+  createInStock(item: FixedItemRule): void {
+    if (this.creating) return;
+    this.creating = true;
+    const asProduct = item.group === 'extras';
+    const unit = this.allUnits.includes(item.unit) ? item.unit : 'יחידות';
+    const created: Observable<{ id: number; name: string }> = asProduct
+      ? this.productService.createProduct({ name: item.name.trim(), unit, quantity_in_stock: 0 } as ProductCreate)
+      : this.toolService.createTool({ name: item.name.trim(), category: 'כלי הגשה', sub_category: item.group === 'spare' ? 'חד פעמי' : 'אמיתי', quantity_in_stock: 0 });
+    created.pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ id, name }) => {
+        this.creating = false;
+        (asProduct ? this.products : this.tools).push({ id, name, unit: asProduct ? unit : 'יחידות' });
+        this.refreshLinkOptions();
+        this.setLink(item, `${asProduct ? 'p' : 't'}${id}`);
+        this.messages.add({ severity: 'success', summary: `${name} נוסף ${asProduct ? 'למוצרים' : 'לכלים'}`, detail: 'הכמות במלאי היא 0. צריך לעדכן אותה שם, ולשמור כאן את הקישור.' });
+        this.cdr.markForCheck();
+      },
+      error: error => {
+        this.creating = false;
+        this.messages.add({ severity: 'error', summary: 'הפריט לא נוסף למלאי', detail: apiErrorMessage(error, 'אפשר לנסות שוב') });
+        this.cdr.markForCheck();
+      },
+    });
   }
 
   basisChanged(item: FixedItemRule): void {
@@ -233,10 +352,11 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   private missing(): string | null {
     const c = this.config!;
     const named = [...c.drinks.items, ...c.sweet_dishes, ...c.garnishes, ...c.meat, ...c.fixed_items];
+    if (c.fixed_items.some(row => !row.name.trim())) return 'יש פריט קבוע שלא נבחר לו מוצר או כלי';
     if (named.some(row => !row.name.trim())) return 'יש שורה בלי שם';
     if (c.sweet_dishes.some(row => !row.keywords.trim())) return 'יש מנה בשולחן מתוק בלי מילים לזיהוי';
     const empty = (value: unknown): boolean => value !== null && typeof value === 'object'
-      ? Object.entries(value as object).some(([key, inner]) => key !== 'product_id' && empty(inner)) : value === null;
+      ? Object.entries(value as object).some(([key, inner]) => !['product_id', 'tool_id'].includes(key) && empty(inner)) : value === null;
     return empty(c) ? 'יש מספר שנשאר ריק' : null;
   }
 
@@ -244,7 +364,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     if (!this.config || this.saving) return;
     const problem = this.missing();
     if (problem) {
-      this.messages.add({ severity: 'warn', summary: problem, detail: 'אפשר לכתוב 0.' });
+      this.messages.add({ severity: 'warn', summary: problem, detail: problem.includes('מספר') ? 'אפשר לכתוב 0.' : undefined });
       return;
     }
     this.saving = true;

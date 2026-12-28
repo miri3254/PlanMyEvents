@@ -843,12 +843,14 @@ export interface DrinkRule { key: string; name: string; round: 'up' | 'down'; po
 export interface SweetDishRule { key: string; name: string; keywords: string; portions_per_unit: number | null; }
 export interface GarnishRule {
   key: string; name: string; factor: number | null; divisor: number | null; unit: string; group: string; audience_fraction: number | null;
+  product_id?: number | null;
 }
 export type FixedItemGroup = 'extras' | 'spare' | 'waiter_event' | 'waiter_each';
 export interface FixedItemRule {
   key: string; group: FixedItemGroup; name: string; quantity: number | null; unit: string;
   basis: 'event' | 'table' | 'waiter' | 'guest' | 'beyond_setting'; per: number | null;
-  menus: string[]; keywords: string; kosher: string[]; product_id: number | null; notes: string;
+  menus: string[]; menu_ids: number[]; dish_ids: number[]; keywords: string; kosher: string[];
+  product_id: number | null; tool_id: number | null; notes: string;
 }
 export interface MeatKind { key: string; name: string; portions_per_unit: number | null; unit: string; }
 /** What happens to a part of a unit; "none" (stays a part) only for the garnishes. */
@@ -1076,7 +1078,7 @@ export interface ToolsQueryParams {
 
 export interface WorkbookPreset {
   key: string; name: string; factor: number; divisor: number; unit: string | null;
-  sheet: string; cell: string; group: string; audience_fraction: number;
+  sheet: string; cell: string; group: string; audience_fraction: number; product_id?: number | null;
 }
 
 /** GET /events/{id}/approval-check */
