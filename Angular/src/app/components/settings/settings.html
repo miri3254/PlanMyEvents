@@ -269,8 +269,8 @@
             <p class="setting-hint">כמה מפות יוצאות לאירוע עם תפריט מגשים, בלי קשר למספר הסועדים. אפשר לקבוע מספר אחר בכל תפריט מגשים ובכל אירוע. שינוי כאן חל גם על טיוטות, אם לא נקבע מספר בהן או בתפריט שלהן.</p>
           </div>
           <div class="setting-value">
-            <p-inputNumber [(ngModel)]="trayTablecloths" [min]="0" [max]="1000" inputStyleClass="setting-number"
-              ariaLabel="מפות באירוע מגשים" (onBlur)="saveTrayTablecloths()" (keydown.enter)="blurField($event)"></p-inputNumber>
+            <input pInputText type="number" min="0" max="1000" step="1" class="setting-number" [(ngModel)]="trayTablecloths"
+              aria-label="מפות באירוע מגשים" (blur)="saveTrayTablecloths()" (keydown.enter)="blurField($event)" />
             <span>מפות</span>
           </div>
         </section>

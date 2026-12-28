@@ -8,6 +8,8 @@
 .settings-nav {
   position: sticky;
   top: 0;
+  max-height: calc(100vh - 72px - 1rem);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -214,9 +216,13 @@ app-calculation-settings { display: block; &[hidden] { display: none; } }
 
   .settings-nav {
     position: static;
+    max-height: none;
     flex-direction: row;
     overflow-x: auto;
-    .settings-nav-item.settings-nav-item { width: auto; }
+    align-items: center;
+    .settings-nav-item.settings-nav-item { width: auto; > span:not(.settings-dot) { white-space: nowrap; } small { display: none; } }
+    .settings-nav-group { display: flex; h2 { display: none; } }
+    .settings-search { flex: 0 0 10rem; }
   }
 
   .setting-card { padding: 1rem; }

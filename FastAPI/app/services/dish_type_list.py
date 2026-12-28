@@ -21,7 +21,7 @@ def all_types(db: Session) -> list[str]:
 
 def check_known(db: Session, value: str | None) -> None:
     if value and value not in all_types(db):
-        raise AppException(422, f"סוג המנה '{value}' לא נמצא ברשימה. אפשר להוסיף אותו בהגדרות, בכלים, בברירות מחדל לפי סוג מנה.")
+        raise AppException(422, f"סוג המנה '{value}' לא נמצא ברשימה. אפשר להוסיף אותו בהגדרות, בנושא \"סוגי מנות\".")
 
 
 def check_length(value: str) -> None:
