@@ -1,4 +1,5 @@
 import { MenuCalculationRow } from '../../core/models/api.models';
+import { settingOfRow } from '../../shared/table-settings/default-setting.util';
 import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
 import { RouterLink } from '@angular/router';
 import { ApiTableSettingService } from '../../services/api-table-setting.service';
@@ -296,9 +297,7 @@ export class MenusComponent implements OnInit, OnDestroy {
   private defaultSetting(group: TableSettingGroup): TableSettingKind | undefined {
     const kinds = this.settingKinds.filter(k => k.group === group);
     const row = this.calcRows.find(r => r.key === this.menuForm.calcProfile) || this.calcRows.find(r => r.key === this.defaultCalcRow);
-    const profile = row?.kind || 'regular';
-    const kindOfMenu = group === 'tray' ? null : profile === 'sweet' ? 'sweet' : profile.startsWith('shabbat') ? 'shabbat' : null;
-    return kinds.find(k => kindOfMenu && k.default_profiles?.includes(kindOfMenu)) || kinds.find(k => k.is_default);
+    return settingOfRow(kinds, group === 'tray' ? undefined : row);
   }
 
   private chosenSetting(group: TableSettingGroup): TableSettingKind | undefined {

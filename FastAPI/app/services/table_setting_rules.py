@@ -17,13 +17,20 @@ DEFAULT_NAMES = {"disposable": "ברירת מחדל חד פעמי", "real": "ב�
 # The menu's own choice per group; empty = the default set of the group.
 MENU_FIELDS = {"disposable": "disposable_setting_id", "real": "real_setting_id", "tray": "tray_setting_id"}
 
-# Kinds of menu that can have a default set of their own; a regular menu uses the default of the group.
-PROFILE_LABELS = {"sweet": "שולחן מתוק", "shabbat": "שבת"}
+# Every calculation row of Settings (menu_rows) can have a default set of its own. A row that has none follows
+# the set of its kind, when that is one of these, and otherwise the default of the group.
+SHARED_PROFILES = ("sweet", "shabbat")
 
 
 def default_profile(profile: str | None) -> str | None:
     profile = "shabbat" if (profile or "").startswith("shabbat") else profile
-    return profile if profile in PROFILE_LABELS else None
+    return profile if profile in SHARED_PROFILES else None
+
+
+def profile_keys(row: dict, base: dict | None = None) -> list[str]:
+    """Whose default set counts, in order: the row, the row it was split from, the kind of the row."""
+    keys = [row["key"], base["key"] if base else None, default_profile(row["kind"])]
+    return list(dict.fromkeys(key for key in keys if key))
 
 
 def group_for(is_tray_menu: bool, is_real_dishes: bool) -> str:

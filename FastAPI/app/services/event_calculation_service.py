@@ -35,7 +35,7 @@ from app.services.calculation_config import (
 from app.services.dessert_service import DessertService
 from app.services.drink_rules import drink_quantity
 from app.services.unit_conversion_service import UnitConversionService
-from app.services.table_setting_rules import GROUP_LABELS, group_for, item_quantity
+from app.services.table_setting_rules import GROUP_LABELS, group_for, item_quantity, profile_keys
 from app.services.table_setting_service import TableSettingService
 from app.services import tray_tablecloths
 from app.services.tablecloth_rules import calculate_tablecloths, LEGACY_PROFILES
@@ -721,13 +721,16 @@ class EventCalculationService:
 
     def menu_row(self, event) -> tuple[dict, Any]:
         """(calculation row of Settings, menu): the row the menu is linked to, else the default row."""
-        config = self.config(event)
-        template = self._template(event)
-        link = self._menu_link(event, config)
-        row = menu_row(config, link["row"] if link else LEGACY_PROFILES.get(event.menu_type))
+        row = self._linked_row(event)
         if row.get("split_to") and event.is_morning_split:
-            row = menu_row(config, row["split_to"])
-        return row, template
+            row = menu_row(self.config(event), row["split_to"])
+        return row, self._template(event)
+
+    def _linked_row(self, event) -> dict:
+        """The row of the menu itself, before a split morning meal moves the event to another row."""
+        config = self.config(event)
+        link = self._menu_link(event, config)
+        return menu_row(config, link["row"] if link else LEGACY_PROFILES.get(event.menu_type))
 
     def menu_row_view(self, event) -> dict[str, Any]:
         """Shown in the event: the row its drinks, rolls, tablecloths, matzot and waiters are counted by."""
@@ -819,12 +822,13 @@ class EventCalculationService:
 
     def table_setting(self, event) -> dict[str, Any] | None:
         """The per-guest set of this event (TableSettingService.for_event), or None without a menu."""
-        profile, template = self._menu_calculation_profile(event)
+        row, template = self.menu_row(event)
         if not template:
             return None
         settings = self.get_settings(event.id, create=False)
         return TableSettingService(self.db).for_event(
-            template, group_for(template.is_tray_menu, event.is_real_dishes), profile, settings.table_setting if settings else None)
+            template, group_for(template.is_tray_menu, event.is_real_dishes), profile_keys(row, self._linked_row(event)),
+            settings.table_setting if settings else None)
 
     def _table_setting_view(self, event) -> dict[str, Any] | None:
         frozen = self.config(event).get("table_setting_view")

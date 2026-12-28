@@ -23,7 +23,7 @@ class TableSettingUpdate(BaseModel):
     name: Optional[RequiredName] = None
     items: Optional[list[TableSettingItemIn]] = None
     is_default: Optional[Literal[True]] = None  # choosing another default; the present one cannot just be unset
-    default_profiles: Optional[list[Literal["sweet", "shabbat"]]] = None  # default of these kinds of menu
+    default_profiles: Optional[list[str]] = None  # keys of the calculation rows it is the default of
 
 
 def _svc(db: Session = Depends(get_db)) -> TableSettingService:
