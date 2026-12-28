@@ -42,6 +42,21 @@ describe('SettingsComponent saving (2026-12-27)', () => {
     expect(component.visibleGroups.length).toBe(component.groups.length);
   });
 
+  it('shows each unit conversion once, and an emptied number goes back', () => {
+    const row = (id: number, fromUnit: string, toUnit: string, factor: number, isSystem = false) => ({ id, fromUnit, toUnit, factor, isSystem });
+    component.loadUnitConversions();
+    http.expectOne(r => r.url.endsWith('/unit-conversions')).flush({ total: 6, items: [
+      row(1, 'גרם', 'ק"ג', 0.001, true), row(2, 'ק"ג', 'גרם', 1000, true), row(3, 'גרם', 'כף', 0.05), row(4, 'כף', 'גרם', 20),
+      row(5, 'שרוול', 'חבילה', 10), row(6, 'חבילה', 'שרוול', 0.1)] });
+    const [own, fixed] = component.conversionParts;
+    expect(own.rows.map(r => r.id)).toEqual([4, 5]);
+    expect(fixed.rows.map(r => r.id)).toEqual([2]);
+    own.rows[0].factor = null as unknown as number;
+    component.updateConversion(own.rows[0]);
+    expect(own.rows[0].factor).toBe(20);
+    expect(http.match(r => r.method === 'PUT').length).toBe(0);
+  });
+
   it('keeps the calculations alive between their subjects and hides them elsewhere', () => {
     component.selectSection('rounding');
     expect(component.calculationTab).toBe('rounding');

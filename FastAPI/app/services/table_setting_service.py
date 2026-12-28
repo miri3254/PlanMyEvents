@@ -7,6 +7,7 @@ from app.models.calculation import EventCalculationSettings
 from app.models.menu import MenuTemplate
 from app.models.table_setting import TableSettingKind
 from app.models.tool import Tool
+from app.services.calculation_config import CalculationConfigService, menu_row
 from app.services.table_setting_rules import DEFAULT_NAMES, GROUPS, MENU_FIELDS, default_profile
 from app.utils.errors import AppException
 
@@ -44,7 +45,7 @@ class TableSettingService:
         kind = self._of_group(getattr(template, MENU_FIELDS[group]), group)
         if kind:
             return kind, "menu"
-        wanted = default_profile(profile or template.tablecloth_profile) if group != "tray" else None
+        wanted = default_profile(profile or menu_row(CalculationConfigService(self.db).get(), template.tablecloth_profile)["kind"]) if group != "tray" else None
         if wanted:
             kind = next((k for k in self._active().filter(TableSettingKind.group == group) if wanted in (k.default_profiles or [])), None)
             if kind:

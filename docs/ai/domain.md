@@ -11,7 +11,7 @@ Client requirements (targets): `Angular/.ai/catering_requirements.md` (R-numbers
 | סט הגשה (אמיתי / חד"פ) | DishServingSet (+Item) | `serving_mode` personal/central; alternatives chosen by event `is_real_dishes`; Item `quantity_basis` dish_unit/event/table/guest/place_setting/serving_group |
 | בחירת סט לאירוע | EventDishServingSelection | saved by wizard |
 | כלל חישוב למנה | DishCalculationRule | presets from workbook_rules.py (23 formulas) |
-| תפריט | MenuTemplate | name = menu type (free text, e.g. בשרי, שבת, שולחן מתוק); `min_guests`; internal `tablecloth_profile` (auto, not user-editable); `disposable/real/tray_setting_id` (כלים לסועד; null = default) |
+| תפריט | MenuTemplate | name = menu type (free text, e.g. בשרי, שבת, שולחן מתוק); `min_guests`; `tablecloth_profile` = key of a calculation row in Settings (`menu_rows`), "" = not linked, default row (2026-12-28); `disposable/real/tray_setting_id` (כלים לסועד; null = default) |
 | סעודה | MenuSubMeal | Shabbat meals etc. |
 | קטגוריה בתפריט | MenuCategory | `quota` = how many dishes can be chosen (NULL = unlimited); tray fields |
 | שיוך מנה לתפריט | DishMenuMapping | one dish ↔ many menus; default_serving_mode personal/central, event dish override wins |
@@ -38,7 +38,7 @@ Client requirements (targets): `Angular/.ai/catering_requirements.md` (R-numbers
 5. Approve → snapshot; on event day/after → completed → stock deducted.
 
 ## Calculation engine (EventCalculationService.summarize)
-Base N = guest count (or ordered portions per rule). Menu profile (`_menu_calculation_profile` from MenuTemplate, NOT event category) picks regular/sweet/shabbat variants.
+Base N = guest count (or ordered portions per rule). The numbers come from the calculation row the menu is linked to (`menu_row(event)`, config `menu_rows` + `default_row`; `split_to` for a split morning); its `kind` (`_menu_calculation_profile`: regular/sweet/shabbat/shabbat_split) picks the behaviour. Never by menu name or event category. Approved events keep their row (snapshot config `menu_link`).
 - EVERY number below is a default only (2026-12-27): it is edited in Settings → חישובים (`calculation_config.py`) and most quantities can be typed per event (`event_calculation_settings.quantity_overrides`). Drafts follow Settings live; approval freezes the config in a snapshot; events approved before it use `LEGACY`. Never add a hard number to a rule module.
 - Dish order quantity: typed in event → trays × units per tray → units per guest of the dish in the menu → of the category (shared equally) → sweet list → by recipe.
 - Setting surcharge: menu_templates.setting_surcharge (null = tray menus only), prices in config `setting_prices`; sweet full setting = event_calculation_settings.full_setting, per table.
@@ -63,3 +63,8 @@ All formulas: Python `Fraction`, round only at the end, as the source workbook d
 
 ## Sources of truth for business values
 1. User's explicit decision in chat (record it in the task file). 2. Original workbook `© חישובים קיטרינג גינסברגר © (3).xlsx` (review: docs/catering-todo/excel-review-2026-11-17/report.md). 3. Word menus/recipes (docs/catering-todo/sources.md). Code defaults and old docs are NOT sources. Conflicts → ask, don't pick.
+
+## Roundings and units (2026-12-28)
+- `config["rounding"]["dishes"]` also decides the whole units of a dish in a regular menu (`EventService._whole_units`, at least 1); saving it recounts drafts, except quantities typed by hand.
+- One conversion source: `UnitConversionService` (Settings). Calculated rows are converted by `EventCalculationService.convert`; both directions of a pair are kept equal by the service. No conversion = warning, and no stock is taken.
+- "One per table" tools follow the number of tables typed in the event (`set_tables`).

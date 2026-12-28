@@ -219,6 +219,7 @@ class EventCalculationSummary(BaseModel):
     table_formula_label: Optional[str] = None
     waiter_formula_label: Optional[str] = None
     computed_waiter_count: int = 0  # before a number typed in the event
+    menu_row: Optional[dict[str, Any]] = None  # the calculation row of Settings that counts this event: key, name, linked
     computed_table_count: int = 0
     max_installments: int = 3
     fee_percent: float = 0  # of Settings, when the event has no percent of its own

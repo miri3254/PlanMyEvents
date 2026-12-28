@@ -5,7 +5,8 @@ import pytest
 from app.models.dish import Dish
 from app.models.event import EventDish
 from app.models.menu import MenuTemplate
-from app.services.event_documents_service import EventDocumentsService, workbook_serving_guide
+from app.services.calculation_config import CalculationConfigService
+from app.services.event_documents_service import EventDocumentsService
 from app.services.event_service import EventService
 from tests.test_event_calculations import db, event  # noqa: F401 - fixture reuse
 
@@ -21,6 +22,7 @@ def _sweet(db, names, guests=250):
         dish = Dish(name=name, serving_size=1)
         db.add(dish)
         db.flush()
+        CalculationConfigService(db).link_new_dish(dish)
         db.add(EventDish(event_id=e.id, dish_id=dish.id, quantity=guests))
     db.commit()
     db.refresh(e)
@@ -59,10 +61,3 @@ def test_documents_show_the_order_quantity_once(db):
     assert rows["בלינצ'ס"]["quantity"] == "167 יחידות" and rows["בלינצ'ס"]["addons"] == ""
     assert rows["סלט חסה"]["quantity"] == "250 יחידות"  # not a row of the sheet
     assert svc.packing_list(e).getvalue().startswith(b"%PDF")
-
-
-def test_real_dishware_uses_the_real_tools_sheet():
-    assert workbook_serving_guide("סלט כרוב")[1] == "קערה גלאס + כף יפה"
-    assert workbook_serving_guide("סלט כרוב", real=True)[1] == "קערה לכרוב + כף יפה"
-    assert workbook_serving_guide("צ'ולנט", real=True)[1] == "קערה לצ'ונט"
-    assert workbook_serving_guide("בלינצ'ס", real=True)[1:] == ("אובל נמוך + כף יפה", "צלחת פשוטה + מזלג פשוט")

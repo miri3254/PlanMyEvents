@@ -20,7 +20,6 @@ from app.models.event import Event, EventDeliveryNote
 from app.models.menu import MenuCategory, MenuSubMeal
 from app.models.product import Product
 from app.core.enums import EventStatus
-from app.services.calculation_config import DEFAULTS, guide_row
 from app.services.cost_rules import product_unit_price
 from app.services import product_categories, stock_timing
 from app.services.event_calculation_service import EventCalculationService
@@ -35,15 +34,6 @@ BLANK = "_" * 14
 
 
 BREAD_SOURCES = {"rolls": "rolls_vessel", "workbook_crackers": "crackers_vessel"}  # -> the vessel's key in Settings
-
-
-def workbook_serving_guide(dish_name: str, real: bool = False, config: dict | None = None):
-    """(contents, central, personal "vessel + utensil") of the dish by the list in Settings, or None."""
-    row = guide_row((config or DEFAULTS)["serving_guide"], dish_name)
-    if not row:
-        return None
-    central, personal = ((row[f"{mode}_real"] if real else "") or row[mode] for mode in ("central", "personal"))
-    return row["contents"], central, personal
 
 
 def _fmt(value) -> str:
@@ -172,21 +162,13 @@ class EventDocumentsService:
             vessels = [f"{t['name']} ×{_fmt(t['quantity'])}" for t in tools if t.get("name") and not _is_waiter_cutlery(t["name"])]
             cutlery = [f"{t['name']} ×{_fmt(t['quantity'])}" for t in tools if t.get("name") and _is_waiter_cutlery(t["name"])]
             serving_size = dish.serving_size or 1
-            # Only the vessel/utensil fallback is taken from the workbook guide. Its "contents" line
-            # was guessed from words in the dish name and printed wrong text (e.g. croutons for a
-            # tomato soup), so the waiter sees only what was typed on the dish itself.
-            _contents, workbook_serving = self._workbook_line(dish.name, mode, bool(event.is_real_dishes))
-            if not tools:
-                workbook_serving, workbook_cutlery = self._split_cutlery(workbook_serving)
-                cutlery = cutlery or workbook_cutlery
             flags = [label for flag, label in ((ed.is_gift, "מתנה"), (ed.is_upgrade, "שדרוג")) if flag]
             rows.append({
                 "order": order, "category": f"{sub_meal} – {category}" if sub_meal else category,
                 "name": dish.name + (f" ({', '.join(flags)})" if flags else ""),
                 "quantity": f"{_fmt(dish_orders[ed.id]['quantity'])} יחידות" if ed.id in dish_orders else f"{_fmt(ed.quantity)} יחידות" + (f"\n(יחידה = {_fmt(serving_size)} סועדים)" if serving_size != 1 else ""),
                 "mode": {"personal": "אישי", "central": "מרכזי"}.get(mode or "", ""),
-                # No tool linked at all: fall back to the workbook's vessel + utensil text.
-                "vessels": "\n".join(vessels) or ("" if tools else workbook_serving), "cutlery": "\n".join(cutlery),
+                "vessels": "\n".join(vessels), "cutlery": "\n".join(cutlery),
                 "instructions": "\n".join(p for p in [dish.serving_description, dish.waiter_notes] if p),
                 "addons": "\n".join(addons.get(dish.id, [])),
                 "notes": ed.notes or "",
@@ -196,32 +178,6 @@ class EventDocumentsService:
         for row in sorted(rows, key=lambda r: (r["order"], r["name"])):
             grouped.setdefault(row["category"], []).append(row)
         return grouped
-
-    @staticmethod
-    def _split_cutlery(serving: str) -> tuple[str, list[str]]:
-        """"קערה + כף" -> ("קערה", ["כף"]): the two have their own columns on the waiter sheet."""
-        vessels, cutlery = [], []
-        for line in filter(None, serving.split("\n")):
-            mode, _, parts = line.partition(": ")
-            groups = parts.split(" + ")
-            own = [part for part in groups if _is_waiter_cutlery(part)]
-            vessels.append(f"{mode}: " + " + ".join(part for part in groups if part not in own))
-            cutlery += [f"{mode}: {part}" for part in own]
-        return "\n".join(vessels), cutlery
-
-    def _workbook_line(self, dish_name: str, mode: str | None, real: bool = False) -> tuple[str, str]:
-        """(contents line, serving vessel + utensil) from the workbook guide; empty when unknown."""
-        guide = workbook_serving_guide(dish_name, real, self.live_config)
-        if not guide:
-            return "", ""
-        contents, central, personal = guide
-        if mode == "personal" and personal:
-            serving = f"אישי: {personal}"
-        elif mode == "central" or not personal:
-            serving = f"מרכזי: {central}"
-        else:
-            serving = f"אישי: {personal}\nמרכזי: {central}"
-        return (f"הרכב: {contents}" if contents else ""), serving
 
     def _reqs(self, ctx, kind: str, sources: tuple[str, ...] = ()) -> list:
         rows = ctx["summary"].tool_requirements if kind == "tool" else ctx["summary"].product_requirements
@@ -550,7 +506,9 @@ class EventDocumentsService:
             meal_ctx = self._context(meal) if meal is not event else ctx
             rows = [self._row(r) for r in self._reqs(meal_ctx, "tool") if _get(r, "is_reusable")]
             per_event, per_waiter = self._waiter_tools(meal, meal_ctx)
-            groups.append((self._meal_label(meal), [(n, q, u, "") for n, q, u in rows + per_event + per_waiter]))
+            counted = {row[0] for row in rows}  # a waiter's tool that is linked to a tool is already among them
+            waiters = [row for row in per_event + per_waiter if row[0] not in counted]
+            groups.append((self._meal_label(meal), [(n, q, u, "") for n, q, u in rows + waiters]))
         fixed = [(name, "", "", "") for name in driver_lines(self.db, "driver_return_fixed")]
         headers, widths = ["פריט", "יצא", "יחידה", "חזר בפועל"], [8, 2, 3, 3]
         table = (B.grouped_table(headers, [*groups, ("בכל משלוח", fixed)], widths) if len(meals) > 1

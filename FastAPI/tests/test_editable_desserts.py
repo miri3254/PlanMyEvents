@@ -156,8 +156,8 @@ def test_linked_product_is_used_and_protected(client):
     summary = _choose(client, e["id"])
     rows = {r["name"]: r for r in summary["product_requirements"] if r["source_type"] == "dessert"}
     assert rows["dessert-stock"]["product_id"] == units["id"] and rows["dessert-stock"]["need_to_buy_quantity"] == 10
-    assert rows["לפי משקל"]["product_id"] is None  # 40 units are never deducted as 40 kg
-    assert any("לפי משקל" in w for w in summary["warnings"])
+    assert rows["dessert-kilo"]["product_id"] is None  # 40 units are never deducted as 40 kg
+    assert any("dessert-kilo" in w for w in summary["warnings"])
     refused = client.delete(f"/api/products/{units['id']}")
     assert refused.status_code == 409 and "קינוח" in refused.text
 
@@ -186,7 +186,7 @@ def test_dessert_cost_lowers_the_profit_and_not_the_price(client):
     assert after["desserts_cost"] == 40 * 3 and _price(client, e["id"]) == price  # counted although fully in stock
     assert after["production_cost"] == (before["production_cost"] or 0) + 120
     assert after["estimated_profit"] == after["revenue"] - after["production_cost"]
-    assert any("בלי מחיר" in w and "לא נכנסה לרווח" in w for w in after["warnings"])
+    assert any("cost-unknown" in w and "לא נכנסה לרווח" in w for w in after["warnings"])
 
     _status(client, e["id"], "מאושר")
     assert_ok(client.put(f"/api/products/{priced['id']}", json={"price_per_unit": 10}), 200)

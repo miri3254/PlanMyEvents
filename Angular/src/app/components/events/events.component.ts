@@ -1421,7 +1421,7 @@ export class EventsComponent implements OnInit, OnDestroy {
   }
 
   isSweetMenu(menuType: string | undefined): boolean {
-    return this.menuTemplates.find(t => t.name === menuType)?.tablecloth_profile === 'sweet';
+    return this.menuTemplates.find(t => t.name === menuType)?.calculation_kind === 'sweet';
   }
 
   private isTrayMenu(menuType: string | undefined): boolean {

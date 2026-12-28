@@ -29,18 +29,21 @@ from app.core.enums import UnitType
 from app.services.cost_rules import product_unit_price
 from app.services import dessert_rules
 from app.services.calculation_config import (
-    CalculationConfigService, FIXED_BASIS_LABELS, LEGACY, ROUND_LABELS, SWEET_LIST_PORTIONS, fixed_quantity, matches, merged, number, rounded, text,
+    CalculationConfigService, FIXED_BASIS_LABELS, LEGACY, ROUND_LABELS, SWEET_LIST_PORTIONS, fixed_quantity,
+    matches, menu_row, merged, number, per_guest, rounded, sweet_row, text,
 )
 from app.services.dessert_service import DessertService
 from app.services.drink_rules import drink_quantity
+from app.services.unit_conversion_service import UnitConversionService
 from app.services.table_setting_rules import GROUP_LABELS, group_for, item_quantity
 from app.services.table_setting_service import TableSettingService
 from app.services import tray_tablecloths
 from app.services.tablecloth_rules import calculate_tablecloths, LEGACY_PROFILES
 from app.services.roll_rules import calculate_rolls
-from app.services.workbook_rules import calculate_preset, clearing_fee, clearing_rate, convert_quantity, presets, vat_multiplier
+from app.services.workbook_rules import calculate_preset, clearing_fee, clearing_rate, presets, vat_multiplier
 from app.repositories.menu_repo import MenuRepository
 from app.models.tool import Tool
+from app.utils.errors import AppException
 from app.schemas.calculation import (
     CalculationCharge,
     CalculationRequirement,
@@ -49,6 +52,11 @@ from app.schemas.calculation import (
     FixedItemRow,
 )
 
+
+# Rows counted in a unit of their own, converted to the stock unit of their product. Drinks and crackers are
+# linked only to a product of the right unit.
+CONVERTED_SOURCES = ("workbook", "salad_garnish", "dessert", "fixed_item", "extra_product", "meat", "custom_product",
+                     "rolls", "sweet_hot", "dish_order")
 
 TABLE_SHAPE_LABELS = {"square": "מרובע", "round": "עגול", "rectangle": "מלבן"}
 
@@ -88,6 +96,16 @@ class EventCalculationService:
     def __init__(self, db: Session):
         self.db = db
         self._live_config: dict | None = None
+        self.conversions = UnitConversionService(db)
+        self._templates: dict[str, Any] | None = None  # the menus already read, while one event is summarized
+
+    def _template(self, event: Event):
+        """The event's menu. One summary asks for it dozens of times, so it is read once."""
+        if self._templates is None:
+            return MenuRepository(self.db).get_template_by_type(event.menu_type)
+        if event.menu_type not in self._templates:
+            self._templates[event.menu_type] = MenuRepository(self.db).get_template_by_type(event.menu_type)
+        return self._templates[event.menu_type]
 
     # ── the numbers ───────────────────────────────────────────────────
 
@@ -99,12 +117,32 @@ class EventCalculationService:
                 EventCalculationSnapshot.event_id == event.id,
                 EventCalculationSnapshot.calculation_type.in_(("config", "formula_trace"))).all())
             if rows.get("config"):
-                return {**merged(rows["config"]), "setting_charged": rows["config"].get("setting_charged")}
-            if rows:
-                return LEGACY  # approved before the numbers were editable
+                return {**merged(rows["config"]), "setting_charged": rows["config"].get("setting_charged"),
+                        "table_setting_view": rows["config"].get("table_setting_view"),
+                        "menu_link": rows["config"].get("menu_link") or self._traced_link(rows.get("formula_trace"))}
+            if rows:  # approved before the numbers were editable
+                return {**LEGACY, "menu_link": self._traced_link(rows.get("formula_trace"))}
         if self._live_config is None:
             self._live_config = CalculationConfigService(self.db).get()
         return self._live_config
+
+    def convert(self, quantity: float, source_unit: str, target_unit: str) -> float | None:
+        """By the conversions of Settings; None when no conversion leads from one unit to the other."""
+        if source_unit == target_unit:
+            return quantity
+        if self.conversions.is_free_counted(source_unit, target_unit):
+            return quantity
+        try:
+            return self.conversions.convert(float(quantity), source_unit, target_unit)[0]
+        except AppException:
+            return None
+
+    @staticmethod
+    def _traced_link(trace) -> dict | None:
+        """The row an event was approved with, for approvals that did not keep it: from the saved formulas."""
+        row = next((row for row in trace or [] if row.get("profile") and row.get("menu_template_id")), None)
+        # A split Shabbat was reached from the Shabbat row, so its own key does not say what the menu was linked to.
+        return {"menu_id": row["menu_template_id"], "row": row["profile"]} if row and row["profile"] != "shabbat_split" else None
 
     def typed_quantity(self, event: Event, key: str) -> float | None:
         settings = self.get_settings(event.id, create=False) if getattr(event, "id", None) else None
@@ -158,7 +196,6 @@ class EventCalculationService:
             DessertService(self.db).freeze(event_id)
 
     def replace_manual_tools(self, event_id: int, rows: list[Any]) -> None:
-        from app.utils.errors import AppException
         payloads = []
         for row in rows:
             payload = row.model_dump() if hasattr(row, "model_dump") else dict(row)
@@ -177,7 +214,6 @@ class EventCalculationService:
         self.db.flush()
 
     def replace_serving_selections(self, event_id: int, selections: list[Any]) -> None:
-        from app.utils.errors import AppException
         for selection in selections:
             payload = selection.model_dump() if hasattr(selection, "model_dump") else dict(selection)
             if payload.get("set_id") and not self.db.query(DishServingSet).filter(
@@ -192,6 +228,13 @@ class EventCalculationService:
         self.db.flush()
 
     def summarize(self, event: Event, use_snapshot: bool = True) -> EventCalculationSummary:
+        outer, self._templates = self._templates, {} if self._templates is None else self._templates
+        try:
+            return self._summarize(event, use_snapshot)
+        finally:
+            self._templates = outer
+
+    def _summarize(self, event: Event, use_snapshot: bool) -> EventCalculationSummary:
         settings = self.get_settings(event.id, create=True)
         snapshots = self._snapshots(event.id)
         frozen = use_snapshot and self._is_approved_or_later(event) and snapshots
@@ -243,6 +286,7 @@ class EventCalculationService:
         tool_requirements.extend(self._calculate_tablecloths(event, settings, trace, warnings))
         tool_requirements.extend(self._calculate_event_tool_set_tools(event, settings, trace))
         tool_requirements.extend(self._manual_tools(event, trace))
+        tool_requirements.extend(self._calculate_fixed_tools(event, warnings))
         charges.extend(self._calculate_credit_card_fee(event, settings, trace))
 
         product_requirements.extend(self._calculate_dish_orders(event, settings, trace))
@@ -317,6 +361,7 @@ class EventCalculationService:
         estimated_profit = round(revenue - production_cost, 2) if production_cost is not None and revenue else None
         config = self.config(event)
         return {
+            "menu_row": self.menu_row_view(event),
             "waiter_count": waiter_count,
             "table_count": table_count,
             "computed_waiter_count": self.waiter_count(event, typed=False),
@@ -414,7 +459,12 @@ class EventCalculationService:
 
     def snapshot_event(self, event: Event) -> None:
         config = self.config(event)  # an approved event keeps the numbers of its approval
-        config = {**config, "setting_charged": self.setting_charged(event)}
+        config = {**config, "setting_charged": self.setting_charged(event), "menu_link": self._menu_link(event)}
+        config.pop("table_setting_view", None)  # of the approval before; the event may have changed since
+        self.db.query(EventCalculationSnapshot).filter(EventCalculationSnapshot.event_id == event.id).delete()
+        self.db.add(EventCalculationSnapshot(event_id=event.id, calculation_type="config", payload=config))
+        self.db.flush()
+        config = {**config, "table_setting_view": self._table_setting_view(event)}
         self.db.query(EventCalculationSnapshot).filter(EventCalculationSnapshot.event_id == event.id).delete()
         self.db.add(EventCalculationSnapshot(event_id=event.id, calculation_type="config", payload=config))
         self.db.flush()
@@ -456,14 +506,16 @@ class EventCalculationService:
             return set()
         rows = (
             self.db.query(DishCalculationRule.dish_id, DishCalculationRule.product_id,
-                          DishCalculationRule.replaces_ingredient_product_id)
+                          DishCalculationRule.replaces_ingredient_product_id, DishCalculationRule.params)
             .filter(DishCalculationRule.dish_id.in_(dish_ids))
             .filter(DishCalculationRule.is_active == True)  # noqa: E712
             .all()
         )
         covered: set[tuple[int, int]] = set()
-        for dish_id, product_id, replaced_id in rows:
-            for pid in (product_id, replaced_id):
+        catalogue = presets(self.config(event))
+        for dish_id, product_id, replaced_id, params in rows:
+            from_settings = catalogue.get((params or {}).get("formula_key")) or {}
+            for pid in (product_id or from_settings.get("product_id"), replaced_id):
                 if pid:
                     covered.add((int(dish_id), int(pid)))
         return covered
@@ -519,8 +571,7 @@ class EventCalculationService:
         return part
 
     def _waiter_rule(self, event: Event) -> tuple[float, float]:
-        kind = "shabbat" if self._menu_calculation_profile(event)[0].startswith("shabbat") else "regular"
-        rule = self.config(event)["waiters"][kind]
+        rule = self.config(event)["waiters"][self.menu_row(event)[0]["key"]]
         return rule["guests"], rule["real" if event.is_real_dishes else "disposable"]
 
     def waiter_count(self, event: Event, typed: bool = True) -> int:
@@ -530,6 +581,13 @@ class EventCalculationService:
         guests, waiters = self._waiter_rule(event)
         groups = max(1, rounded(number(max(1, event.guest_count or 0)) / number(guests), self.config(event)["rounding"]["waiters"]))
         return math.ceil(groups * number(waiters))
+
+    def set_tables(self, event: Event) -> int:
+        """Groups of one set table: the shared tools, one for each. A number of tables typed in the event counts here too."""
+        typed = self.typed_quantity(event, "tables")
+        if typed is not None:
+            return math.ceil(typed)
+        return math.ceil(self._place_setting_count(event) / number(self.config(event)["tables"]["guests_per_table"]))
 
     def waiter_formula(self, event: Event) -> str:
         if self.typed_quantity(event, "waiters") is not None:
@@ -567,7 +625,7 @@ class EventCalculationService:
         guests = max(0, event.guest_count or 0)
         requirements: list[CalculationRequirement] = []
         # Menu profile from MenuTemplate (not name text), same as rolls/tablecloths.
-        profile = self._menu_calculation_profile(event)[0]
+        profile = self.menu_row(event)[0]["key"]
         products = self.db.query(Product).filter(Product.is_deleted == False).all()  # noqa: E712
 
         typed = (settings.quantity_overrides if settings else None) or {}
@@ -593,7 +651,8 @@ class EventCalculationService:
     def _calculate_rolls(self, event, settings, trace, warnings) -> list[CalculationRequirement]:
         if settings and settings.rolls_enabled is False:
             return []  # item 23 (2026-12-10): "לכלול לחמניות" is off for this event
-        profile, template = self._menu_calculation_profile(event)
+        row, template = self.menu_row(event)
+        profile = row["key"]
         raw, total, cell, formula = calculate_rolls(event.guest_count, profile, self.config(event))
         details = {'profile': profile, 'source_sheet': 'חישוב לחמניות', 'source_cell': cell,
                    'rule_version': 'settings', 'menu_template_id': template.id if template else None}
@@ -601,7 +660,11 @@ class EventCalculationService:
         splits = settings.roll_splits if settings and settings.roll_splits else None
         if not splits:
             trace.append({"type": "rolls", "formula": formula, "total": total, **details})
-            req = self._product_req("rolls", "לחמניות", total, "יחידות", formula, float(raw))
+            product_id = self.config(event)["rolls"].get("product_id")
+            product = self._linked_product(product_id, UnitType.UNIT)
+            if product_id and not product:
+                warnings.append("לחמניות: המוצר שמקושר בהגדרות נמחק או שאינו נספר ביחידות; המלאי לא קוזז")
+            req = self._product_req("rolls", product.name if product else "לחמניות", total, "יחידות", formula, float(raw), product.id if product else None)
             req.details = details
             return [req]
 
@@ -624,6 +687,11 @@ class EventCalculationService:
             requirements.append(req)
         return requirements
 
+    def _linked_product(self, product_id: int | None, unit: UnitType) -> Product | None:
+        """The product chosen in Settings, when it still exists and is counted in this unit."""
+        product = self.db.get(Product, product_id) if product_id else None
+        return product if product and not product.is_deleted and product.unit == unit else None
+
     def _allocate_by_percent(self, total: int, rows: list[dict[str, Any]]) -> list[tuple[dict[str, Any], int]]:
         raw = [(row, total * (float(row.get("percent") or 0) / 100.0)) for row in rows]
         floors = [(row, int(math.floor(value)), value - math.floor(value)) for row, value in raw]
@@ -636,21 +704,45 @@ class EventCalculationService:
         return result
 
     def _menu_calculation_profile(self, event):
-        # Reuse the stable internal menu classification for workbook rules.
-        # The persisted column keeps its original name for DB compatibility.
-        template = MenuRepository(self.db).get_template_by_type(event.menu_type)
-        profile = template.tablecloth_profile if template else LEGACY_PROFILES.get(event.menu_type, 'regular')
-        # Preserve the meaning of already-saved split Shabbat events only.
-        if profile == 'shabbat' and event.is_morning_split:
-            profile = 'shabbat_split'
-        return profile, template
+        """(kind of menu, menu). The kind comes from the calculation row, never from the name of the menu."""
+        row, template = self.menu_row(event)
+        return row["kind"], template
+
+    def _menu_link(self, event, config: dict | None = None) -> dict | None:
+        """Which calculation row the menu is linked to. An approved event keeps the link of its approval, as
+        long as its menu was not replaced."""
+        template = self._template(event)
+        if not template:
+            return None
+        frozen = (config or self.config(event)).get("menu_link")
+        if frozen and frozen["menu_id"] == template.id:
+            return frozen
+        return {"menu_id": template.id, "row": template.tablecloth_profile or ""}
+
+    def menu_row(self, event) -> tuple[dict, Any]:
+        """(calculation row of Settings, menu): the row the menu is linked to, else the default row."""
+        config = self.config(event)
+        template = self._template(event)
+        link = self._menu_link(event, config)
+        row = menu_row(config, link["row"] if link else LEGACY_PROFILES.get(event.menu_type))
+        if row.get("split_to") and event.is_morning_split:
+            row = menu_row(config, row["split_to"])
+        return row, template
+
+    def menu_row_view(self, event) -> dict[str, Any]:
+        """Shown in the event: the row its drinks, rolls, tablecloths, matzot and waiters are counted by."""
+        row, template = self.menu_row(event)
+        config, link = self.config(event), self._menu_link(event)
+        linked = bool(link and any(item["key"] == link["row"] for item in config["menu_rows"]))
+        return {"key": row["key"], "name": row["name"], "linked": linked}
 
     def _calculate_tablecloths(self, event, settings, trace, warnings) -> list[CalculationRequirement]:
         if not settings:
             return []
         shape = settings.table_shape or "rectangle"
         shape_label = TABLE_SHAPE_LABELS.get(shape, shape)
-        profile, template = self._menu_calculation_profile(event)
+        row, template = self.menu_row(event)
+        profile = row["key"]
         is_tray = bool(template and template.is_tray_menu)
         if is_tray:
             # User 2026-12-28: the event's own number, else the number of the menu, else the Settings default.
@@ -735,6 +827,9 @@ class EventCalculationService:
             template, group_for(template.is_tray_menu, event.is_real_dishes), profile, settings.table_setting if settings else None)
 
     def _table_setting_view(self, event) -> dict[str, Any] | None:
+        frozen = self.config(event).get("table_setting_view")
+        if frozen:
+            return frozen  # approved: a set edited later in Settings did not change this event
         chosen = self.table_setting(event)
         if not chosen:
             return None
@@ -761,7 +856,9 @@ class EventCalculationService:
         source = "tray_spare" if group == "tray" else "table_setting"
         result = []
         for item in chosen["rows"]:
-            quantity, formula = item_quantity(item, places, group, float(self.config(event)["tables"]["guests_per_table"]))
+            quantity, formula = item_quantity(
+                item, places, group, float(self.config(event)["tables"]["guests_per_table"]),
+                None if group == "tray" else self.set_tables(event))
             if quantity <= 0:
                 continue
             tool = item["tool"]
@@ -847,14 +944,17 @@ class EventCalculationService:
         return rows
 
     def _calculate_crackers(self, event, warnings):
-        portions = number(self.config(event)["crackers"]["portions_per_pack"].get(self._menu_calculation_profile(event)[0]))
+        portions = number(self.config(event)["crackers"]["portions_per_pack"].get(self.menu_row(event)[0]["key"]))
         if portions <= 0:
             return []
         raw = max(0, event.guest_count or 0) / portions
+        product_id = self.config(event)["crackers"].get("product_id")
         product = self.db.query(Product).filter(Product.name == 'מציות', Product.is_deleted == False).all()
-        linked = product[0] if len(product) == 1 and product[0].unit == UnitType.BUNDLE else None
+        linked = self._linked_product(product_id, UnitType.BUNDLE) if product_id else (
+            product[0] if len(product) == 1 and product[0].unit == UnitType.BUNDLE else None)
         if not linked:
-            warnings.append('מציות: יש לקשר מוצר יחיד בשם מציות ביחידת חבילה')
+            warnings.append('מציות: המוצר שמקושר בהגדרות נמחק או שאינו נספר בחבילות; המלאי לא קוזז' if product_id
+                            else 'מציות: יש לקשר בהגדרות מוצר שנספר בחבילות; המלאי לא קוזז')
         how = self.config(event)["rounding"]["crackers"]
         row = self._product_req('workbook_crackers', 'מציות', rounded(raw, how), 'חבילה',
             f'{event.guest_count} / {text(portions)}, {ROUND_LABELS[how]}', raw, linked.id if linked else None)
@@ -896,7 +996,8 @@ class EventCalculationService:
                     if not unit:
                         warnings.append(f"{dish.name} — {rule.name}: חסרה יחידת מידה במקור; יש להגדיר יחידה לפני שימוש במלאי")
                         continue
-                    item = self._product_req('workbook', rule.name or catalogue[key]['name'], qty, unit, formula, raw, rule.product_id)
+                    item = self._product_req('workbook', rule.name or catalogue[key]['name'], qty, unit, formula, raw,
+                                             rule.product_id or catalogue[key].get('product_id'))
                     item.details = {'source_sheet': catalogue[key]['sheet'], 'source_cell': catalogue[key]['cell'], 'formula_key': key, 'dish_id': dish.id}
                     result.append(item)
                 elif rule.rule_type == "salad_garnish":
@@ -932,7 +1033,11 @@ class EventCalculationService:
         kind = next((row for row in config["meat"] if row["key"] == formula_key), None)
         if kind:
             portions, unit = kind["portions_per_unit"], kind["unit"]
-            return float(guests / number(portions)), unit, f"סועדים / {text(portions)} {unit}"
+            raw, formula = guests / number(portions), f"סועדים / {text(portions)} {unit}"
+            if self.conversions.is_measured(unit):
+                return float(raw), unit, formula  # weight and volume may be a part of a unit
+            how = config["rounding"].get("meat", "up")
+            return rounded(raw, how), unit, f"{formula}, {ROUND_LABELS[how]}"
         factor = float(params.get("kg_per_guest") or params.get("factor") or 1)
         return guests * factor, params.get("unit") or 'ק"ג', f"סועדים * {factor}"
 
@@ -945,7 +1050,7 @@ class EventCalculationService:
         from sqlalchemy import or_
         if not ed or not ed.category_id:
             return None
-        template = MenuRepository(self.db).get_template_by_type(event.menu_type)
+        template = self._template(event)
         if not template:
             return None
         return self.db.query(DishMenuMapping).join(MenuCategory).outerjoin(
@@ -967,7 +1072,7 @@ class EventCalculationService:
     def _calculate_dish_orders(self, event: Event, settings, trace) -> list[CalculationRequirement]:
         """How many units of each dish to prepare, when somebody decided it. First answer wins:
         typed in the event → the dish's units per guest in the menu → the category's units per guest, shared by
-        the dishes chosen from it → on a sweet table, the Settings list by the dish name → in
+        the dishes chosen from it → on a sweet table, the Settings row the dish is linked to → in
         a tray menu, the portions per guest shared by all the chosen dishes.
         A dish without any of these keeps its usual quantity (guests ÷ how many one unit serves)."""
         guests = max(0, event.guest_count or 0)
@@ -985,7 +1090,7 @@ class EventCalculationService:
                 continue
             typed, mapping = typed_quantities.get(str(dish.id)), self._menu_mapping(event, ed)
             category = mapping.category if mapping else None
-            slot = next((row for row in config["sweet_dishes"] if matches(row["keywords"], dish.name)), None) if sweet else None
+            slot = sweet_row(config, dish) if sweet else None
             if typed is not None:
                 plans.append((ed, dish, "typed", typed, slot))
             elif dish.id in trays:
@@ -1010,10 +1115,13 @@ class EventCalculationService:
                 units = tray_value(value, "tray_quantity")
                 raw, formula = number(value.tray_count * units), f"{value.tray_count} מגשים × {units} יחידות"
             elif source == "menu_dish":
-                raw, formula = guests * number(value), f"סועדים × {text(value)} לסועד, לפי התפריט"
+                raw = guests * per_guest(value)
+                # A menu of a sweet table is typed as "one unit for every X guests".
+                formula = (f"סועדים / {text(round(1 / value, 4))}, לפי התפריט" if sweet and 0 < value < 1
+                           else f"סועדים × {text(value)} לסועד, לפי התפריט")
             elif source == "menu_category":
                 shared = per_category[value.id]
-                raw = guests * number(value.units_per_guest) / shared
+                raw = guests * per_guest(value.units_per_guest) / shared
                 formula = f"סועדים × {text(value.units_per_guest)} לסועד מהקטגוריה {value.name_hebrew}, לפי התפריט"
             elif source == "tray_portions":
                 shared = len(event.dishes)
@@ -1078,16 +1186,22 @@ class EventCalculationService:
         menu = "tray" if template and template.is_tray_menu else "shabbat" if profile.startswith("shabbat") else profile
         kosher = (template.kosher_type if template else "") or ""
         names = [ed.dish.name for ed in event.dishes if ed.dish]
+        dish_ids = {ed.dish_id for ed in event.dishes}
         guests = max(0, event.guest_count or 0)
         counts = {"event": 1, "table": self.table_count(event), "waiter": self.waiter_count(event), "guest": guests,
                   "beyond_setting": max(0, guests - self._place_setting_count(event))}
         rows = []
         for item in self.config(event)["fixed_items"]:
-            if item.get("menus") and menu not in item["menus"]:
+            if item.get("menu_ids"):
+                if not template or template.id not in item["menu_ids"]:
+                    continue
+            elif item.get("menus") and menu not in item["menus"]:
                 continue
             if item.get("kosher") and kosher not in item["kosher"]:
                 continue
-            if (item.get("keywords") or "").strip() and not any(matches(item["keywords"], name) for name in names):
+            words = (item.get("keywords") or "").strip()
+            if (words or item.get("dish_ids")) and not (
+                    dish_ids & set(item.get("dish_ids") or []) or any(matches(words, name) for name in names)):
                 continue
             basis, per = item.get("basis") or "event", float(item.get("per") or 1)
             quantity = fixed_quantity(item, counts[basis])
@@ -1101,14 +1215,41 @@ class EventCalculationService:
 
     def _calculate_fixed_items(self, event) -> list[CalculationRequirement]:
         """The extras are supplies that are used up, so they are always listed. The waiters' tools and the
-        spare are listed here only when they are linked to a stock product."""
+        spare are listed here only when they are linked to a stock product; an item that is linked to a tool
+        is counted with the tools (_calculate_fixed_tools)."""
         result = []
         for item, quantity, label in self._fixed_rows(event):
+            if item.get("tool_id"):
+                continue
             if item["group"] != "extras" and not item.get("product_id"):
                 continue
-            row = self._product_req("fixed_item", item["name"], quantity, item.get("unit") or "יחידות", label, quantity, item.get("product_id"))
+            unit = item.get("unit") or "יחידות"
+            product = self.db.get(Product, item["product_id"]) if item.get("product_id") else None
+            if product and unit == UnitType.BUNDLE.value and product.unit == UnitType.UNIT and (product.package_quantity or 0) > 1:
+                quantity, unit = quantity * product.package_quantity, UnitType.UNIT.value
+                label = f"{label}, {product.package_quantity:g} בחבילה"
+            row = self._product_req("fixed_item", item["name"], quantity, unit, label, quantity, item.get("product_id"))
             row.details = {"fixed_group": item["group"], "notes": item.get("notes") or ""}
             result.append(row)
+        return result
+
+    def _calculate_fixed_tools(self, event, warnings) -> list[CalculationRequirement]:
+        """Fixed items that are tools (user 2026-12-28): a real one is reserved for the date and comes back,
+        a disposable one costs money and leaves the stock. A quantity in packages becomes single units."""
+        rows = [row for row in self._fixed_rows(event) if row[0].get("tool_id")]
+        tools = {t.id: t for t in self.db.query(Tool).filter(Tool.id.in_([item["tool_id"] for item, _, _ in rows]))} if rows else {}
+        result = []
+        for item, quantity, label in rows:
+            tool = tools.get(item["tool_id"])
+            if not tool:
+                continue
+            if item.get("unit") == UnitType.BUNDLE.value:
+                if (tool.package_quantity or 1) > 1:
+                    quantity, label = quantity * tool.package_quantity, f"{label}, {tool.package_quantity} בחבילה"
+                else:
+                    warnings.append(f"{tool.name}: לא הוגדר בכרטיס הכלי כמה יחידות יש בחבילה, ולכן חבילה נספרה כיחידה אחת")
+            result.append(self._tool_req("fixed_item", tool.name, quantity, "יחידות", f"פריט קבוע: {label}", tool.id,
+                                         self._tool_is_reusable(tool)))
         return result
 
     def _calculate_extra_products(self, settings) -> list[CalculationRequirement]:
@@ -1359,7 +1500,7 @@ class EventCalculationService:
         if basis == "place_setting":
             return quantity * self._place_setting_count(event)
         if basis == "serving_group":
-            return quantity * math.ceil(self._place_setting_count(event) / number(self.config(event)["tables"]["guests_per_table"]))
+            return quantity * self.set_tables(event)
         if basis == "event":
             return quantity
         if basis == "table":
@@ -1403,21 +1544,21 @@ class EventCalculationService:
     def _enrich_product_requirements(self, rows: list[CalculationRequirement]) -> list[CalculationRequirement]:
         grouped: dict[tuple[Any, str, str], CalculationRequirement] = {}
         all_products = self.db.query(Product).all()
-        product_by_name = {p.name: p for p in all_products}
+        product_by_name = {p.name: p for p in all_products if not p.is_deleted}
         product_by_id = {p.id: p for p in all_products}
         for row in rows:
             product = product_by_id.get(row.product_id) if row.product_id else (None if row.source_type == "drink" or row.source_type.startswith("workbook") else product_by_name.get(row.name))
-            if product and row.source_type in ("workbook", "salad_garnish", "dessert", "fixed_item", "extra_product"):
+            if product and row.source_type in CONVERTED_SOURCES:
                 target_unit = product.unit.value if hasattr(product.unit, 'value') else str(product.unit)
-                converted = convert_quantity(row.quantity, row.unit, target_unit)
+                converted = self.convert(row.quantity, row.unit, target_unit)
                 if converted is None:
-                    row.details = {**(row.details or {}), 'unit_warning': (f'{row.name}: ' if row.source_type in ('dessert', 'fixed_item', 'extra_product') else '') + f'לא ניתן להמיר {row.unit} ל־{target_unit}; לא קוזז מלאי'}
+                    row.details = {**(row.details or {}), 'unit_warning': (f'{row.name}: ' if row.source_type not in ('workbook', 'salad_garnish') else '') + f'לא ניתן להמיר {row.unit} ל־{target_unit}; לא קוזז מלאי'}
                     row.product_id = None
                     product = None
                 else:
                     row.details = {**(row.details or {}), 'source_quantity': row.quantity, 'source_unit': row.unit}
                     row.quantity = round(converted, 6)
-                    row.raw_quantity = convert_quantity(row.raw_quantity or 0, row.unit, target_unit)
+                    row.raw_quantity = self.convert(row.raw_quantity or 0, row.unit, target_unit)
                     row.unit = target_unit
             if product:
                 row.product_id = product.id

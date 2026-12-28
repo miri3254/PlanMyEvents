@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db import upgrade
+from app.services.dish_service import DishService
 from app.services.excel_io.columns import BlockedRow, RowError, clean, name_key, read_cell
 from app.services.excel_io.handlers import CREATED, SKIPPED, UPDATED, Handlers, readable
 from app.services.excel_io.sheets import EXAMPLE_PREFIX, GROUPS, SHEETS, Sheet, sheets_of
@@ -214,11 +215,38 @@ def _run_sheet(db: Session, handlers: Handlers, sheet: Sheet, worksheet, report:
     })
 
 
+def _recipe_rows(sheets: list[tuple[Sheet, object]]) -> dict[tuple[str, str], list[dict]]:
+    """The rows of the recipes sheet by (dish, product), read ahead: see Handlers.ingredient."""
+    result: dict[tuple[str, str], list[dict]] = {}
+    for sheet, worksheet in sheets:
+        if sheet.key != "ingredients":
+            continue
+        by_header = {_header(column.header): column for column in sheet.columns}
+        columns = {number: by_header[text] for number, text in _headers(worksheet).items() if text in by_header}
+        for row in worksheet.iter_rows(min_row=2):
+            values, problems = _read_row(sheet, {cell.column: cell for cell in row if cell.value is not None}, columns)
+            if not problems and not clean(values["dish"]).startswith(EXAMPLE_PREFIX):
+                result.setdefault((name_key(values["dish"]), name_key(values["product"])), []).append(values)
+    return result
+
+
 def _run(db: Session, sheets: list[tuple[Sheet, object]], report: _Report) -> None:
     handlers = Handlers(db)
+    handlers.recipe_rows = _recipe_rows(sheets)
+    # The lists and the units come first: the other sheets use values that the same file adds to them.
+    sheets = sorted(sheets, key=lambda pair: pair[0].key not in ("lists", "units"))
     dessert_sheets = [sheet for sheet, _ in sheets if sheet.key in ("desserts", "dessert_sets", "general")]
     for sheet, worksheet in sheets:
-        _run_sheet(db, handlers, sheet, worksheet, report)
+        # A change of a price or of a recipe line updates the cost of the dish. Once at the end of the
+        # sheet gives the same result, without calculating the same dish again for every row.
+        db.info["dish_costs_later"] = waiting = set()
+        try:
+            _run_sheet(db, handlers, sheet, worksheet, report)
+        finally:
+            del db.info["dish_costs_later"]
+        if waiting:
+            DishService(db).recalc_costs(waiting)
+            db.commit()
         if dessert_sheets and sheet is dessert_sheets[-1]:
             try:
                 handlers.save_desserts()
@@ -259,6 +287,8 @@ def import_workbook(db: Session, content: bytes, group: str | None = None, dry_r
         inner = Session(bind=connection, autoflush=False, join_transaction_mode="create_savepoint")
         try:
             _run(inner, sheets, report)
+            order = [sheet.key for sheet in SHEETS]
+            report.sheets.sort(key=lambda sheet: order.index(sheet["key"]))
             changes = any(sheet["created"] or sheet["updated"] for sheet in report.sheets)
             apply = not dry_run and not report.errors and changes
             if apply:

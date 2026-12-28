@@ -46,6 +46,10 @@ SYSTEM_CONVERSIONS = [
     (UnitType.ML, UnitType.CUP, 1.0 / 240.0, "1 מיליליטר = 1/240 כוס"),
 ]
 
+# Weight and volume by the metric system: always true, whatever the table holds.
+METRIC = {UnitType.KG: ("weight", 1000), UnitType.GRAM: ("weight", 1), UnitType.MG: ("weight", 0.001),
+          UnitType.LITER: ("volume", 1000), UnitType.ML: ("volume", 1)}
+
 # Default user conversions - can be changed by user
 DEFAULT_USER_CONVERSIONS = [
     # These defaults bridge weight and volume only as editable estimates.
@@ -70,6 +74,32 @@ DEFAULT_USER_CONVERSIONS = [
 class UnitConversionService:
     def __init__(self, db: Session):
         self.db = db
+
+    # ── the two directions of one conversion ──────────────────────────
+
+    def _store(self, from_unit: UnitType, to_unit: UnitType, factor: float, description: Optional[str], is_system: bool = False) -> UnitConversion:
+        """One row per (from, to), also after a delete: the table allows only one, so a deleted row comes back."""
+        row = self.db.query(UnitConversion).filter(
+            UnitConversion.from_unit == from_unit, UnitConversion.to_unit == to_unit).first()
+        if row is None:
+            row = UnitConversion(from_unit=from_unit, to_unit=to_unit)
+            self.db.add(row)
+        row.factor, row.description, row.is_system, row.is_deleted = factor, description, is_system, False
+        return row
+
+    def _store_reverse(self, conversion: UnitConversion) -> None:
+        """1 spoon = 20 g also means 1 g = 1/20 spoon. The screen shows one direction, the other follows it."""
+        reverse = self.get_conversion(conversion.to_unit, conversion.from_unit)
+        if reverse is None or not reverse.is_system:
+            factor = 1 / float(conversion.factor)
+            self._store(conversion.to_unit, conversion.from_unit, factor,
+                        f"1 {conversion.to_unit.value} = {factor:g} {conversion.from_unit.value}")
+
+    def _recalc_dish_costs(self) -> None:
+        """The recipe cost of a dish depends on the conversions, so it follows them."""
+        from app.services.dish_service import DishService
+        self.db.flush()
+        DishService(self.db).recalc_costs_for_units()
 
     # ── CRUD Operations ───────────────────────────────────────────────
 
@@ -119,21 +149,15 @@ class UnitConversionService:
         if existing:
             raise AppException(400, "המרה זו כבר קיימת")
         
-        # Allow an explicit, editable weight/volume estimate, but never mix a
-        # count unit with weight or volume.
-        from_cat = UNIT_CATEGORY_MAP.get(from_unit)
-        to_cat = UNIT_CATEGORY_MAP.get(to_unit)
-        if from_cat != to_cat and {from_cat, to_cat} != {UnitCategory.WEIGHT, UnitCategory.VOLUME}:
-            raise AppException(400, "ניתן להמיר בין יחידות מאותו סוג, או בין משקל לנפח כהערכה ניתנת לעריכה")
-        
-        conversion = UnitConversion(
-            from_unit=from_unit,
-            to_unit=to_unit,
-            factor=data.factor,
-            is_system=False,
-            description=data.description,
-        )
-        self.db.add(conversion)
+        if from_unit == to_unit:
+            raise AppException(400, "צריך לבחור שתי יחידות שונות")
+
+        # The caterer may define any pair, also a counted unit and a weight (1 clove = 5 g): nothing is
+        # converted between them until it is defined here (user 2026-12-28).
+        conversion = self._store(from_unit, to_unit, data.factor, data.description)
+        self.db.flush()
+        self._store_reverse(conversion)
+        self._recalc_dish_costs()
         self.db.commit()
         self.db.refresh(conversion)
         
@@ -153,6 +177,11 @@ class UnitConversionService:
             conversion.factor = data.factor
         if data.description is not None:
             conversion.description = data.description
+        elif data.factor is not None:
+            conversion.description = f"1 {conversion.from_unit.value} = {data.factor:g} {conversion.to_unit.value}"
+        if data.factor is not None:
+            self._store_reverse(conversion)
+            self._recalc_dish_costs()
         
         self.db.commit()
         self.db.refresh(conversion)
@@ -170,6 +199,10 @@ class UnitConversionService:
             raise AppException(400, "לא ניתן למחוק המרות מערכתיות")
         
         conversion.is_deleted = True
+        reverse = self.get_conversion(conversion.to_unit, conversion.from_unit)
+        if reverse and not reverse.is_system:
+            reverse.is_deleted = True
+        self._recalc_dish_costs()
         self.db.commit()
         
         logger.info(f"Deleted unit conversion {conversion_id}")
@@ -212,6 +245,10 @@ class UnitConversionService:
         # Same unit - no conversion needed
         if parsed_from == parsed_to:
             return value, [parsed_from.value]
+
+        metric_from, metric_to = METRIC.get(parsed_from), METRIC.get(parsed_to)
+        if metric_from and metric_to and metric_from[0] == metric_to[0]:
+            return value * metric_from[1] / metric_to[1], [parsed_from.value, parsed_to.value]
         
         # Check same category
         from_cat = UNIT_CATEGORY_MAP.get(parsed_from)
@@ -248,10 +285,8 @@ class UnitConversionService:
             if parsed_to == base_unit and to_base:
                 return value * float(to_base.factor), [parsed_from.value, parsed_to.value]
         
-        raise AppException(
-            400,
-            f"לא נמצאה דרך להמיר מ-{parsed_from.value} ל-{parsed_to.value}. יש להגדיר המרה בהגדרות."
-        )
+        # E.g. 1 sleeve = 10 bundles and 1 bundle = 50 units.
+        return self._convert_via_path(value, parsed_from, parsed_to)
 
     def _convert_via_path(
         self,
@@ -345,37 +380,48 @@ class UnitConversionService:
         
         # System conversions
         for from_unit, to_unit, factor, desc in SYSTEM_CONVERSIONS:
-            existing = self.get_conversion(from_unit, to_unit)
-            if not existing:
-                conv = UnitConversion(
-                    from_unit=from_unit,
-                    to_unit=to_unit,
-                    factor=factor,
-                    is_system=True,
-                    description=desc,
-                )
-                self.db.add(conv)
+            if not self.get_conversion(from_unit, to_unit):
+                self._store(from_unit, to_unit, factor, desc, is_system=True)
                 created += 1
         
         # Default user conversions
         for from_unit, to_unit, factor, desc in DEFAULT_USER_CONVERSIONS:
-            existing = self.get_conversion(from_unit, to_unit)
-            if not existing:
-                conv = UnitConversion(
-                    from_unit=from_unit,
-                    to_unit=to_unit,
-                    factor=factor,
-                    is_system=False,
-                    description=desc,
-                )
-                self.db.add(conv)
+            # A default that the user deleted stays deleted.
+            if not self.db.query(UnitConversion.id).filter(
+                    UnitConversion.from_unit == from_unit, UnitConversion.to_unit == to_unit).first():
+                self._store(from_unit, to_unit, factor, desc)
                 created += 1
         
-        if created > 0:
+        self.db.flush()
+        repaired = self._match_directions()
+        if repaired:
+            self._recalc_dish_costs()
+        if created > 0 or repaired:
             self.db.commit()
             logger.info(f"Seeded {created} unit conversions")
         
         return created
+
+    def _match_directions(self) -> int:
+        """Until 2026-12-28 each direction was edited alone, so the two could disagree or one could be
+        missing. The direction that was changed last is the one the user meant."""
+        rows = {(row.from_unit, row.to_unit): row for row in self.get_all() if not row.is_system}
+        repaired, seen = 0, set()
+        for (from_unit, to_unit), row in rows.items():
+            if (to_unit, from_unit) in seen:
+                continue
+            seen.add((from_unit, to_unit))
+            reverse = rows.get((to_unit, from_unit))
+            if reverse is None:
+                if self.get_conversion(to_unit, from_unit) is None:
+                    self._store_reverse(row)
+                    repaired += 1
+            elif abs(float(row.factor) * float(reverse.factor) - 1) > 0.001:
+                changed = [r.updated_at or r.created_at for r in (row, reverse)]
+                newest = reverse if changed[0] and changed[1] and changed[1] > changed[0] else row
+                self._store_reverse(newest)
+                repaired += 1
+        return repaired
 
     # ── Helpers ───────────────────────────────────────────────────────
 
@@ -384,7 +430,17 @@ class UnitConversionService:
         if isinstance(unit_str, UnitType):
             return unit_str
         
+        # The calculations and typed texts also use the Hebrew marks: מ״ל, ק״ג
+        unit_str = (unit_str or "").strip().replace("״", '"').replace("''", '"')
         for unit in UnitType:
             if unit.value == unit_str or unit.name == unit_str:
                 return unit
         return None
+
+    def is_free_counted(self, source: str, target: str) -> bool:
+        """A typed unit such as "חצאי חזות" is not in the list of units; a product counted in units counts it as it is."""
+        return bool((source or "").strip()) and self._parse_unit(source) is None and self._parse_unit(target) == UnitType.UNIT
+
+    def is_measured(self, unit: str) -> bool:
+        """Weighed or poured, so a part of a unit is fine; everything else is counted in whole units."""
+        return UNIT_CATEGORY_MAP.get(self._parse_unit(unit)) in (UnitCategory.WEIGHT, UnitCategory.VOLUME)

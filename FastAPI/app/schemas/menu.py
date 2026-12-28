@@ -46,7 +46,8 @@ class MenuTemplateResponse(BaseModel):
     disposable_setting_id: Optional[int] = None
     real_setting_id: Optional[int] = None
     tray_setting_id: Optional[int] = None
-    tablecloth_profile: str = 'regular'
+    tablecloth_profile: str = ''  # key of a calculation row in Settings; '' = the default row
+    calculation_kind: str = 'regular'  # regular / sweet / shabbat / shabbat_split, of that row
     id: int
     menu_type: str
     name: str

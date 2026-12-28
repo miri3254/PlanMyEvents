@@ -1,6 +1,8 @@
+import { MenuCalculationRow } from '../../core/models/api.models';
+import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
 import { RouterLink } from '@angular/router';
 import { ApiTableSettingService } from '../../services/api-table-setting.service';
-import { TableSettingGroup, TableSettingItem, TableSettingKind, TableclothProfile } from '../../models/menu.model';
+import { TableSettingGroup, TableSettingItem, TableSettingKind } from '../../models/menu.model';
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
 import { CommonModule } from '@angular/common';
@@ -54,7 +56,7 @@ interface MenuFormModel {
   settingSurcharge: boolean | null;  // null = only when it is a tray menu
   trayTablecloths: number | null;  // tray menu; null = the Settings default
   kosherType: string;  // בשרי/חלבי/פרווה
-  calcProfile: TableclothProfile;
+  calcProfile: string;  // key of a calculation row in Settings; '' = the default row
 }
 
 @Component({
@@ -125,12 +127,9 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   // Kosher type options for menu form
   // How drinks, rolls and tablecloths are calculated for events on this menu
-  calcProfileOptions: { label: string; value: TableclothProfile }[] = [
-    { label: 'אירוע רגיל', value: 'regular' },
-    { label: 'שבת', value: 'shabbat' },
-    { label: 'שבת מפוצלת (שתי סעודות)', value: 'shabbat_split' },
-    { label: 'שולחן מתוק', value: 'sweet' }
-  ];
+  calcProfileOptions: { label: string; value: string }[] = [{ label: 'ברירת המחדל מההגדרות', value: '' }];
+  private calcRows: MenuCalculationRow[] = [];
+  private defaultCalcRow = '';
 
   kosherTypeOptions = [
     { label: 'בשרי', value: 'בשרי' },
@@ -173,13 +172,30 @@ export class MenusComponent implements OnInit, OnDestroy {
     private readonly menuService: ApiMenuService,
     private readonly dishService: ApiDishService,
     private readonly messageService: MessageService,
-    private readonly confirmationService: ConfirmationService
+    private readonly confirmationService: ConfirmationService,
+    private readonly calculationSettings: ApiCalculationSettingsService
   ) {
     this.menuForm = this.getEmptyForm();
   }
 
   ngOnInit(): void {
     this.loadMenus();
+    this.loadCalculationRows();
+  }
+
+  /** The calculation rows of Settings: how drinks, rolls, tablecloths, matzot and waiters are counted. */
+  private loadCalculationRows(): void {
+    this.calculationSettings.load().pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ config }) => {
+        this.calcRows = config.menu_rows;
+        this.defaultCalcRow = config.default_row;
+        const name = this.calcRows.find(row => row.key === config.default_row)?.name || '';
+        this.calcProfileOptions = [{ label: `ברירת המחדל (${name})`, value: '' },
+          ...this.calcRows.map(row => ({ label: row.name, value: row.key }))];
+        this.buildSettingOptions();
+      },
+      error: () => this.messageService.add({ severity: 'warn', summary: 'שורות החישוב מההגדרות לא נטענו' })
+    });
   }
 
   ngOnDestroy(): void {
@@ -254,7 +270,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       settingSurcharge: menu.setting_surcharge ?? null,
       trayTablecloths: menu.tray_tablecloths ?? null,
       kosherType: menu.kosher_type || 'פרווה',
-      calcProfile: menu.tablecloth_profile || 'regular'
+      calcProfile: menu.tablecloth_profile || ''
     };
     this.menuFormVisible = true;
     this.loadSettingOptions();
@@ -279,7 +295,8 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   private defaultSetting(group: TableSettingGroup): TableSettingKind | undefined {
     const kinds = this.settingKinds.filter(k => k.group === group);
-    const profile = this.menuForm.calcProfile;
+    const row = this.calcRows.find(r => r.key === this.menuForm.calcProfile) || this.calcRows.find(r => r.key === this.defaultCalcRow);
+    const profile = row?.kind || 'regular';
     const kindOfMenu = group === 'tray' ? null : profile === 'sweet' ? 'sweet' : profile.startsWith('shabbat') ? 'shabbat' : null;
     return kinds.find(k => kindOfMenu && k.default_profiles?.includes(kindOfMenu)) || kinds.find(k => k.is_default);
   }
@@ -587,13 +604,34 @@ export class MenusComponent implements OnInit, OnDestroy {
   }
 
   /** What was set for this dish in the menu, in one short line; empty when nothing was. */
-  dishAmounts(dish: any): string {
+  dishAmounts(dish: any, category?: any): string {
     return [
-      dish.units_per_guest != null ? `${dish.units_per_guest} יחידות לסועד` : '',
+      this.isSweetMenu ? this.sweetAmountText(dish, category)
+        : dish.units_per_guest != null ? `${dish.units_per_guest} יחידות לסועד` : '',
       this.selectedMenu?.is_tray_menu && dish.tray_quantity != null ? `${dish.tray_quantity} במגש` : '',
       this.selectedMenu?.is_tray_menu && dish.tray_price != null ? `₪${dish.tray_price} למגש` : '',
       this.selectedMenu?.is_tray_menu ? dish.tray_packaging || '' : '',
     ].filter(Boolean).join(' · ');
+  }
+
+  get isSweetMenu(): boolean {
+    return this.selectedMenu?.calculation_kind === 'sweet' && !this.selectedMenu.is_tray_menu;
+  }
+
+  /** A sweet table is counted as "one unit for every X guests"; the menu keeps units per guest. 0 stays 0. */
+  guestsPerUnit(units: number | null | undefined): number | null {
+    return units == null ? null : units === 0 ? 0 : Math.round(10000 / units) / 10000;
+  }
+
+  unitsPerGuest(guests: number | null): number | null {
+    return guests == null ? null : guests === 0 ? 0 : 1 / guests;
+  }
+
+  private sweetAmountText(dish: any, category?: any): string {
+    const text = (guests: number | null) => guests === 0 ? 'הכמות מוזנת באירוע' : `יחידה לכל ${guests} סועדים`;
+    if (dish.units_per_guest != null) return `${text(this.guestsPerUnit(dish.units_per_guest))}, נקבע בתפריט`;
+    if (category?.units_per_guest != null) return '';
+    return dish.sweet_default ? `${text(dish.sweet_default.portions_per_unit)}, מההגדרות` : '';
   }
 
   isDishSelected(dish: any): boolean {
@@ -889,7 +927,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       settingSurcharge: null,
       trayTablecloths: null,
       kosherType: 'פרווה',
-      calcProfile: 'regular'
+      calcProfile: ''
     };
   }
 

@@ -49,7 +49,8 @@ from app.utils.errors import AppException
 from app.utils.app_logging import logger
 from app.services.event_calculation_service import EventCalculationService, tray_value
 from app.services.document_text_service import DocumentTextService
-from app.services.calculation_config import DEFAULTS, CalculationConfigService
+from app.services.calculation_config import DEFAULTS, CalculationConfigService, number, rounded
+from app.services.settings_links import LinkResolver
 from app.services.dessert_service import DessertService
 from app.services.workbook_rules import vat_multiplier
 
@@ -912,20 +913,24 @@ class EventService:
     # (wizard: ceil(guests / serving_size)). Never multiply it by guest_count again.
     # User 2026-12-27: when an order quantity was decided for the dish (sweet table, the menu's units per
     # guest, or typed), the recipe is prepared for that quantity and not for the guests.
-    @staticmethod
-    def _dish_units(ed: EventDish, orders: dict[int, dict]) -> float:
+    def _dish_units(self, event: Event, ed: EventDish, orders: dict[int, dict]) -> float:
         order = orders.get(ed.id)
         if not order:
             return ed.quantity or 0
         if order["product_id"]:
             return 0  # the prepared dish itself is a stock product and is taken as such, not its recipe too
         serving = (ed.dish.serving_size if ed.dish else None) or 1
-        return math.ceil(round(order["quantity"] / serving, 6))
+        return self._whole_units(order["quantity"], serving, self.calculations.config(event))
 
     @staticmethod
-    def _units_for_guests(dish: Dish | None, guests: int | None) -> int:
+    def _whole_units(portions, serving, config: dict) -> int:
+        """Whole units of a dish by the rounding of Settings; something to serve never rounds to nothing."""
+        units = rounded(number(portions) / number(serving), config["rounding"]["dishes"])
+        return max(1, units) if portions else 0
+
+    def _units_for_guests(self, dish: Dish | None, guests: int | None) -> int:
         serving = (dish.serving_size if dish else None) or 1
-        return math.ceil(max(1, guests or 0) / serving)
+        return self._whole_units(max(1, guests or 0), serving, self.calculations.config())
 
     def _rescale_dish_units(self, event: Event, old_guests: int | None) -> None:
         """Guest count changed: every dish quantity follows it (user decision Q011)."""
@@ -1049,7 +1054,7 @@ class EventService:
             dish = self.db.query(Dish).filter(Dish.id == ed.dish_id).first()
             if not dish:
                 continue
-            multiplier = self._dish_units(ed, orders)
+            multiplier = self._dish_units(event, ed, orders)
             if not multiplier:
                 continue
             for ing in dish.ingredients:
@@ -1680,27 +1685,38 @@ class EventService:
 
     # ── the numbers of the calculations (user 2026-12-27) ─────────────
 
-    def save_calculation_config(self, payload: dict | None) -> dict:
+    def save_calculation_config(self, payload: dict | None, menu_links: dict[int, str] | None = None) -> dict:
         """Settings: the new numbers reach every draft; approved events keep the numbers of their approval.
         payload None = back to the defaults."""
         service = CalculationConfigService(self.db)
-        old_vat = vat_multiplier(service.get())
-        for row in [*(payload or {}).get("fixed_items", []), *((payload or {}).get("drinks") or {}).get("items", [])]:
-            if row.get("product_id"):
-                product = self.db.get(Product, row["product_id"])
-                if not product or product.is_deleted:
-                    raise AppException(422, f"המוצר שמקושר ל'{row['name']}' כבר לא קיים במלאי")
+        before = service.get()
+        old_vat = vat_multiplier(before)
+        links = LinkResolver(self.db)
+        for row in [*(payload or {}).get("fixed_items", []), *(payload or {}).get("garnishes", []),
+                    *((payload or {}).get("drinks") or {}).get("items", []),
+                    *({"name": name, **((payload or {}).get(section) or {})} for section, name in (("rolls", "לחמניות"), ("crackers", "מציות")))]:
+            links.check(row)
+        if payload is not None:
+            alive = {row.id for row in self.db.query(Dish.id).filter(Dish.is_deleted == False)}  # noqa: E712
+            for row in payload["sweet_dishes"]:
+                row["dish_ids"] = [dish_id for dish_id in row["dish_ids"] if dish_id in alive]
         config = service.save(payload) if payload is not None else service.reset()
+        service.link_menus(menu_links or {})
         self.calculations = EventCalculationService(self.db)
         new_vat = vat_multiplier(config)
         drafts = self.db.query(Event).filter(Event.is_deleted == False, Event.status == EventStatus.DRAFT).all()  # noqa: E712
         for event in drafts:
+            if config["rounding"]["dishes"] != before["rounding"]["dishes"]:
+                for ed in event.dishes:  # a quantity typed by hand stays
+                    serving, portions = (ed.dish.serving_size if ed.dish else None) or 1, max(1, event.guest_count or 0)
+                    if ed.quantity == self._whole_units(portions, serving, before):
+                        ed.quantity = self._whole_units(portions, serving, config)
             settings = self.calculations.get_settings(event.id, create=False)
             if settings and new_vat != old_vat and round(settings.credit_card_vat_multiplier or 0, 6) == old_vat:
                 settings.credit_card_vat_multiplier = new_vat  # a rate typed in one event stays
             self._recalc_total(event)
         self.db.commit()
-        return {"config": config, "defaults": DEFAULTS, "updated_drafts": len(drafts)}
+        return {**service.view(), "updated_drafts": len(drafts)}
 
     # ── shopping list ─────────────────────────────────────────────────
 
@@ -1730,7 +1746,7 @@ class EventService:
             dish = self.db.query(Dish).filter(Dish.id == ed.dish_id).first()
             if not dish:
                 continue
-            multiplier = self._dish_units(ed, orders)
+            multiplier = self._dish_units(event, ed, orders)
             if not multiplier:
                 continue
             for ing in dish.ingredients:

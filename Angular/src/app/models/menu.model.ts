@@ -11,13 +11,12 @@ import { KosherType } from '../core/models/enums';
 // Menu Models - תואם FastAPI app/schemas/menu.py
 // ============================================
 
-export type TableclothProfile = 'regular' | 'sweet' | 'shabbat' | 'shabbat_split';
-
 export interface MenuTemplate {
   disposable_setting_id?: number | null;  // TableSettingKind.id; null = the default set
   real_setting_id?: number | null;
   tray_setting_id?: number | null;
-  tablecloth_profile?: TableclothProfile;
+  tablecloth_profile?: string;   // key of a calculation row in Settings; '' = not linked, the default row counts
+  calculation_kind?: 'regular' | 'sweet' | 'shabbat' | 'shabbat_split';  // the kind of that row
   id?: number;
   name: string;
   description?: string;
@@ -71,6 +70,7 @@ export interface DishMenuMapping {
   is_upgrade: boolean;             // האם מנה פרימיום
   extra_charge?: number;           // תוספת מחיר לשדרוג
   units_per_guest?: number | null;  // כמות למנה הזו; ריק = לפי הקטגוריה
+  sweet_default?: { name: string; portions_per_unit: number } | null;  // בשולחן מתוק: הכמות מההגדרות כשלא נקבעה בתפריט
   tray_quantity?: number | null;    // מגש של המנה הזו; ריק = לפי הקטגוריה
   tray_price?: number | null;
   tray_cost?: number | null;
@@ -97,7 +97,7 @@ export interface MenuTemplateCreate {
   kosher_type?: string;  // בשרי/חלבי/פרווה
   setting_surcharge?: boolean | null;
   tray_tablecloths?: number | null;
-  tablecloth_profile?: TableclothProfile;  // drives drinks, rolls and tablecloths
+  tablecloth_profile?: string;  // key of a calculation row in Settings; '' = the default row
 }
 
 export interface MenuTemplateUpdate extends Partial<MenuTemplateCreate> {}

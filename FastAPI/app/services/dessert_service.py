@@ -11,6 +11,7 @@ from app.models.dessert import DessertConfig, EventDessertChoice
 from app.models.event import Event
 from app.models.product import Product
 from app.services import dessert_rules
+from app.services.settings_links import LinkResolver
 from app.utils.errors import AppException
 
 FROZEN_STATUSES = {EventStatus.APPROVED.value, EventStatus.COMPLETED.value}
@@ -29,6 +30,7 @@ class DessertService:
         config = deepcopy(row.payload if row else dessert_rules.EMPTY_CONFIG)
         if not config.get("sets"):
             config["sets"] = [dessert_rules.default_set(config)]
+        LinkResolver(self.db).desserts(config)
         return {**config, **dessert_rules.PERCENT_OF_TOTAL}
 
     def save_config(self, data) -> dict:
@@ -41,13 +43,14 @@ class DessertService:
         names, used, items, saved_ids = set(), set(), [], {}
         for item in data.items:
             values = item.model_dump()
-            if values["name"] in names:
-                raise AppException(422, f"הקינוח '{values['name']}' מופיע פעמיים ברשימה")
-            names.add(values["name"])
             if values["product_id"]:
                 product = self.db.get(Product, values["product_id"])
                 if not product or product.is_deleted:
                     raise AppException(422, f"המוצר שמקושר לקינוח '{values['name']}' כבר לא קיים במלאי")
+                values["name"] = product.name  # a dessert is a stock product (user 2026-12-28)
+            if values["name"] in names:
+                raise AppException(422, f"הקינוח '{values['name']}' מופיע פעמיים ברשימה")
+            names.add(values["name"])
             if values["id"] not in known or values["id"] in used:
                 values["id"], next_id = next_id, next_id + 1
             used.add(values["id"])

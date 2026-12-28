@@ -2,6 +2,7 @@
 Menu service — CRUD for menu templates, categories, dish mappings, and validation.
 """
 
+from types import SimpleNamespace
 from typing import Optional, List
 
 from sqlalchemy.orm import Session
@@ -15,9 +16,8 @@ from app.utils.errors import AppException
 from app.utils.validation_messages import FIELD_LABELS
 from app.services.kosher_rules import allowed_dish_kosher, is_dish_allowed_in_menu, kosher_conflict_message
 from app.utils.app_logging import logger
-from app.services.calculation_config import PROFILES
+from app.services.calculation_config import CalculationConfigService, menu_row, sweet_row
 from app.services.table_setting_service import TableSettingService
-from app.services.tablecloth_rules import LEGACY_PROFILES
 
 
 def effective_quota(cat: MenuCategory, guest_count: int) -> Optional[int]:
@@ -153,12 +153,17 @@ class MenuService:
                     "guest_count_rules": cat.guest_count_rules,
                     "dish_mappings": dishes_data,
                 })
-        
+
+        kind = menu_row(self._calculation_config(), t.tablecloth_profile)["kind"]
+        if kind == "sweet" and not t.is_tray_menu:
+            self._add_sweet_defaults([*direct_categories, *(cat for sm in sub_meals for cat in sm["categories"])])
+
         return {
             "id": t.id,
             "menu_type": t.menu_type.value if hasattr(t.menu_type, "value") else str(t.menu_type),
             "name": t.name,
             "tablecloth_profile": t.tablecloth_profile,
+            "calculation_kind": kind,
             "disposable_setting_id": t.disposable_setting_id,
             "real_setting_id": t.real_setting_id,
             "tray_setting_id": t.tray_setting_id,
@@ -172,6 +177,14 @@ class MenuService:
             "sub_meals": sub_meals,
             "categories": direct_categories,
         }
+
+    def _add_sweet_defaults(self, categories: list[dict]) -> None:
+        """What a dish without an amount of its own gets on a sweet table: its row in Settings, or null."""
+        config = CalculationConfigService(self.db).get()
+        for cat in categories:
+            for item in cat["dish_mappings"]:
+                row = sweet_row(config, SimpleNamespace(id=item["dish_id"], name=item["dish_name"]))
+                item["sweet_default"] = {"name": row["name"], "portions_per_unit": row["portions_per_unit"]} if row else None
 
     # ── Dishes for a category (standard vs upgrades) ──────────────────
 
@@ -330,16 +343,22 @@ class MenuService:
             if data.get(key) and not self.db.query(model).filter(model.id == data[key], model.is_deleted == False).first():  # noqa: E712
                 raise AppException(404, message)
 
+    def _calculation_config(self) -> dict:
+        return CalculationConfigService(self.db).get()
+
+    def _check_row(self, key: str) -> None:
+        if key and all(row["key"] != key for row in self._calculation_config()["menu_rows"]):
+            raise AppException(422, "שורת החישוב שנבחרה לא קיימת בהגדרות")
+
     def create_template(self, data: dict) -> dict:
         TableSettingService(self.db).validate_menu(data)
         self._ensure_free_name(data.get("name"))
         self._free_deleted_name(data.get("name", ""))
         # menu_type is derived from name (internal, not exposed to UI)
         data['menu_type'] = data.get('name', '')
-        chosen = data.get('tablecloth_profile')
-        if chosen and chosen not in PROFILES:
-            raise AppException(422, "סוג חישוב תפריט לא מוכר")
-        data['tablecloth_profile'] = chosen or LEGACY_PROFILES.get(data['menu_type'].strip(), 'regular')
+        # Not linked to a calculation row = the default row of Settings (user 2026-12-28), whatever the name is.
+        data['tablecloth_profile'] = data.get('tablecloth_profile') or ''
+        self._check_row(data['tablecloth_profile'])
         template = MenuTemplate(**data)
         self.db.add(template)
         self.db.commit()
@@ -349,12 +368,12 @@ class MenuService:
 
     def update_template(self, template_id: int, data: dict) -> dict:
         TableSettingService(self.db).validate_menu(data)
-        # The calculation profile (regular / sweet / shabbat / shabbat_split) is chosen in the menu
-        # dialog. Approved events keep their calculation snapshot; drafts recalculate.
+        # The calculation row is chosen in the menu dialog or in Settings ("" = the default row). Approved
+        # events keep the row of their approval; drafts recalculate.
         if data.get('tablecloth_profile') is None:
             data.pop('tablecloth_profile', None)
-        elif data['tablecloth_profile'] not in PROFILES:
-            raise AppException(422, "סוג חישוב תפריט לא מוכר")
+        else:
+            self._check_row(data['tablecloth_profile'])
         t = (
             self.db.query(MenuTemplate)
             .filter(MenuTemplate.id == template_id, MenuTemplate.is_deleted == False)  # noqa: E712

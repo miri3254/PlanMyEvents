@@ -7,13 +7,14 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from app.models.calculation import DishCalculationRule
+from app.models.calculation import DishCalculationRule, DishServingSet, DishServingSetItem
 from app.schemas.calculation_config import CalculationConfigPayload
+from app.models.calculation_config import CalculationConfig
 from app.services.backup_service import daily_backup
-from app.services.calculation_config import DEFAULTS, guide_row, merged, rounded
+from app.services.calculation_config import DEFAULTS, SWEET_NAME_HINTS, CalculationConfigService, merged, rounded
 from app.services.dashboard_service import DashboardService
 from app.services.event_calculation_service import EventCalculationService
-from app.services.event_documents_service import EventDocumentsService, workbook_serving_guide
+from app.services.event_documents_service import EventDocumentsService
 from app.services.event_service import EventService
 from app.schemas.calculation import EventCalculationSettingsUpdate
 from app.models.menu import MenuCategory, MenuTemplate
@@ -29,7 +30,7 @@ def world(db):
     """One event of every kind, with a dish for every rule of Settings."""
     events = {}
     for name, profile, tray, real in (("regular", "regular", False, False), ("real", "regular", False, True),
-                                      ("sweet", "sweet", False, False), ("sweet_full", "sweet", False, False),
+                                      ("sweet", "sweet", False, False), ("sweet_full", "sweet", False, False), ("sweet_real", "sweet", False, True), ("split_real", "shabbat", False, True),
                                       ("shabbat", "shabbat", False, False), ("shabbat_real", "shabbat", False, True),
                                       ("split", "shabbat", False, False), ("tray", "regular", True, False),
                                       ("rules", "regular", False, False)):
@@ -39,7 +40,7 @@ def world(db):
         category = MenuCategory(template_id=menu.id, name="all", name_hebrew="הכול")
         db.add(category)
         e = event(db, GUESTS, name)
-        e.is_real_dishes, e.is_morning_split = real, name == "split"
+        e.is_real_dishes, e.is_morning_split = real, name.startswith("split")
         db.commit()
         EventService(db).calculations.update_settings(e.id, EventCalculationSettingsUpdate(
             credit_card_enabled=True, credit_card_amount=100_000, full_setting=name == "sweet_full"))
@@ -54,8 +55,8 @@ def world(db):
             _dish(db, e, "מרק עגבניות", category)
             _dish(db, e, "שניצל", category)
         if name == "sweet":
-            for row in DEFAULTS["sweet_dishes"]:
-                _dish(db, e, row["keywords"].split(",")[0], category)
+            for words in SWEET_NAME_HINTS.values():
+                _dish(db, e, words.split(",")[0], category)
         if name == "tray":
             _dish(db, e, "בורקס", category)
     db.commit()
@@ -102,9 +103,10 @@ def _base() -> dict:
 
 def test_every_number_of_settings_changes_a_result(db, world):
     base = _base()
+    base["sweet_dishes"] = CalculationConfigService(db).get()["sweet_dishes"]
     before, dead, checked = _results(db, world, base), [], 0
     for path in _numbers(base):
-        if path[0] == "general" or path in ELSEWHERE:
+        if path[0] == "general" or "dish_ids" in path or path in ELSEWHERE:
             continue
         config = deepcopy(base)
         node = config
@@ -125,14 +127,15 @@ def test_every_number_of_settings_changes_a_result(db, world):
 
 
 def test_every_rounding_changes_a_result(db, world):
-    before = _results(db, world, DEFAULTS)
+    base = CalculationConfigService(db).view()["defaults"]
+    before = _results(db, world, base)
     for key, how in DEFAULTS["rounding"].items():
-        config = deepcopy(DEFAULTS)
+        config = deepcopy(base)
         config["rounding"][key] = "up" if how == "none" else "down"
         CalculationConfigPayload(**config)
         assert _results(db, world, config) != before, key
     for drink in range(len(DEFAULTS["drinks"]["items"])):
-        config = deepcopy(DEFAULTS)
+        config = deepcopy(base)
         item = config["drinks"]["items"][drink]
         item["round"] = "down" if item["round"] == "up" else "up"
         assert _results(db, world, config) != before, item["name"]
@@ -166,19 +169,27 @@ def test_a_meat_kind_can_be_added_and_a_deleted_one_is_not_guessed(db):
     assert _row(_summary(db, e), "אסאדו").quantity == 25
 
 
-def test_serving_texts_and_assembly_come_from_settings(db):
-    assert guide_row(DEFAULTS["serving_guide"], "עוף בשרי")["key"] == "chicken"
-
-    def change(config):
-        config["serving_guide"].insert(0, {"keywords": "סלט כרוב", "central": "קערת זכוכית + מלקחיים"})
-        config["serving_texts"]["central_rule"] = "כלי אחד לשני שולחנות"
-
-    config = _save(db, change)["config"]
-    assert workbook_serving_guide("סלט כרוב סגול", config=config)[1] == "קערת זכוכית + מלקחיים"
-    assert workbook_serving_guide("סלט כרוב", real=True, config=config)[1] == "קערת זכוכית + מלקחיים"  # empty = as disposable
+def test_waiter_sheet_takes_the_serving_from_the_dish_only(db):
+    """User 2026-12-28: vessels and assembly text are kept on the dish, not in a list of Settings."""
+    assert not {"serving_guide", "assembly_texts"} & set(DEFAULTS)
+    # A configuration that was saved with the old lists still loads, and can be saved again.
+    db.add(CalculationConfig(payload={**DEFAULTS, "serving_guide": [{"keywords": "כרוב", "central": "קערה"}], "assembly_texts": []}))
+    db.commit()
+    assert "serving_guide" not in _save(db, lambda c: c["serving_texts"].update(central_rule="כלי אחד לשני שולחנות"))["config"]
+    e = event(db, 40)
+    dish, _ = _dish(db, e, "סלט כרוב")
+    dish.serving_description = "לערבב היטב"
+    db.commit()
     service = EventDocumentsService(db)
-    assert service._workbook_line("סלט כרוב", "central")[1] == "מרכזי: קערת זכוכית + מלקחיים"
-    assert service.serving_instructions(event(db, 40)).getvalue().startswith(b"%PDF")
+    row = next(r for rows in service.dishes(e, service._context(e)).values() for r in rows)
+    assert (row["vessels"], row["cutlery"], row["instructions"]) == ("", "", "לערבב היטב")  # nothing guessed from the name
+    kit = DishServingSet(dish_id=dish.id, name="מרכזי", serving_mode="central", dishware_type="disposable", is_default=True)
+    kit.items = [DishServingSetItem(name="קערה גלאס", quantity=1), DishServingSetItem(name="כף יפה", quantity=1)]
+    db.add(kit)
+    db.commit()
+    row = next(r for rows in service.dishes(e, service._context(e)).values() for r in rows)
+    assert "קערה גלאס" in row["vessels"] and "כף יפה" in row["cutlery"]
+    assert service.serving_instructions(e).getvalue().startswith(b"%PDF")
 
 
 def test_home_screen_and_backups(db, tmp_path):
