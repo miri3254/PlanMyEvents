@@ -840,7 +840,7 @@ export type CalculationProfile = 'regular' | 'sweet' | 'shabbat' | 'shabbat_spli
 export type ProfileAmounts = Record<CalculationProfile, number | null>;
 export interface WaiterRule { guests: number | null; disposable: number | null; real: number | null; }
 export interface DrinkRule { key: string; name: string; round: 'up' | 'down'; portions_per_bottle: ProfileAmounts; product_id: number | null; }
-export interface SweetDishRule { key: string; name: string; keywords: string; portions_per_unit: number | null; }
+export interface SweetDishRule { key: string; name: string; dish_ids: number[]; portions_per_unit: number | null; }
 export interface GarnishRule {
   key: string; name: string; factor: number | null; divisor: number | null; unit: string; group: string; audience_fraction: number | null;
 }
@@ -874,6 +874,13 @@ export interface CalculationConfig {
   general: { upcoming_days: number | null; trend_months: number | null; backups_kept: number | null };
   serving_texts: { rolls_vessel: string; crackers_vessel: string; central_rule: string };
   fixed_items: FixedItemRule[];
+}
+/** What the lists of Settings are connected to. */
+export interface CalculationUsage {
+  dishes: { id: number; name: string }[];
+  sweet_menu_dishes: number[];                                // dishes of the sweet table menus
+  menu_amounts: { dish_id: number; menus: string[] }[];       // menus that set their own amount, which wins over the list
+  meat_dishes: Record<string, string[]>;                      // kind of meat -> names of the dishes that use it
 }
 export interface CalculationConfigResponse { config: CalculationConfig; defaults: CalculationConfig; updated_drafts: number; }
 

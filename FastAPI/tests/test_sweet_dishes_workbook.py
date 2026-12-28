@@ -5,6 +5,7 @@ import pytest
 from app.models.dish import Dish
 from app.models.event import EventDish
 from app.models.menu import MenuTemplate
+from app.services.calculation_config import CalculationConfigService
 from app.services.event_documents_service import EventDocumentsService
 from app.services.event_service import EventService
 from tests.test_event_calculations import db, event  # noqa: F401 - fixture reuse
@@ -21,6 +22,7 @@ def _sweet(db, names, guests=250):
         dish = Dish(name=name, serving_size=1)
         db.add(dish)
         db.flush()
+        CalculationConfigService(db).link_new_dish(dish)
         db.add(EventDish(event_id=e.id, dish_id=dish.id, quantity=guests))
     db.commit()
     db.refresh(e)

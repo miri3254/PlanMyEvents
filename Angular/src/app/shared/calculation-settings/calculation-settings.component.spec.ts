@@ -31,7 +31,9 @@ describe('CalculationSettingsComponent', () => {
   let component: CalculationSettingsComponent;
 
   beforeEach(() => {
-    api = jasmine.createSpyObj('ApiCalculationSettingsService', ['load', 'save']);
+    api = jasmine.createSpyObj('ApiCalculationSettingsService', ['load', 'save', 'usage']);
+    api.usage.and.returnValue(of({ dishes: [{ id: 1, name: 'פילו' }, { id: 2, name: 'סיגרים' }, { id: 3, name: 'סלט' }], sweet_menu_dishes: [1, 3],
+      menu_amounts: [{ dish_id: 1, menus: ['ערב'] }], meat_dishes: { roulade: ['רולדה בתנור'] } }));
     api.load.and.callFake(() => of({ config: config(), defaults: config(), updated_drafts: 0 }));
     api.save.and.callFake(saved => of({ config: saved, defaults: config(), updated_drafts: 2 }));
     TestBed.configureTestingModule({
@@ -65,6 +67,34 @@ describe('CalculationSettingsComponent', () => {
     component.save();
     expect(api.save.calls.mostRecent().args[0].tables.guests_per_table).toBe(10);
     expect(component.dirty).toBeFalse();
+  });
+
+  it('links dishes to a sweet table row, each dish to one row only', () => {
+    component.addSweetDish();
+    component.addSweetDish();
+    const [first, second] = component.config!.sweet_dishes;
+    first.name = 'פילו';
+    second.name = 'אחר';
+    expect(component.sweetWithoutRow.map(dish => dish.id)).toEqual([1, 3]);
+    component.addDishTo(first, 1);
+    component.addDishTo(first, 1);
+    component.addDishTo(first, null);
+    expect(first.dish_ids).toEqual([1]);
+    expect(component.freeDishes.map(dish => dish.id)).toEqual([2, 3]);
+    expect(component.sweetWithoutRow.map(dish => dish.id)).toEqual([3]);
+    expect(component.menuAmounts(first)).toBe('פילו (ערב)');
+    expect(component.meatDishes('roulade')).toBe('רולדה בתנור');
+    component.removeDishFrom(first, 1);
+    component.addDishTo(second, 1);
+    component.save();
+    expect(api.save.calls.mostRecent().args[0].sweet_dishes.map(row => row.dish_ids)).toEqual([[], [1]]);
+  });
+
+  it('does not save a kind of meat with 0', () => {
+    component.addMeat();
+    component.config!.meat[1].name = 'צלי';
+    component.save();
+    expect(api.save).not.toHaveBeenCalled();
   });
 
   it('keeps the edits when the server refuses', () => {
