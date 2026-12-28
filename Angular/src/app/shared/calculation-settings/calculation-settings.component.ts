@@ -17,12 +17,12 @@ import { ApiProductService } from '../../services/api-product.service';
 import { ApiToolService } from '../../services/api-tool.service';
 
 interface StockItem { id: number; name: string; unit: string; }
-export type CalculationTab = 'waiters' | 'portions' | 'drinks' | 'sweet' | 'garnish' | 'fixed' | 'rounding' | 'prices' | 'events' | 'stock' | 'display';
+export type CalculationTab = 'waiters' | 'portions' | 'drinks' | 'sweet' | 'garnish' | 'fixed' | 'rounding' | 'prices' | 'events' | 'stock' | 'waiter' | 'display';
 /** The parts of the numbers in each tab: what "original numbers" restores, and what counts as a change in it. */
 const TAB_SECTIONS: Record<CalculationTab, (keyof CalculationConfig)[]> = {
   waiters: ['tables', 'waiters'],
   portions: ['portions'],
-  drinks: ['menu_rows', 'default_row', 'drinks', 'rolls', 'tablecloths', 'crackers', 'serving_texts'],
+  drinks: ['menu_rows', 'default_row', 'drinks', 'rolls', 'tablecloths', 'crackers'],
   sweet: ['sweet_dishes'],
   garnish: ['garnishes', 'meat'],
   fixed: ['fixed_items'],
@@ -30,6 +30,7 @@ const TAB_SECTIONS: Record<CalculationTab, (keyof CalculationConfig)[]> = {
   prices: ['setting_prices', 'fees'],
   events: ['events'],
   stock: ['shopping'],
+  waiter: ['serving_texts'],
   display: ['general'],
 };
 export const CALCULATION_TABS = Object.keys(TAB_SECTIONS) as CalculationTab[];
@@ -69,8 +70,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   usageFailed = false;
   /** Dishes that are in no row of the sweet table yet, so a dish can never be in two rows. */
   freeDishes: { id: number; name: string }[] = [];
-  /** Of those, the dishes that are offered in a sweet table menu. */
-  sweetWithoutRow: { id: number; name: string }[] = [];
   private dishNames = new Map<number, string>();
   /** Fixed items whose extra details are shown. */
   readonly open = new Set<FixedItemRule>();
@@ -89,21 +88,21 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     { label: 'לחמניות', rule: c => c.rolls }, { label: 'מציות', rule: c => c.crackers },
   ];
   readonly roundingRows: { key: RoundingKey; label: string; hint: string }[] = [
-    { key: 'dishes', label: 'כמויות של מנות', hint: 'בכל סוגי התפריטים. למשל 100 סועדים ומנה שמספיקה ל־30 הם 3.33: למעלה 4, למטה 3. מנה שנבחרה תמיד נספרת לפחות פעם אחת' },
-    { key: 'garnishes', label: 'תוספות, רטבים וסלטים', hint: 'בלי עיגול: חלק מקערה או מחבילה נשאר חלק, כמו בקובץ של הלקוח. מנה שמסומן בה "עיגול למעלה" תמיד מתעגלת למעלה' },
+    { key: 'dishes', label: 'כמויות של מנות', hint: 'למשל 100 סועדים ומנה שמספיקה ל־30 הם 3.33: למעלה 4, למטה 3. תמיד לפחות מנה אחת' },
+    { key: 'garnishes', label: 'תוספות, רטבים וסלטים', hint: 'למשל 2.5 חבילות: למעלה 3, בלי עיגול נשאר 2.5' },
     { key: 'meat', label: 'בשר שנספר ביחידות', hint: 'למשל חצאי חזות. בשר שנמדד בק"ג לא מתעגל' },
     { key: 'rolls', label: 'לחמניות', hint: 'הסך הכול לאירוע, למשל 61 סועדים × 1.5 = 91.5' },
-    { key: 'tablecloths', label: 'מפות', hint: 'המספר שלפני הספייר. מפות הספייר תמיד מתעגלות למעלה' },
+    { key: 'tablecloths', label: 'מפות', hint: 'בלי הספייר. מפות הספייר תמיד מתעגלות למעלה' },
     { key: 'crackers', label: 'מציות', hint: 'חבילות שלמות לאירוע' },
-    { key: 'waiters', label: 'מלצרים', hint: 'כמה קבוצות של סועדים יש. למשל 61 סועדים בקבוצות של 50: למעלה 2 קבוצות, למטה קבוצה אחת. תמיד לפחות קבוצה אחת' },
+    { key: 'waiters', label: 'מלצרים', hint: 'למשל 61 סועדים בקבוצות של 50: למעלה מלצרים ל־2 קבוצות, למטה לקבוצה אחת' },
   ];
   readonly roundingModes: { key: RoundingMode; label: string }[] = [
     { key: 'up', label: 'למעלה' }, { key: 'nearest', label: 'למספר הקרוב' }, { key: 'down', label: 'למטה' }, { key: 'none', label: 'בלי עיגול' },
   ];
   readonly fixedGroups: { key: FixedItemGroup; label: string; hint: string }[] = [
-    { key: 'extras', label: 'תוספות וציוד נלווה', hint: 'יוצאים לכל אירוע לפי המספרים כאן, ומופיעים באירוע, ברשימת הקניות ובדפים. הכמות יורדת מהמלאי של המוצר שנבחר.' },
-    { key: 'spare', label: 'ספייר', hint: 'ציוד פשוט שיוצא לביטחון. כלי חד פעמי יורד מהמלאי והעלות שלו נכנסת לעלות האירוע. בתפריט מגשים הספייר נקבע בנושא "עריכת שולחן לסועד".' },
-    { key: 'waiter_event', label: 'כלי מלצר לאירוע', hint: 'יוצאים פעם אחת לאירוע וחוזרים אחריו. כלי אמיתי נשמר לתאריך של האירוע ולא יורד מהמלאי.' },
+    { key: 'extras', label: 'תוספות וציוד נלווה', hint: 'יוצאים לכל אירוע, מופיעים ברשימת הקניות ובדפים, ויורדים מהמלאי.' },
+    { key: 'spare', label: 'ספייר', hint: 'ציוד פשוט שיוצא לביטחון. כלי חד פעמי יורד מהמלאי ונכנס לעלות האירוע. בתפריט מגשים הספייר נקבע בנושא "עריכת שולחן לסועד".' },
+    { key: 'waiter_event', label: 'כלי מלצר לאירוע', hint: 'יוצאים פעם אחת לאירוע וחוזרים אחריו. כלי אמיתי נשמר לתאריך של האירוע.' },
     { key: 'waiter_each', label: 'כלי מלצר לכל מלצר', hint: 'נספרים לפי מספר המלצרים באירוע.' },
   ];
   readonly bases: { key: FixedItemRule['basis']; label: string }[] = [
@@ -158,9 +157,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   private sortDishes(): void {
     if (!this.config || !this.usage) return;
     const taken = new Set(this.config.sweet_dishes.flatMap(row => row.dish_ids));
-    const inMenu = new Set(this.usage.sweet_menu_dishes);
     this.freeDishes = this.usage.dishes.filter(dish => !taken.has(dish.id));
-    this.sweetWithoutRow = this.freeDishes.filter(dish => inMenu.has(dish.id));
   }
 
   private refreshLinkOptions(): void {
@@ -250,7 +247,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
 
   emptyNote(row: MenuCalculationRow): string {
     const from = this.config!.menu_rows.find(item => item.split_to === row.key);
-    return from ? `אין. השורה משמשת כשסעודת הבוקר מפוצלת באירוע של "${from.name}"` : 'אין, ולכן השורה עוד לא משפיעה על אף אירוע';
+    return from ? `לסעודת בוקר מפוצלת באירוע של "${from.name}"` : 'עוד לא נבחרו תפריטים';
   }
 
   get unlinkedMenus(): string {
@@ -402,7 +399,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   unitProblem(item: { unit: string; product_id?: number | null; tool_id?: number | null }): string | null {
     const linked = this.linked(item);
     return !linked || item.tool_id || this.unitsOfStock(item, linked).includes(item.unit.replace(/״/g, '"')) ? null
-      : `במלאי המוצר נמדד ב"${linked.unit}". בלי המרה ביניהן הכמות לא תרד מהמלאי.`;
+      : `במלאי המוצר נמדד ב"${linked.unit}". כדי שהכמות תרד מהמלאי צריך להוסיף המרה בנושא "יחידות מידה".`;
   }
 
   unlinkedOf(group: FixedItemGroup): number {
@@ -441,7 +438,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
         (asProduct ? this.products : this.tools).push({ id, name, unit: asProduct ? unit : 'יחידות' });
         this.refreshLinkOptions();
         this.setLink(item, `${asProduct ? 'p' : 't'}${id}`);
-        this.messages.add({ severity: 'success', summary: `${name} נוסף ${asProduct ? 'למוצרים' : 'לכלים'}`, detail: 'הכמות במלאי היא 0. צריך לעדכן אותה שם, ולשמור כאן את הקישור.' });
+        this.messages.add({ severity: 'success', summary: `${name} נוסף ${asProduct ? 'למוצרים' : 'לכלים'}`, detail: 'הכמות במלאי היא 0. צריך לעדכן אותה שם, ולשמור כאן.' });
         this.cdr.markForCheck();
       },
       error: error => {

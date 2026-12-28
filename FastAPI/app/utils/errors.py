@@ -47,7 +47,7 @@ async def unexpected_error_middleware(request: Request, call_next):
     except Exception as exc:
         logger.error(f"500 {request.method} {request.url.path}: {exc}", exc_info=True)
         return JSONResponse(status_code=500, content={
-            "detail": "אירעה תקלה בשרת והפעולה לא הושלמה. הפרטים נרשמו ביומן."})
+            "detail": "אירעה תקלה והפעולה לא הושלמה. אפשר לנסות שוב."})
 
 
 async def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:

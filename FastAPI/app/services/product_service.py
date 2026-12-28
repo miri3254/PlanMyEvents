@@ -61,13 +61,13 @@ class ProductService:
         if not kind:
             return
         if unit != UnitType.UNIT:
-            raise AppException(422, "מלאי שתייה מנוהל ביחידות בקבוק בלבד")
+            raise AppException(422, "שתייה נספרת במלאי לפי בקבוקים, ולכן יחידת המידה צריכה להיות 'יחידות'")
         duplicate = self.db.query(Product).filter(
             Product.drink_type == kind, Product.is_deleted == False,  # noqa: E712
             Product.id != (product.id if product else -1),
         ).first()
         if duplicate:
-            raise AppException(409, "כבר קיים מוצר מלאי לסוג השתייה הזה; יש לעדכן את המלאי שלו")
+            raise AppException(409, "כבר יש במלאי מוצר לסוג השתייה הזה. אפשר לעדכן את הכמות שלו")
 
     @contextmanager
     def _drink_conflict(self):
@@ -77,7 +77,7 @@ class ProductService:
             self.db.rollback()
             if "drink_type" not in str(exc.orig):
                 raise
-            raise AppException(409, "לא ניתן לשמור מוצר כפול לאותו סוג שתייה") from exc
+            raise AppException(409, "כבר יש במלאי מוצר לסוג השתייה הזה") from exc
 
     def create_product(self, data: ProductCreate) -> dict:
         self._validate_drink(data.model_dump())
@@ -203,11 +203,11 @@ class ProductService:
             self._validate_drink(item.model_dump())
             item.category = product_categories.known(self.db, item.category)
             if item.drink_type and item.drink_type in seen:
-                raise AppException(409, "בקשת היבוא כוללת יותר ממוצר אחד לאותו סוג שתייה")
+                raise AppException(409, "יש יותר ממוצר אחד לאותו סוג שתייה")
             seen.add(item.drink_type)
         products = [Product(**item.model_dump()) for item in items]
         with self._drink_conflict():
             created = self.repo.bulk_create(products)
             self.db.commit()
         logger.info(f"נוצרו {len(created)} מוצרים בבאלק")
-        return {"success": True, "message": f"נוצרו {len(created)} מוצרים", "count": len(created)}
+        return {"success": True, "message": f"נוספו {len(created)} מוצרים", "count": len(created)}

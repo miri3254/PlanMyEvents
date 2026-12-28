@@ -47,8 +47,7 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
   <ng-container *ngIf="section === 'templates'">
     <p class="st-intro">
       ערכת הגשה היא כלי הגשה + סכו״ם שהולכים יחד (למשל "קערה גלאס + כף יפה"), בחד פעמי ובכלים אמיתיים.
-      במנה בוחרים ערכה להגשה אישית ו/או מרכזית, ושינוי כאן מתעדכן בכל המנות שמשתמשות בערכה.
-      הכמות אוטומטית: הגשה אישית – כלי לכל מקום ערוך; הגשה מרכזית – כלי לכל שולחן.
+      את הערכה בוחרים בכרטיס המנה. בהגשה אישית יוצא כלי לכל מקום ערוך, ובהגשה מרכזית כלי לכל שולחן.
     </p>
     <div class="st-toolbar">
       <input pInputText [(ngModel)]="search" placeholder="חיפוש ערכה לפי שם" class="st-search" />
@@ -106,8 +105,7 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
 
   <ng-container *ngIf="section === 'defaults'">
     <p class="st-intro">
-      מנה שלא נבחרה לה ערכה מקבלת את ערכת ברירת המחדל של הסוג שלה, לפי צורת ההגשה באירוע או בתפריט.
-      ערכה שנבחרה במנה עצמה תמיד גוברת. אם לסוג יש רק ערכה לצורה אחת, היא תיספר גם לצורה השנייה ותופיע הערה בחישוב.
+      הכלים שיוצאים עם כל סוג מנה, אם לא נבחרו כלים אחרים בכרטיס המנה עצמה.
     </p>
     <table class="st-defaults">
       <thead><tr><th>סוג מנה</th><th>הגשה אישית</th><th>הגשה מרכזית</th></tr></thead>

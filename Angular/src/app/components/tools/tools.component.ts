@@ -400,7 +400,7 @@ export class ToolsComponent implements OnInit, OnDestroy {
     const target = this.tools.find(t => t.id === this.mergeTargetId);
     if (!source?.id || !target) return;
     this.confirmationService.confirm({
-      message: `"${source.name}" יאוחד לתוך "${target.name}": המלאי יתחבר, וכל הערכות, עריכות השולחן והאירועים יעברו ל"${target.name}". "${source.name}" יימחק מהרשימה.`,
+      message: `"${source.name}" יאוחד לתוך "${target.name}": המלאי של שניהם יתחבר, ו"${target.name}" יחליף אותו בכל המנות והאירועים. "${source.name}" יימחק מהרשימה.`,
       header: 'איחוד כלים',
       icon: 'pi pi-clone',
       acceptLabel: 'איחוד',

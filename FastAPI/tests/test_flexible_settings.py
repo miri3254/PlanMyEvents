@@ -11,7 +11,7 @@ from app.models.calculation import DishCalculationRule, DishServingSet, DishServ
 from app.schemas.calculation_config import CalculationConfigPayload
 from app.models.calculation_config import CalculationConfig
 from app.services.backup_service import daily_backup
-from app.services.calculation_config import DEFAULTS, SWEET_NAME_HINTS, CalculationConfigService, merged, rounded
+from app.services.calculation_config import DEFAULTS, SWEET_NAME_HINTS, CalculationConfigService, merged, rounded, row_tables
 from app.services.dashboard_service import DashboardService
 from app.services.event_calculation_service import EventCalculationService
 from app.services.event_documents_service import EventDocumentsService
@@ -252,7 +252,7 @@ def test_table_setting_by_kind_of_menu_then_menu_then_event(client):
     # The event moves to real dishes: its own disposable set does not fit any more, and the screen says so.
     assert_ok(client.put(f"/api/events/{e['id']}", json={"is_real_dishes": True, "dishware_type": "כלים אמיתיים"}), 200)
     rows, _, warnings = _setting(client, e["id"])
-    assert "fs-own" not in rows and any("סוג כלים אחר" in w for w in warnings)
+    assert "fs-own" not in rows and any("סוג הכלים באירוע השתנה" in w for w in warnings)
     assert_ok(client.put(f"/api/events/{e['id']}", json={"is_real_dishes": False, "dishware_type": "חד פעמי"}), 200)
 
     assert client.get(f"/api/events/{e['id']}/documents/waiter").status_code == 200
@@ -264,6 +264,42 @@ def test_table_setting_by_kind_of_menu_then_menu_then_event(client):
 def test_shabbat_default_also_covers_the_split_shabbat():
     from app.services.table_setting_rules import default_profile
     assert [default_profile(p) for p in ("shabbat_split", "shabbat", "sweet", "regular", None)] == ["shabbat", "shabbat", "sweet", None, None]
+
+
+def test_a_row_added_in_settings_gets_a_table_setting_of_its_own(client):
+    url = "/api/app-settings/calculations"
+    before = assert_ok(client.get(url), 200)["config"]
+    tools = {key: create_tool(client, name=f"row-{key}") for key in ("shabbat", "holiday", "split")}
+    sets = {key: assert_ok(client.post("/api/table-settings", json={
+        "name": f"row {key}", "group": "disposable", "items": [{"tool_id": tool["id"], "quantity": 1}]}), 201) for key, tool in tools.items()}
+    choose = lambda key, rows: client.put(f"/api/table-settings/{sets[key]['id']}", json={"default_profiles": rows})  # noqa: E731
+    assert choose("holiday", ["row_holiday"]).status_code == 422  # not saved in Settings yet
+
+    config = deepcopy(before)
+    config["menu_rows"].append({"key": "row_holiday", "name": "חג", "kind": "shabbat", "split_to": "shabbat_split"})
+    for table in row_tables(config):
+        table["row_holiday"] = deepcopy(table["shabbat"])
+    ensure_menu(client, "row-menu")
+    menu_id = assert_ok(client.get("/api/menus/by-type/row-menu"), 200)["id"]
+    assert_ok(client.put(url, json={**config, "menu_links": {menu_id: "row_holiday"}}), 200)
+    e = create_event(client, name="row-event", menu_type="row-menu", guest_count=20, is_real_dishes=False)
+    name = lambda: _setting(client, e["id"])[1]["name"]  # noqa: E731
+
+    assert_ok(choose("shabbat", ["shabbat"]), 200)
+    assert name() == "row shabbat"  # no choice of its own: the set of its kind
+    assert_ok(choose("holiday", ["row_holiday"]), 200)
+    assert _setting(client, e["id"])[0] == {"row-holiday": 20}
+    assert_ok(client.put(f"/api/events/{e['id']}", json={"is_morning_split": True}), 200)
+    assert name() == "row holiday"  # the split meal keeps the set of its menu
+    assert_ok(choose("split", ["shabbat_split"]), 200)
+    assert name() == "row split"
+    assert_ok(client.put(f"/api/events/{e['id']}", json={"is_morning_split": False}), 200)
+
+    assert_ok(client.put(url, json={**before, "menu_links": {}}), 200)  # the row is deleted
+    by_name = {k["name"]: k for k in assert_ok(client.get("/api/table-settings"), 200)}
+    assert by_name["row holiday"]["default_profiles"] == [] and name() == by_name[name()]["name"] != "row holiday"
+    for key in ("shabbat", "split"):
+        assert_ok(choose(key, []), 200)
 
 
 def test_dish_types_are_a_list_in_settings(client):

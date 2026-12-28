@@ -7,6 +7,7 @@ import { MessageService } from 'primeng/api';
 import { of } from 'rxjs';
 import { ApiTableSettingService } from '../../services/api-table-setting.service';
 import { ApiToolService } from '../../services/api-tool.service';
+import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
 import { TableSettingsEditorComponent } from './table-settings-editor.component';
 
 describe('TableSettingsEditorComponent', () => {
@@ -15,7 +16,12 @@ describe('TableSettingsEditorComponent', () => {
   const api = jasmine.createSpyObj('ApiTableSettingService', ['list', 'create', 'update', 'remove']);
   const kind = (id: number, group: string, extra = {}) => ({ id, name: `סט ${id}`, group, is_default: true, items: [], menu_names: [], default_profiles: [], ...extra });
 
+  const row = (key: string, name: string, rowKind = key, split_to = '') => ({ key, name, kind: rowKind, split_to });
+  const calculations = jasmine.createSpyObj('ApiCalculationSettingsService', ['load']);
+  const original = [row('regular', 'אירוע רגיל'), row('sweet', 'שולחן מתוק'), row('shabbat', 'שבת', 'shabbat', 'shabbat_split'), row('shabbat_split', 'שבת מפוצלת')];
+
   beforeEach(async () => {
+    calculations.load.and.returnValue(of({ config: { menu_rows: original } }));
     Object.values(api).forEach(spy => (spy as jasmine.Spy).calls.reset());
     api.list.and.returnValue(of([kind(1, 'disposable'), kind(2, 'real'), kind(3, 'tray')]));
     api.update.and.callFake((_id: number, changes: object) => of(changes));
@@ -24,6 +30,7 @@ describe('TableSettingsEditorComponent', () => {
       providers: [
         provideRouter([]), MessageService,
         { provide: ApiTableSettingService, useValue: api },
+        { provide: ApiCalculationSettingsService, useValue: calculations },
         { provide: ApiToolService, useValue: { getAllTools: () => of([
           { id: 8, name: 'צלחת', sub_category: 'חד פעמי' }, { id: 9, name: 'צלחת חרסינה', sub_category: 'אמיתי' }]) } },
       ],
@@ -55,13 +62,29 @@ describe('TableSettingsEditorComponent', () => {
 
   it('gives a kind of menu its own default, and takes it from the set that had it', () => {
     component.kinds.push(kind(4, 'disposable', { is_default: false, default_profiles: ['sweet', 'shabbat'] }) as any);
-    component.setDefault('disposable', 'sweet', 1);
+    component.setDefault('disposable', original[1] as any, 1);
     expect(api.update.calls.mostRecent().args).toEqual([1, { default_profiles: ['sweet'] }]);
-    expect(component.defaultOf('disposable', 'sweet')!.id).toBe(1);
+    expect(component.defaultOf('disposable', original[1] as any)!.id).toBe(1);
     expect(component.kinds[3].default_profiles).toEqual(['shabbat']);
-    component.setDefault('disposable', 'shabbat', null);
+    component.setDefault('disposable', original[2] as any, null);
     expect(api.update.calls.mostRecent().args).toEqual([4, { default_profiles: [] }]);
-    expect(component.defaultOf('disposable', 'shabbat')).toBeUndefined();
+    expect(component.defaultOf('disposable', original[2] as any)).toBeUndefined();
+  });
+
+  it('shows a row that was added in another subject, and forgets a deleted one', () => {
+    component.kinds.push(kind(4, 'disposable', { is_default: false, default_profiles: ['shabbat', 'row_old'] }) as any);
+    const holiday = row('row_1', 'חג', 'shabbat');
+    calculations.load.and.returnValue(of({ config: { menu_rows: [...original, holiday] } }));
+    component.visible = true;
+    fixture.detectChanges();
+    const labels = [...fixture.nativeElement.querySelectorAll('.ts-defaults')].map((box: any) =>
+      [...box.querySelectorAll('label span')].map((span: any) => span.textContent));
+    expect(labels).toEqual(Array(2).fill(['ברירת מחדל', 'אירוע רגיל', 'שולחן מתוק', 'שבת', 'שבת מפוצלת', 'חג']));
+    expect(component.kinds[3].default_profiles).toEqual(['shabbat']);
+    expect(component.inherited('disposable', holiday as any)).toBe('ברירת המחדל: סט 4');
+    expect(component.inherited('disposable', original[0] as any)).toBe('ברירת המחדל: סט 1');
+    component.setDefault('disposable', holiday as any, 1);
+    expect(api.update.calls.mostRecent().args).toEqual([1, { default_profiles: ['row_1'] }]);
   });
 
   it('starts another kind as a copy of the default', () => {

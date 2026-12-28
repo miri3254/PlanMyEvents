@@ -480,9 +480,9 @@ export class EventsComponent implements OnInit, OnDestroy {
       { type: 'print', text: 'מודפס בכותרת של כל המסמכים: הוראות הגשה למלצרים, רשימת אריזה, דף מוביל הלוך וחזור.' },
     ],
     category: [{ type: 'info', text: 'חלק משם האירוע, ומשמש לסינון ברשימת האירועים.' }],
-    status: [{ type: 'info', text: 'אירוע חדש נשמר תמיד כטיוטה, ומאשרים אותו אחרי בחירת המנות. בעריכה מוצגים רק המעברים המותרים, ושמירה עם שינוי סטטוס מבקשת אישור.' }],
+    status: [{ type: 'info', text: 'אירוע חדש נשמר תמיד כטיוטה, ומאשרים אותו אחרי בחירת המנות.' }],
     date: [
-      { type: 'info', text: 'קובע את מיקום האירוע ביומן ואת מספר/צבע האירוע באותו יום. אירוע מאושר שתאריכו עבר עובר אוטומטית ל"הסתיים", והמלאי יורד.' },
+      { type: 'info', text: 'אירוע מאושר שתאריכו עבר עובר אוטומטית ל"הסתיים", והמלאי יורד.' },
       { type: 'print', text: 'התאריך הלועזי והעברי מודפסים בכל המסמכים.' },
     ],
     notes: [{ type: 'print', text: 'מודפס בהוראות ההגשה למלצרים, בפרק "הערות מיוחדות לאירוע".' }],
@@ -504,12 +504,12 @@ export class EventsComponent implements OnInit, OnDestroy {
     ],
     deliveryNotes: [{ type: 'print', text: 'מודפס בדף מוביל הלוך, בפרק "הערות למשלוח".' }],
     trayTablecloths: [
-      { type: 'info', text: 'בתפריט מגשים המפות לא מחושבות לפי מספר הסועדים. המספר מתחיל ממה שנקבע בתפריט, ואם לא נקבע שם, מברירת המחדל שבהגדרות. אפשר לשנות אותו כאן, ואם מוחקים אותו חוזרים אליהם. לאירוע מגשים יש סוג מפה אחד. נשמר אוטומטית.' },
-      { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות). באירוע מאושר הכמויות והשריונים מתעדכנים, המחירים לא.' },
+      { type: 'info', text: 'כמה מפות יוצאות לאירוע המגשים. אפשר לשנות כאן את המספר, ואם מוחקים אותו חוזר המספר הרגיל.' },
+      { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות). באירוע מאושר הכמויות מתעדכנות, והמחיר לא.' },
     ],
     tableclothSplit: [
-      { type: 'info', text: 'בוחרים את סוג השולחנות העיקרי באירוע, וכל המפות לפי החישוב (לפי המנות, ועוד ספייר) הן מהסוג הזה. אם יש גם שולחנות מסוג אחר: "מתוך הסה"כ" מוריד אותם מהסוג העיקרי, "בנוסף" מוסיף אותם מעל הסה"כ (למשל שולחן מזרח). השרת מחשב, ונשמר אוטומטית.' },
-      { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות) ומופיע בחישובי הכמויות. באירוע מאושר הכמויות והשריונים מתעדכנים, המחירים לא.' },
+      { type: 'info', text: 'בוחרים את סוג השולחנות העיקרי באירוע, וכל המפות יוצאות מהסוג הזה. אם יש גם שולחנות מסוג אחר: "מתוך הסה"כ" מוריד אותם מהסוג העיקרי, "בנוסף" מוסיף אותם מעל הסה"כ (למשל שולחן מזרח). נשמר אוטומטית.' },
+      { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות) ומופיע בחישובי הכמויות. באירוע מאושר הכמויות מתעדכנות, והמחיר לא.' },
     ],
     checks: [
       { type: 'info', text: 'בדיקות שנוספות רק לאירוע הזה, מעבר להוראות הקבועות (שלבים 1–5 והוראות חזור, בתיבות הטקסט בלשונית הזו).' },
@@ -1387,7 +1387,7 @@ export class EventsComponent implements OnInit, OnDestroy {
   get menuHints(): FieldHint[] {
     const remove = this.pricePreview?.dishes_to_remove || 0;
     return [
-      { type: 'info', text: 'קובע את המחיר לסועד, את תוספת הכלים האמיתיים, את כשרות המנות, את מינימום האורחים ואת המנות באשף.' },
+      { type: 'info', text: 'קובע את המחיר לסועד, את תוספת הכלים האמיתיים, את כשרות המנות, את מינימום האורחים ואת המנות שאפשר לבחור.' },
       ...(remove ? [{ type: 'warn' as const, text: `החלפת התפריט תמחק את ${remove} המנות שנבחרו מהתפריט הקודם.` }] : []),
       { type: 'print', text: 'מודפס בכל המסמכים.' },
     ];
@@ -1493,7 +1493,7 @@ export class EventsComponent implements OnInit, OnDestroy {
     const total = this.seatingPlacesTotal;
     const guests = this.eventForm?.guestCount || 0;
     return [
-      { type: 'info', text: 'בתפריט שאינו מגשי אירוח החלוקה ממולאת מראש: נשים וגברים חצי מהאורחים כל אחד, מזרח ריק. כל עוד לא שינית אותה היא מתעדכנת לפי מספר האורחים.' },
+      { type: 'info', text: 'החלוקה מתחילה בחצי נשים וחצי גברים, ואפשר לשנות אותה.' },
       ...(total && total !== guests ? [{ type: 'warn' as const, text: `סה"כ המקומות (${total}) שונה ממספר האורחים (${guests}).` }] : []),
       { type: 'print', text: 'מודפס בהוראות ההגשה למלצרים.' },
     ];
@@ -1501,7 +1501,7 @@ export class EventsComponent implements OnInit, OnDestroy {
 
   get summaryHints(): FieldHint[] {
     return [
-      { type: 'info', text: 'הערכה מהשרת לפי התפריט, מספר האורחים וסוג הכלים (כולל שדרוגים, מגשים ועמלת אשראי שכבר נשמרו באירוע). לא נשמר עד שלוחצים שמירה.' },
+      { type: 'info', text: 'מחיר משוער לפי התפריט, מספר האורחים וסוג הכלים, כולל שדרוגים, מגשים ועמלת אשראי.' },
       ...(this.pricePreview?.warnings || []).map(text => ({ type: 'warn' as const, text })),
     ];
   }
@@ -1800,7 +1800,7 @@ export class EventsComponent implements OnInit, OnDestroy {
       || original.menuType !== this.eventForm.menuType
       || !!original.isRealDishes !== !!this.eventForm.isRealDishes;
     if (original.status === 'מאושר' && coreChanged) {
-      messages.push('האירוע מאושר. הכמויות והשריונים יחושבו מחדש, והמחירים יישארו כפי שאושרו.');
+      messages.push('האירוע מאושר. הכמויות יעודכנו, והמחיר יישאר כפי שאושר.');
     }
     if (this.eventForm.status && this.eventForm.status !== original.status) {
       messages.push(this.statusChangeMessage(original.status, this.eventForm.status));
@@ -1856,11 +1856,11 @@ export class EventsComponent implements OnInit, OnDestroy {
 
   private statusChangeMessage(from: string, to: string): string {
     switch (to) {
-      case 'מאושר': return `שינוי סטטוס ל"מאושר": המחירים והחישובים יוקפאו, והכלים ישוריינו.`;
-      case 'הסתיים': return `שינוי סטטוס ל"הסתיים": המלאי יירד לפי האירוע, והשריונים ישתחררו. אחרי זה אי אפשר לערוך את האירוע.`;
+      case 'מאושר': return `שינוי סטטוס ל"מאושר": המחירים והכמויות נקבעים, והכלים נשמרים לתאריך הזה.`;
+      case 'הסתיים': return `שינוי סטטוס ל"הסתיים": המלאי יירד לפי האירוע, והכלים יתפנו לאירועים אחרים. אחרי זה אי אפשר לערוך את האירוע.`;
       case 'בוטל': return `ביטול האירוע: שריוני הכלים ישתחררו.`;
       case 'טיוטה': return from === 'מאושר'
-        ? `החזרה לטיוטה: ההקפאה של המחירים והחישובים תימחק, והשריונים ישתחררו.`
+        ? `החזרה לטיוטה: המחירים והכמויות יחושבו מחדש, והכלים כבר לא יישמרו לתאריך הזה.`
         : `שינוי סטטוס ל"טיוטה".`;
       default: return `שינוי סטטוס ל"${to}".`;
     }
@@ -2985,7 +2985,7 @@ export class EventsComponent implements OnInit, OnDestroy {
   /** The server's Hebrew text when there is one, otherwise a general message. */
   private extractErrorMessage(error: any): string {
     return apiErrorMessage(error, error?.status === 404
-      ? 'האירוע לא נמצא בשרת'
+      ? 'האירוע לא נמצא. ייתכן שהוא נמחק'
       : 'אירעה שגיאה בעת השמירה. אנא בדקו את הנתונים ונסו שוב.');
   }
 }

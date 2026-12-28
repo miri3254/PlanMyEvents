@@ -35,7 +35,7 @@ from app.services.calculation_config import (
 from app.services.dessert_service import DessertService
 from app.services.drink_rules import drink_quantity
 from app.services.unit_conversion_service import UnitConversionService
-from app.services.table_setting_rules import GROUP_LABELS, group_for, item_quantity
+from app.services.table_setting_rules import GROUP_LABELS, group_for, item_quantity, profile_keys
 from app.services.table_setting_service import TableSettingService
 from app.services import tray_tablecloths
 from app.services.tablecloth_rules import calculate_tablecloths, LEGACY_PROFILES
@@ -641,7 +641,7 @@ class EventCalculationService:
                 found = [p for p in products if not p.drink_type and p.name == info["name"]]
             product = found[0] if len(found) == 1 and found[0].unit == UnitType.UNIT else None
             if not product:
-                warnings.append(f"יש להגדיר מוצר מלאי יחיד לסוג השתייה {info['name']} ביחידות (בקבוקים); המלאי לא קוזז")
+                warnings.append(f"שתייה: ל{info['name']} עוד לא נבחר מוצר מהמלאי שנספר ביחידות, ולכן הכמות לא תרד מהמלאי. בוחרים אותו בהגדרות, בנושא 'שתייה, לחמניות ומפות'")
             req = self._product_req("drink", info["name"], qty, "יחידות", formula, float(raw_qty), product.id if product else None)
             req.details = {"drink_type": key, "profile": profile, "source_sheet": "חישוב שתיה", "source_cell": source_cell, "rule_version": "settings"}
             requirements.append(req)
@@ -663,7 +663,7 @@ class EventCalculationService:
             product_id = self.config(event)["rolls"].get("product_id")
             product = self._linked_product(product_id, UnitType.UNIT)
             if product_id and not product:
-                warnings.append("לחמניות: המוצר שמקושר בהגדרות נמחק או שאינו נספר ביחידות; המלאי לא קוזז")
+                warnings.append("לחמניות: המוצר שנבחר בהגדרות נמחק או לא נספר ביחידות, ולכן הכמות לא תרד מהמלאי")
             req = self._product_req("rolls", product.name if product else "לחמניות", total, "יחידות", formula, float(raw), product.id if product else None)
             req.details = details
             return [req]
@@ -721,13 +721,16 @@ class EventCalculationService:
 
     def menu_row(self, event) -> tuple[dict, Any]:
         """(calculation row of Settings, menu): the row the menu is linked to, else the default row."""
-        config = self.config(event)
-        template = self._template(event)
-        link = self._menu_link(event, config)
-        row = menu_row(config, link["row"] if link else LEGACY_PROFILES.get(event.menu_type))
+        row = self._linked_row(event)
         if row.get("split_to") and event.is_morning_split:
-            row = menu_row(config, row["split_to"])
-        return row, template
+            row = menu_row(self.config(event), row["split_to"])
+        return row, self._template(event)
+
+    def _linked_row(self, event) -> dict:
+        """The row of the menu itself, before a split morning meal moves the event to another row."""
+        config = self.config(event)
+        link = self._menu_link(event, config)
+        return menu_row(config, link["row"] if link else LEGACY_PROFILES.get(event.menu_type))
 
     def menu_row_view(self, event) -> dict[str, Any]:
         """Shown in the event: the row its drinks, rolls, tablecloths, matzot and waiters are counted by."""
@@ -819,12 +822,13 @@ class EventCalculationService:
 
     def table_setting(self, event) -> dict[str, Any] | None:
         """The per-guest set of this event (TableSettingService.for_event), or None without a menu."""
-        profile, template = self._menu_calculation_profile(event)
+        row, template = self.menu_row(event)
         if not template:
             return None
         settings = self.get_settings(event.id, create=False)
         return TableSettingService(self.db).for_event(
-            template, group_for(template.is_tray_menu, event.is_real_dishes), profile, settings.table_setting if settings else None)
+            template, group_for(template.is_tray_menu, event.is_real_dishes), profile_keys(row, self._linked_row(event)),
+            settings.table_setting if settings else None)
 
     def _table_setting_view(self, event) -> dict[str, Any] | None:
         frozen = self.config(event).get("table_setting_view")
@@ -840,7 +844,7 @@ class EventCalculationService:
         """The per-guest tools of the menu's set: a set table, or the spare disposables of a tray menu."""
         settings = self.get_settings(event.id, create=False)
         if settings and settings.event_tool_set_items:
-            warnings.append("באירוע נשמרה עריכת כלים ידנית קודמת; היא מחליפה את עריכת התפריט כדי למנוע כפל כלים")
+            warnings.append("עריכת השולחן באירוע הזה נקבעה ידנית, והיא יוצאת במקום העריכה של התפריט")
             return []
         chosen = self.table_setting(event)
         if not chosen:
@@ -848,7 +852,7 @@ class EventCalculationService:
         group = chosen["group"]
         prefix = "חד פעמי למגשים" if group == "tray" else "עריכת שולחן"
         if settings and settings.table_setting and settings.table_setting["group"] != group:
-            warnings.append(f"{prefix}: הסט שנבחר באירוע היה לסוג כלים אחר, ולכן נספר הסט של התפריט")
+            warnings.append(f"{prefix}: סוג הכלים באירוע השתנה, ולכן יוצא הסט של התפריט")
         if chosen["source"] == "default" and not chosen["rows"]:
             warnings.append(f"{prefix}: עוד לא נבחרו כלים ב{GROUP_LABELS[group]}, ולכן הם לא נספרו")
             return []
@@ -887,7 +891,7 @@ class EventCalculationService:
                 name,
                 guests * per_guest,
                 "יחידות",
-                f"סט כלים לאירוע: {guests} סועדים * {per_guest}",
+                f"סט כלים לאירוע: {guests} סועדים × {per_guest}",
                 tool_id,
                 self._tool_is_reusable(tool, row.get("is_reusable")),
             ))
@@ -953,8 +957,8 @@ class EventCalculationService:
         linked = self._linked_product(product_id, UnitType.BUNDLE) if product_id else (
             product[0] if len(product) == 1 and product[0].unit == UnitType.BUNDLE else None)
         if not linked:
-            warnings.append('מציות: המוצר שמקושר בהגדרות נמחק או שאינו נספר בחבילות; המלאי לא קוזז' if product_id
-                            else 'מציות: יש לקשר בהגדרות מוצר שנספר בחבילות; המלאי לא קוזז')
+            warnings.append('מציות: המוצר שנבחר בהגדרות נמחק או לא נספר בחבילות, ולכן הכמות לא תרד מהמלאי' if product_id
+                            else 'מציות: עוד לא נבחר בהגדרות מוצר שנספר בחבילות, ולכן הכמות לא תרד מהמלאי')
         how = self.config(event)["rounding"]["crackers"]
         row = self._product_req('workbook_crackers', 'מציות', rounded(raw, how), 'חבילה',
             f'{event.guest_count} / {text(portions)}, {ROUND_LABELS[how]}', raw, linked.id if linked else None)
@@ -990,11 +994,11 @@ class EventCalculationService:
                 if rule.rule_type == "workbook":
                     key = params.get("formula_key")
                     if key not in catalogue:
-                        warnings.append(f"{dish.name}: נוסחת החישוב אינה מוכרת")
+                        warnings.append(f"{dish.name}: יש תוספת שלא חושבה. כדאי לבחור אותה מחדש בכרטיס המנה")
                         continue
                     qty, raw, unit, formula = calculate_preset(key, max(0, event.guest_count or 0), self._menu_calculation_profile(event)[0], params, config)
                     if not unit:
-                        warnings.append(f"{dish.name} — {rule.name}: חסרה יחידת מידה במקור; יש להגדיר יחידה לפני שימוש במלאי")
+                        warnings.append(f"{dish.name} — {rule.name}: חסרה יחידת מידה. בוחרים אותה בכרטיס המנה, בלשונית הכמויות")
                         continue
                     item = self._product_req('workbook', rule.name or catalogue[key]['name'], qty, unit, formula, raw,
                                              rule.product_id or catalogue[key].get('product_id'))
@@ -1007,7 +1011,7 @@ class EventCalculationService:
                     raw = number(params.get("quantity_per_bowl") or params.get("quantity")) * bowls
                     qty = rounded(raw, config["rounding"]["garnishes"])
                     unit = params.get("unit") or "גרם"
-                    formula = f"{params.get('label') or 'תוספת'}: {text(bowls)} קערות * {params.get('quantity_per_bowl') or params.get('quantity')}"
+                    formula = f"{params.get('label') or 'תוספת'}: {text(bowls)} קערות × {params.get('quantity_per_bowl') or params.get('quantity')}"
                     result.append(self._product_req("salad_garnish", rule.name or "תוספת לסלט", qty, unit, formula, float(raw), rule.product_id))
                 elif rule.rule_type == "meat":
                     key = params.get("formula")
@@ -1021,7 +1025,7 @@ class EventCalculationService:
                     factor = float(params.get("factor") or 1)
                     base = guests if basis == "guest" else ed.quantity
                     qty = math.ceil(base * factor) if params.get("round") == "up" else base * factor
-                    formula = params.get("formula_label") or f"{basis} * {factor}"
+                    formula = params.get("formula_label") or f"{'סועדים' if basis == 'guest' else 'מנות'} × {text(factor)}"
                     result.append(self._product_req("custom_product", rule.name or "חישוב מנה", qty, params.get("unit") or "יחידות", formula, qty, rule.product_id))
         return result
 
@@ -1130,7 +1134,7 @@ class EventCalculationService:
             else:
                 shared, portions = per_slot[value["key"]], number(value["portions_per_unit"])
                 raw = guests / portions / shared if portions > 0 else number(0)
-                formula = f"מנות / {text(portions)}" if portions > 0 else "0 כברירת מחדל, מזינים כמות באירוע"
+                formula = f"מנות / {text(portions)}" if portions > 0 else "מקלידים את הכמות באירוע"
                 if raw and portions_rule and portions_rule["kind"] == "sweet" and portions_rule["value"] != SWEET_LIST_PORTIONS:
                     raw = raw * number(portions_rule["value"]) / SWEET_LIST_PORTIONS
                     formula += f" × {text(portions_rule['value'])} מנות לאדם / {SWEET_LIST_PORTIONS}"
@@ -1552,7 +1556,7 @@ class EventCalculationService:
                 target_unit = product.unit.value if hasattr(product.unit, 'value') else str(product.unit)
                 converted = self.convert(row.quantity, row.unit, target_unit)
                 if converted is None:
-                    row.details = {**(row.details or {}), 'unit_warning': (f'{row.name}: ' if row.source_type not in ('workbook', 'salad_garnish') else '') + f'לא ניתן להמיר {row.unit} ל־{target_unit}; לא קוזז מלאי'}
+                    row.details = {**(row.details or {}), 'unit_warning': (f'{row.name}: ' if row.source_type not in ('workbook', 'salad_garnish') else '') + f'אין המרה מ{row.unit} ל{target_unit}, ולכן הכמות לא תרד מהמלאי. מוסיפים המרה בהגדרות, בנושא "יחידות מידה"'}
                     row.product_id = None
                     product = None
                 else:

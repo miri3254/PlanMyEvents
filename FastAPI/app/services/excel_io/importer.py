@@ -38,7 +38,7 @@ def openpyxl_module():
     try:
         import openpyxl
     except ImportError as exc:
-        raise AppException(503, "כדי לעבוד עם קובצי אקסל צריך להשלים התקנה בשרת: pip install -r requirements.txt") from exc
+        raise AppException(503, "כרגע אי אפשר לעבוד עם קובצי אקסל. כדאי לפנות לתמיכה") from exc
     return openpyxl
 
 
