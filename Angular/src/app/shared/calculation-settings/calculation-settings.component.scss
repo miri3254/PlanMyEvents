@@ -36,7 +36,7 @@
 .cs .cs-warn { color: var(--warning-dark); }
 .cs-unlinked { margin: 0 0 .8rem; padding: .55rem .8rem; border: 1px solid var(--primary-border); border-radius: var(--radius-md); background: var(--primary-tint); line-height: 1.5; }
 .cs-item-note { margin: .35rem 0 0; color: var(--muted-foreground); font-size: .9rem; }
-.cs-item-note strong { color: var(--foreground); }
+.cs-item-note strong { margin-inline-end: .4rem; color: var(--foreground); }
 .cs-words { flex: 1 1 100%; margin: 0; }
 .cs-item-more { margin-top: .7rem; padding: .8rem; border-radius: var(--radius-md); background: var(--surface-sunken); }
 .cs-item-more > label:not(.wide) { flex: 0 1 14rem; }

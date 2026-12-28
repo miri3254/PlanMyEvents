@@ -170,7 +170,7 @@ class ProductService:
 
     def delete_product(self, product_id: int) -> dict:
         product = self._get_or_404(product_id)
-        ensure_unused(product.name, UsageService(self.db).product(product_id), "להסיר אותו קודם מהמתכונים, או להשאיר אותו במלאי 0.")
+        ensure_unused(product.name, UsageService(self.db).product(product_id), "להסיר אותו קודם מהמקומות האלה, או להשאיר אותו במלאי 0.")
         self.repo.soft_delete(product)
         self.audit.log("product", product_id, AuditAction.DELETED.value)
         self.db.commit()

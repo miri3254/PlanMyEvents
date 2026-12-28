@@ -221,7 +221,7 @@
         <h3>{{ group.label }}</h3>
         <p class="cs-hint">{{ group.hint }}</p>
         <p class="cs-unlinked" *ngIf="unlinkedOf(group.key) as count"><i class="pi pi-link" aria-hidden="true"></i> {{ count === 1 ? 'פריט אחד עוד לא מקושר' : count + ' פריטים עוד לא מקושרים' }}
-          למלאי. {{ count === 1 ? 'הוא מופיע' : 'הם מופיעים' }} בדפים עם הכמות, אבל לא יורדים מהמלאי. בוחרים להם פריט מהרשימה, או מוסיפים אותם למלאי.</p>
+          למלאי. הכמות מופיעה בדפים, אבל לא יורדת מהמלאי. אפשר לבחור מהרשימה, או להוסיף למלאי בלחיצה.</p>
         <div class="cs-item" *ngFor="let item of itemsOf(group.key); trackBy: trackByItem">
           <div class="cs-item-main">
             <label class="wide cs-pick"><span>מוצר או כלי מהמלאי</span>
