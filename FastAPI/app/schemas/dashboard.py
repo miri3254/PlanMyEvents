@@ -113,9 +113,9 @@ class ProfitabilityDashboard(BaseModel):
     profit_margin_percent: float = 0.0
     
     # Comparisons
-    revenue_vs_last_period: float = 0.0       # % change
-    profit_vs_last_period: float = 0.0        # % change
-    events_vs_last_period: float = 0.0        # % change
+    revenue_vs_last_period: Optional[float] = None       # % change
+    profit_vs_last_period: Optional[float] = None        # % change
+    events_vs_last_period: Optional[float] = None        # % change
     
     # Event stats
     total_events: int = 0

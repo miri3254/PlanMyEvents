@@ -14,16 +14,13 @@ import { ProgressBarModule } from 'primeng/progressbar';
 import { TableModule } from 'primeng/table';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { FormsModule } from '@angular/forms';
-import { forkJoin } from 'rxjs';
+import { Observable, catchError, forkJoin, of } from 'rxjs';
 
 import { ApiDashboardService } from '../../services/api-dashboard.service';
 import {
-  DashboardStats,
   ProfitabilityDashboard,
   InventorySummary,
-  UpcomingEvent,
-  LowStockResponse,
-  EventProfitability
+  UpcomingEvent
 } from '../../core/models/api.models';
 
 /** Reads a design token from styles.scss so charts follow the global palette (and dark mode). */
@@ -63,6 +60,8 @@ export class DashboardComponent implements OnInit {
 
   // Loading states
   loading = true;
+  loadFailed = false;
+  private lastRequest = 0;
   
   // Period selection
   selectedPeriod = 1;
@@ -73,9 +72,6 @@ export class DashboardComponent implements OnInit {
     { label: 'שנה', value: 12 }
   ];
 
-  // Basic stats
-  stats: DashboardStats | null = null;
-  
   // Profitability data
   profitability: ProfitabilityDashboard | null = null;
   
@@ -87,9 +83,6 @@ export class DashboardComponent implements OnInit {
   // Upcoming events
   upcomingEvents: UpcomingEvent[] = [];
   
-  // Low stock
-  lowStock: LowStockResponse | null = null;
-
   // Charts
   revenueChartData: any;
   revenueChartOptions: any;
@@ -99,11 +92,12 @@ export class DashboardComponent implements OnInit {
   profitTrendChartOptions: any;
 
   // Quick actions
-  quickActions = [
+  quickActions: { label: string; icon: string; route: string; queryParams?: Record<string, number>; description: string; color: string }[] = [
     {
       label: 'אירוע חדש',
       icon: 'pi pi-plus',
-      route: '/events/new',
+      route: '/events',
+      queryParams: { createEvent: 1 },
       description: 'צור אירוע חדש',
       color: 'success' as const
     },
@@ -137,56 +131,60 @@ export class DashboardComponent implements OnInit {
 
   loadDashboardData(): void {
     this.loading = true;
-    
+    this.today = new Date();
+    const request = ++this.lastRequest;
+
+    // Each part stands alone: one that fails does not empty the others.
     forkJoin({
-      stats: this.dashboardService.getDashboardStats(),
-      profitability: this.dashboardService.getProfitabilityDashboard(this.selectedPeriod),
-      inventory: this.dashboardService.getInventorySummary(),
-      upcoming: this.dashboardService.getUpcomingEvents(),
-      lowStock: this.dashboardService.getLowStockAlerts()
-    }).subscribe({
-      next: (data) => {
-        this.stats = data.stats;
-        this.profitability = data.profitability;
-        this.inventory = data.inventory;
-        this.upcomingEvents = data.upcoming;
-        this.lowStock = data.lowStock;
-        
-        this.updateCharts();
-        this.loading = false;
-      },
-      error: (err) => {
-        console.error('Failed to load dashboard data:', err);
-        this.loading = false;
-      }
+      profitability: this.orNull(this.dashboardService.getProfitabilityDashboard(this.selectedPeriod)),
+      inventory: this.orNull(this.dashboardService.getInventorySummary()),
+      upcoming: this.orNull(this.dashboardService.getUpcomingEvents())
+    }).subscribe(data => {
+      this.inventory = data.inventory ?? this.inventory;
+      this.upcomingEvents = data.upcoming ?? this.upcomingEvents;
+      if (request !== this.lastRequest) return; // another period was chosen meanwhile
+      this.setProfitability(data.profitability);
+      this.loadFailed = !data.profitability || !data.inventory || !data.upcoming;
+      this.loading = false;
     });
   }
 
   onPeriodChange(): void {
-    this.dashboardService.getProfitabilityDashboard(this.selectedPeriod).subscribe({
-      next: (data) => {
-        this.profitability = data;
-        this.updateCharts();
-      }
+    this.loading = true;
+    const request = ++this.lastRequest;
+    this.orNull(this.dashboardService.getProfitabilityDashboard(this.selectedPeriod)).subscribe(data => {
+      if (request !== this.lastRequest) return;
+      this.setProfitability(data);
+      this.loadFailed = !data || !this.inventory;
+      this.loading = false;
     });
+  }
+
+  /** Without an answer the numbers are cleared: those of another period must not stay under the chosen one. */
+  private setProfitability(data: ProfitabilityDashboard | null): void {
+    this.profitability = data;
+    this.updateCharts();
+  }
+
+  private orNull<T>(source: Observable<T>): Observable<T | null> {
+    return source.pipe(catchError(err => {
+      console.error('Failed to load dashboard data:', err);
+      return of(null);
+    }));
   }
 
   initializeCharts(): void {
     const font = { family: "'Heebo', 'Segoe UI', sans-serif", size: 12 };
-    const money = (value: number) => '₪' + Number(value).toLocaleString('he-IL');
+    const money = (value: number) => this.formatCurrency(value);
     const muted = token('--muted-foreground', '#78716c');
     const subtle = token('--subtle-foreground', '#a8a29e');
     this.revenueChartOptions = {
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
+      layout: { padding: { left: 32 } }, // room for the slanted name of the last month on a phone
       plugins: {
-        legend: {
-          position: 'top',
-          align: 'end',
-          rtl: true,
-          labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 16, color: muted, font }
-        },
+        legend: { display: false }, // drawn in the template: the canvas one overlaps in RTL
         tooltip: {
           rtl: true,
           backgroundColor: '#1c1917',
@@ -199,6 +197,7 @@ export class DashboardComponent implements OnInit {
       },
       scales: {
         x: {
+          reverse: true, // right to left, like the page
           grid: { display: false },
           border: { display: false },
           ticks: { color: subtle, font }
@@ -231,22 +230,23 @@ export class DashboardComponent implements OnInit {
     this.revenueChartData = {
       labels: trends.map(t => t.month_name),
       datasets: [
-        {
-          type: 'bar',
-          label: 'הכנסות',
-          data: trends.map(t => t.total_revenue),
-          backgroundColor: primary,
-          hoverBackgroundColor: token('--primary-dark', '#ea580c'),
-          borderRadius: 8,
-          maxBarThickness: 28,
-          order: 2
-        },
+        // Bars are laid from the left, so the first one read (income) comes last.
         {
           type: 'bar',
           label: 'עלויות',
           data: trends.map(t => t.total_cost),
           backgroundColor: neutral,
           hoverBackgroundColor: token('--muted-foreground', '#78716c'),
+          borderRadius: 8,
+          maxBarThickness: 28,
+          order: 2
+        },
+        {
+          type: 'bar',
+          label: 'הכנסות',
+          data: trends.map(t => t.total_revenue),
+          backgroundColor: primary,
+          hoverBackgroundColor: token('--primary-dark', '#ea580c'),
           borderRadius: 8,
           maxBarThickness: 28,
           order: 3
@@ -285,6 +285,22 @@ export class DashboardComponent implements OnInit {
     return 'לילה טוב';
   }
 
+  get isNight(): boolean {
+    const h = new Date().getHours();
+    return h < 5 || h >= 17;
+  }
+
+  get trendLabel(): string {
+    const months = this.profitability?.monthly_trends?.length || 0;
+    if (months <= 1) return 'לפי חודש';
+    return months === 2 ? 'לפי חודש, בחודשיים האחרונים' : `לפי חודש, ב־${months} החודשים האחרונים`;
+  }
+
+  get finishedEventsLabel(): string {
+    const count = this.profitability?.events_profitability?.length || 0;
+    return count === 1 ? 'אירוע אחד שהסתיים בתקופה' : `${count} אירועים שהסתיימו בתקופה`;
+  }
+
   get hasTrendData(): boolean {
     return (this.profitability?.monthly_trends || []).some(t => t.total_revenue || t.total_cost || t.gross_profit);
   }
@@ -316,16 +332,25 @@ export class DashboardComponent implements OnInit {
     const days = Math.round((d.getTime() - start.getTime()) / 86400000);
     if (days <= 0) return 'היום';
     if (days === 1) return 'מחר';
+    if (days === 2) return 'בעוד יומיים';
     return `בעוד ${days} ימים`;
   }
 
   // Helper methods
   formatCurrency(value: number): string {
-    return '₪' + (value || 0).toLocaleString('he-IL', { maximumFractionDigits: 0 });
+    const rounded = Math.round(value || 0);
+    const text = '₪' + Math.abs(rounded).toLocaleString('he-IL');
+    return rounded < 0 ? this.minus(text) : text;
   }
 
   formatPercent(value: number): string {
-    return (value || 0).toFixed(1) + '%';
+    const text = Math.abs(value || 0).toFixed(1) + '%';
+    return value < 0 ? this.minus(text) : text;
+  }
+
+  /** The LTR marks keep the minus before the number inside Hebrew text. */
+  private minus(text: string): string {
+    return `\u2066-${text}\u2069`;
   }
 
   getChangeIcon(value: number): string {

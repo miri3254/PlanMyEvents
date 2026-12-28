@@ -7,12 +7,12 @@
     </div>
     <div class="hero-main">
       <div class="hero-text">
-        <span class="hero-eyebrow"><i class="pi pi-sun"></i> {{ greeting }} · {{ today | date:'fullDate' }}</span>
+        <span class="hero-eyebrow"><i class="pi" [ngClass]="isNight ? 'pi-moon' : 'pi-sun'"></i> {{ greeting }} · {{ today | date:'fullDate' }}</span>
         <h1>לוח בקרה</h1>
         <p>{{ profitability?.period_label || 'סקירת רווחיות, אירועים ומלאי במבט אחד' }}</p>
       </div>
       <div class="hero-actions">
-        <a class="cta" routerLink="/events/new" pRipple>
+        <a class="cta" routerLink="/events" [queryParams]="{ createEvent: 1 }" pRipple>
           <i class="pi pi-plus"></i><span>אירוע חדש</span>
         </a>
         <div class="period-bar">
@@ -36,7 +36,7 @@
     <div class="hero-strip" *ngIf="profitability">
       <div class="strip-item">
         <i class="pi pi-calendar"></i>
-        <div><strong>{{ profitability.total_events }}</strong><span>אירועים בתקופה</span></div>
+        <div><strong>{{ profitability.total_events }}</strong><span>אירועים שהסתיימו</span></div>
       </div>
       <div class="strip-item">
         <i class="pi pi-users"></i>
@@ -53,6 +53,12 @@
     </div>
   </header>
 
+  <div class="load-error" *ngIf="loadFailed && !loading" role="alert">
+    <i class="pi pi-exclamation-triangle"></i>
+    <span>חלק מהנתונים לא נטענו.</span>
+    <button type="button" (click)="loadDashboardData()">לנסות שוב</button>
+  </div>
+
   <!-- ===== Loading skeleton ===== -->
   <div class="kpis" *ngIf="loading && !profitability">
     <div class="kpi skeleton" *ngFor="let s of [1,2,3,4]"></div>
@@ -63,19 +69,19 @@
     <article class="kpi kpi-revenue">
       <div class="kpi-top">
         <span class="kpi-icon"><i class="pi pi-wallet"></i></span>
-        <span class="delta" *ngIf="profitability.revenue_vs_last_period !== 0"
-              [class.up]="profitability.revenue_vs_last_period > 0"
-              [class.down]="profitability.revenue_vs_last_period < 0"
+        <span class="delta" *ngIf="profitability.revenue_vs_last_period as change"
+              [class.up]="change > 0"
+              [class.down]="change < 0"
               pTooltip="לעומת התקופה הקודמת" tooltipPosition="top">
-          <i [class]="getChangeIcon(profitability.revenue_vs_last_period)"></i>
-          {{ formatPercent(Math.abs(profitability.revenue_vs_last_period)) }}
+          <i [class]="getChangeIcon(change)"></i>
+          {{ formatPercent(Math.abs(change)) }}
         </span>
       </div>
       <span class="kpi-label" pTooltip="רק אירועים שהסתיימו" tooltipPosition="top">הכנסות (אירועים שהסתיימו)</span>
       <span class="kpi-value">{{ formatCurrency(profitability.total_revenue) }}</span>
       <span class="kpi-foot">ממוצע לאירוע {{ formatCurrency(profitability.avg_revenue_per_event) }}</span>
       <span class="kpi-foot" *ngIf="profitability.forecast_events">
-        צפי הכנסות: {{ formatCurrency(profitability.forecast_revenue || 0) }} מ־{{ profitability.forecast_events }} אירועים מאושרים
+        צפי הכנסות: {{ formatCurrency(profitability.forecast_revenue || 0) }} {{ profitability.forecast_events === 1 ? 'מאירוע מאושר אחד' : 'מ־' + profitability.forecast_events + ' אירועים מאושרים' }}
       </span>
     </article>
 
@@ -94,17 +100,17 @@
     <article class="kpi kpi-profit">
       <div class="kpi-top">
         <span class="kpi-icon"><i class="pi pi-chart-line"></i></span>
-        <span class="delta" *ngIf="profitability.profit_vs_last_period !== 0"
-              [class.up]="profitability.profit_vs_last_period > 0"
-              [class.down]="profitability.profit_vs_last_period < 0"
+        <span class="delta" *ngIf="profitability.profit_vs_last_period as change"
+              [class.up]="change > 0"
+              [class.down]="change < 0"
               pTooltip="לעומת התקופה הקודמת" tooltipPosition="top">
-          <i [class]="getChangeIcon(profitability.profit_vs_last_period)"></i>
-          {{ formatPercent(Math.abs(profitability.profit_vs_last_period)) }}
+          <i [class]="getChangeIcon(change)"></i>
+          {{ formatPercent(Math.abs(change)) }}
         </span>
       </div>
       <span class="kpi-label">רווח גולמי</span>
       <span class="kpi-value" [class.negative]="profitability.total_profit < 0">{{ formatCurrency(profitability.total_profit) }}</span>
-      <span class="kpi-foot">{{ profitability.completed_events }} אירועים הסתיימו</span>
+      <span class="kpi-foot">{{ profitability.completed_events === 1 ? 'אירוע אחד הסתיים' : profitability.completed_events + ' אירועים הסתיימו' }}</span>
     </article>
 
     <article class="kpi kpi-margin">
@@ -135,13 +141,16 @@
           <span class="title-icon ti-orange"><i class="pi pi-chart-bar"></i></span>
           <div>
             <h3>מגמות הכנסות ורווח</h3>
-            <span class="panel-sub">לפי חודש</span>
+            <span class="panel-sub">{{ trendLabel }}</span>
           </div>
         </div>
       </div>
+      <div class="chart-legend" *ngIf="hasTrendData">
+        <span class="lg-revenue">הכנסות</span><span class="lg-cost">עלויות</span><span class="lg-profit">רווח</span>
+      </div>
       <div class="chart-wrap">
         <p-chart *ngIf="hasTrendData"
-                 type="bar" [data]="revenueChartData" [options]="revenueChartOptions" height="320px">
+                 type="bar" [data]="revenueChartData" [options]="revenueChartOptions" height="100%">
         </p-chart>
         <div class="empty" *ngIf="!hasTrendData">
           <i class="pi" [ngClass]="loading ? 'pi-spin pi-spinner' : 'pi-chart-bar'"></i>
@@ -163,7 +172,8 @@
       </div>
 
       <ul class="timeline" *ngIf="upcomingEvents.length; else noUpcoming">
-        <li *ngFor="let event of upcomingEvents.slice(0, 5)" [routerLink]="['/events', event.id]" class="tl-item">
+        <li *ngFor="let event of upcomingEvents.slice(0, 5)">
+          <a class="tl-item" routerLink="/events" [queryParams]="{ openEvent: event.id }">
           <div class="date-tile">
             <span class="d">{{ event.date | date:'d' }}</span>
             <span class="m">{{ event.date | date:'MMM' }}</span>
@@ -180,13 +190,14 @@
             <span class="status" [ngClass]="'sev-' + getStatusSeverity(event.status)">{{ event.status }}</span>
             <span class="days">{{ getDaysUntilLabel(event.date) }}</span>
           </div>
+          </a>
         </li>
       </ul>
       <ng-template #noUpcoming>
         <div class="empty small">
           <i class="pi pi-calendar"></i>
           <span>אין אירועים בימים הקרובים</span>
-          <a routerLink="/events/new" class="link">יצירת אירוע</a>
+          <a routerLink="/events" [queryParams]="{ createEvent: 1 }" class="link">יצירת אירוע</a>
         </div>
       </ng-template>
       <a routerLink="/events" class="panel-link" *ngIf="upcomingEvents.length > 5">
@@ -197,27 +208,28 @@
 
   <!-- ===== Table + Inventory / Actions ===== -->
   <section class="row row-2-1 row-events">
+    <div class="main-stack">
     <div class="panel">
       <div class="panel-head">
         <div class="panel-title">
           <span class="title-icon ti-green"><i class="pi pi-list-check"></i></span>
           <div>
             <h3>רווחיות לפי אירוע</h3>
-            <span class="panel-sub">{{ profitability?.events_profitability?.length || 0 }} אירועים בתקופה</span>
+            <span class="panel-sub">{{ finishedEventsLabel }}</span>
           </div>
         </div>
         <a routerLink="/events" class="panel-link inline">כל האירועים <i class="pi pi-arrow-left"></i></a>
       </div>
 
-      <div class="highlights" *ngIf="profitability?.most_profitable_event || profitability?.highest_margin_event">
-        <a class="hl" *ngIf="profitability?.most_profitable_event as e" [routerLink]="['/events', e.event_id]">
+      <div class="highlights" *ngIf="(profitability?.events_profitability?.length || 0) > 1">
+        <a class="hl" *ngIf="profitability?.most_profitable_event as e" routerLink="/events" [queryParams]="{ openEvent: e.event_id }">
           <i class="pi pi-trophy"></i>
           <div><span>הרווחי ביותר</span><strong>{{ e.event_name }}</strong></div>
           <b>{{ formatCurrency(e.gross_profit) }}</b>
         </a>
-        <a class="hl" *ngIf="profitability?.highest_margin_event as e" [routerLink]="['/events', e.event_id]">
+        <a class="hl" *ngIf="profitability?.highest_margin_event as e" routerLink="/events" [queryParams]="{ openEvent: e.event_id }">
           <i class="pi pi-star-fill"></i>
-          <div><span>אחוז הרווח הגבוה</span><strong>{{ e.event_name }}</strong></div>
+          <div><span>אחוז הרווח הגבוה ביותר</span><strong>{{ e.event_name }}</strong></div>
           <b>{{ formatPercent(e.profit_margin_percent) }}</b>
         </a>
       </div>
@@ -241,7 +253,7 @@
         </ng-template>
         <ng-template pTemplate="body" let-event>
           <tr>
-            <td><a [routerLink]="['/events', event.event_id]" class="ev-link">{{ event.event_name }}</a></td>
+            <td><a routerLink="/events" [queryParams]="{ openEvent: event.event_id }" class="ev-link">{{ event.event_name }}</a></td>
             <td class="muted">{{ event.event_date | date:'dd/MM/yy' }}</td>
             <td><span class="guests">{{ event.guest_count }}</span></td>
             <td class="num">{{ formatCurrency(event.revenue) }}</td>
@@ -263,6 +275,24 @@
           </tr>
         </ng-template>
       </p-table>
+    </div>
+
+      <!-- Quick actions -->
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span class="title-icon ti-amber"><i class="pi pi-bolt"></i></span>
+            <h3>פעולות מהירות</h3>
+          </div>
+        </div>
+        <div class="actions">
+          <a *ngFor="let action of quickActions" class="action" [ngClass]="'ac-' + action.color" [routerLink]="action.route" [queryParams]="action.queryParams" pRipple>
+            <span class="ac-icon"><i [class]="action.icon"></i></span>
+            <span class="ac-text"><b>{{ action.label }}</b><small>{{ action.description }}</small></span>
+            <i class="pi pi-chevron-left ac-arrow"></i>
+          </a>
+        </div>
+      </div>
     </div>
 
     <div class="side-stack">
@@ -310,23 +340,6 @@
         </ul>
 
         <a routerLink="/products" class="panel-link">לניהול המלאי <i class="pi pi-arrow-left"></i></a>
-      </div>
-
-      <!-- Quick actions -->
-      <div class="panel">
-        <div class="panel-head">
-          <div class="panel-title">
-            <span class="title-icon ti-amber"><i class="pi pi-bolt"></i></span>
-            <h3>פעולות מהירות</h3>
-          </div>
-        </div>
-        <div class="actions">
-          <a *ngFor="let action of quickActions" class="action" [ngClass]="'ac-' + action.color" [routerLink]="action.route" pRipple>
-            <span class="ac-icon"><i [class]="action.icon"></i></span>
-            <span class="ac-text"><b>{{ action.label }}</b><small>{{ action.description }}</small></span>
-            <i class="pi pi-chevron-left ac-arrow"></i>
-          </a>
-        </div>
       </div>
     </div>
   </section>

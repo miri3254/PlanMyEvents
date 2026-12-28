@@ -1,7 +1,7 @@
 {
   "name": "planmyevents-desktop",
   "productName": "PlanMyEvents",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "PlanMyEvents, desktop version that works without internet",
   "author": "PlanMyEvents",
   "private": true,
