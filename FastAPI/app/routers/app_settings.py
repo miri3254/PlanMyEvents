@@ -7,9 +7,11 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.schemas.calculation import DessertConfigPayload, DessertConfigResponse, DessertPreviewRequest, DessertSetPreview
+from app.schemas.calculation_config import CalculationConfigPayload, CalculationConfigResponse
 from app.schemas.event import DeliveryNoteTemplateResponse
 from app.schemas.names import RequiredName
-from app.services import delivery_notes, guest_limits, save_checks, stock_timing
+from app.services import delivery_notes, guest_limits, save_checks, stock_timing, tray_tablecloths
+from app.services.calculation_config import DEFAULTS, CalculationConfigService
 from app.services.dessert_service import DessertService
 from app.services.event_service import EventService
 
@@ -47,6 +49,20 @@ def set_guest_warning(payload: GuestWarningPayload, db: Session = Depends(get_db
     return {"limit": guest_limits.set_limit(db, payload.limit)}
 
 
+class TrayTableclothsPayload(BaseModel):
+    quantity: int = Field(..., ge=0, le=tray_tablecloths.MAXIMUM)
+
+
+@router.get("/tray-tablecloths")
+def get_tray_tablecloths(db: Session = Depends(get_db)):
+    return {"quantity": tray_tablecloths.get_default(db)}
+
+
+@router.put("/tray-tablecloths")
+def set_tray_tablecloths(payload: TrayTableclothsPayload, db: Session = Depends(get_db)):
+    return {"quantity": tray_tablecloths.set_default(db, payload.quantity)}
+
+
 class StockWarningPayload(BaseModel):
     limit: int = Field(..., ge=1, le=1_000_000_000)
 
@@ -75,6 +91,22 @@ def set_desserts(payload: DessertConfigPayload, db: Session = Depends(get_db)):
 def preview_desserts(payload: DessertPreviewRequest):
     """Quantities of each set for a number of guests, before saving. Nothing is stored."""
     return DessertService.preview(payload.config, payload.guests)
+
+
+@router.get("/calculations", response_model=CalculationConfigResponse)
+def get_calculation_config(db: Session = Depends(get_db)):
+    return {"config": CalculationConfigService(db).get(), "defaults": DEFAULTS}
+
+
+@router.put("/calculations", response_model=CalculationConfigResponse)
+def set_calculation_config(payload: CalculationConfigPayload, db: Session = Depends(get_db)):
+    return EventService(db).save_calculation_config(payload.with_keys())
+
+
+@router.delete("/calculations", response_model=CalculationConfigResponse)
+def reset_calculation_config(db: Session = Depends(get_db)):
+    """Back to the numbers of the client's workbook."""
+    return EventService(db).save_calculation_config(None)
 
 
 class DeliveryNotesPayload(BaseModel):

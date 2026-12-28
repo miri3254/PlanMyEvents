@@ -1,8 +1,40 @@
-"""Workbook E8:E9: menu place settings, with editable inventory links."""
-def default_table_setting_items(profile):
-    sweet = profile == 'sweet'
-    roles = [('צלחת קטנה יפה', 1), ('צלחת גדולה יפה', 0 if sweet else 1),
-             ('כוס יפה', 1), ('מפית', 1), ('סכין יפה', 1 if sweet else 2),
-             ('מזלג יפה', 1 if sweet else 2)]
-    return [dict(name=name, quantity=quantity, disposable_tool_id=None, real_tool_id=None)
-            for name, quantity in roles if quantity]
+"""Per-guest tool sets (pure; user 2026-12-27).
+
+group: "disposable" / "real" = the table setting of a regular menu in an event of that dishware;
+       "tray" = the simple spare disposables of a tray menu, where no table is set for the client.
+items = [{"name", "tool_id", "quantity", "quantity_basis"}]; an empty name follows the linked tool's name.
+
+Quantity: per set place, or per group of set places (8, edited in Settings) (rounded up). A regular menu counts the set places
+(a sweet table is set for half of the guests); a tray menu counts every guest.
+"""
+import math
+
+GROUPS = ("disposable", "real", "tray")
+GROUP_LABELS = {"disposable": "עריכת שולחן בחד פעמי", "real": "עריכת שולחן בכלים אמיתיים",
+                "tray": "חד פעמי ספייר לתפריט מגשים"}
+DEFAULT_NAMES = {"disposable": "ברירת מחדל חד פעמי", "real": "ברירת מחדל כלים אמיתיים",
+                 "tray": "ברירת מחדל למגשים"}
+# The menu's own choice per group; empty = the default set of the group.
+MENU_FIELDS = {"disposable": "disposable_setting_id", "real": "real_setting_id", "tray": "tray_setting_id"}
+
+# Kinds of menu that can have a default set of their own; a regular menu uses the default of the group.
+PROFILE_LABELS = {"sweet": "שולחן מתוק", "shabbat": "שבת"}
+
+
+def default_profile(profile: str | None) -> str | None:
+    profile = "shabbat" if (profile or "").startswith("shabbat") else profile
+    return profile if profile in PROFILE_LABELS else None
+
+
+def group_for(is_tray_menu: bool, is_real_dishes: bool) -> str:
+    return "tray" if is_tray_menu else "real" if is_real_dishes else "disposable"
+
+
+def item_quantity(item: dict, places: int, group: str, per_table: float = 8) -> tuple[float, str]:
+    """(quantity, formula text) of one row."""
+    quantity = float(item.get("quantity") or 0)
+    who = "סועדים" if group == "tray" else "מקומות ערוכים"
+    if item.get("quantity_basis") == "serving_group":
+        base = math.ceil(places / per_table)
+        return base * quantity, f"{base} קבוצות של עד {per_table:g} {'סועדים' if group == 'tray' else 'מקומות'} × {quantity:g}"
+    return places * quantity, f"{places} {who} × {quantity:g}"

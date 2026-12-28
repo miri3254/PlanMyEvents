@@ -275,6 +275,7 @@ export class BackupComponent implements OnInit {
 
   backupKind(name: string): string {
     if (name.startsWith('before_restore')) return 'נשמר לפני שחזור';
+    if (name.startsWith('before_import')) return 'נשמר לפני ייבוא מאקסל';
     if (name.includes('before')) return 'נשמר לפני עדכון גרסה';
     return 'גיבוי אוטומטי';
   }

@@ -1,4 +1,4 @@
-import { WorkbookPreset } from '../core/models/api.models';
+import { MeatKind, WorkbookPreset } from '../core/models/api.models';
 import { Injectable } from '@angular/core';
 import { Observable, EMPTY, expand, reduce, map } from 'rxjs';
 import { BaseApiService } from '../core/services/base-api.service';
@@ -125,8 +125,18 @@ export class ApiDishService extends BaseApiService {
     return this.delete<void>(`/dishes/${dishId}/serving-dishes/${servingDishId}`);
   }
 
+  /** The caterer's wording for putting a dish together, or null when there is none for this name. */
+  getAssemblyText(name: string): Observable<{ text: string | null }> {
+    return this.get<{ text: string | null }>('/dishes/assembly-text', { name });
+  }
+
   getWorkbookPresets(): Observable<WorkbookPreset[]> {
     return this.get<WorkbookPreset[]>('/dishes/calculation-presets');
+  }
+
+  /** The meat kinds of Settings, for the meat calculation of a dish. */
+  getMeatKinds(): Observable<MeatKind[]> {
+    return this.get<MeatKind[]>('/dishes/meat-kinds');
   }
 
   getServingSets(dishId: number): Observable<DishServingSet[]> {

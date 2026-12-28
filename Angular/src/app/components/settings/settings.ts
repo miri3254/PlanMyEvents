@@ -17,17 +17,24 @@ import { ApiLookupService } from '../../services/api-lookup.service';
 import { ApiEventService } from '../../services/api-event.service';
 import { ApiSaveCheckService } from '../../services/api-save-check.service';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
-import { ApiServingTemplateService } from '../../services/api-serving-template.service';
 import { DriverTextSection, StockTiming } from '../../core/models/api.models';
 import { InstructionTextComponent } from '../../shared/instruction-text/instruction-text.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { CalculationSettingsComponent, CalculationTab, CALCULATION_TABS } from '../../shared/calculation-settings/calculation-settings.component';
 import { DessertSettingsComponent } from '../../shared/dessert-settings/dessert-settings.component';
+import { ExcelSettingsComponent } from '../../shared/excel-import/excel-settings.component';
 import { ServingTemplatesComponent } from '../../shared/serving-templates/serving-templates.component';
 import { TableSettingsEditorComponent } from '../../shared/table-settings/table-settings-editor.component';
 
-type SettingsSectionKey = 'events' | 'stock' | 'desserts' | 'tools' | 'delivery' | 'units' | 'display';
-type ToolsTab = 'templates' | 'table-setting' | 'defaults';
-interface SettingsSection { key: SettingsSectionKey; label: string; icon: string; hint: string; }
+type OtherSection = 'desserts' | 'kits' | 'table-setting' | 'dish-types' | 'units' | 'waiter' | 'delivery' | 'excel';
+type SettingsSectionKey = CalculationTab | OtherSection;
+type TextGroup = 'driver' | 'waiter';
+interface SettingsSection {
+  key: SettingsSectionKey; label: string; icon: string; hint: string;
+  /** What can be found inside, for the search. */
+  topics: string[];
+}
+interface SettingsGroup { label: string; sections: SettingsSection[]; }
 
 @Component({
   selector: 'app-settings',
@@ -41,8 +48,8 @@ interface SettingsSection { key: SettingsSectionKey; label: string; icon: string
     SelectModule,
     ToastModule,
     TooltipModule,
-    InstructionTextComponent, RouterLink, DessertSettingsComponent,
-    ServingTemplatesComponent, TableSettingsEditorComponent
+    InstructionTextComponent, RouterLink, DessertSettingsComponent, CalculationSettingsComponent,
+    ExcelSettingsComponent, ServingTemplatesComponent, TableSettingsEditorComponent
   ],
   templateUrl: './settings.html',
   styleUrls: ['./settings.scss'],
@@ -52,24 +59,87 @@ interface SettingsSection { key: SettingsSectionKey; label: string; icon: string
 export class SettingsComponent implements OnInit, OnDestroy {
   private readonly destroy$ = new Subject<void>();
 
-  readonly sections: SettingsSection[] = [
-    { key: 'events', label: 'אירועים', icon: 'pi pi-calendar', hint: 'קטגוריות אירועים ואזהרה על מספר אורחים חריג' },
-    { key: 'stock', label: 'מלאי', icon: 'pi pi-box', hint: 'מתי המלאי יורד ואזהרה על כמות חריגה' },
-    { key: 'desserts', label: 'קינוחים', icon: 'pi pi-star', hint: 'רשימת הקינוחים, סטים ואחוזים, ומה הלקוח משלם' },
-    { key: 'tools', label: 'כלים', icon: 'pi pi-wrench', hint: 'ערכות הגשה, עריכת שולחן וברירות מחדל לפי סוג מנה' },
-    { key: 'delivery', label: 'משלוח ומוביל', icon: 'pi pi-truck', hint: 'הערות מוכנות, הוראות למוביל ופריטים שחוזרים' },
-    { key: 'units', label: 'יחידות מידה', icon: 'pi pi-calculator', hint: 'יחידות תפוקה למנות והמרות בין יחידות' },
-    { key: 'display', label: 'תצוגה וגיבוי', icon: 'pi pi-palette', hint: 'מצב בהיר או כהה, וקישור לגיבוי הנתונים' },
+  readonly groups: SettingsGroup[] = [
+    { label: 'חישובים לאירוע', sections: [
+      { key: 'waiters', label: 'שולחנות ומלצרים', icon: 'pi pi-users', hint: 'כמה סועדים בשולחן וכמה מלצרים באירוע',
+        topics: ['סועדים לשולחן', 'מקומות ערוכים בשולחן מתוק', 'מספר מלצרים', 'מלצרים בשבת'] },
+      { key: 'portions', label: 'מנות לאדם', icon: 'pi pi-user-plus', hint: 'כמה מנות מחושבות לכל אדם בשולחן מתוק ובמגשים',
+        topics: ['מנות לאדם בשולחן מתוק', 'מנות לאדם בתפריט מגשים'] },
+      { key: 'drinks', label: 'שתייה, לחמניות ומפות', icon: 'pi pi-shopping-bag', hint: 'כמה סועדים מספיק להם בקבוק, וכמה לחמניות, מפות ומציות יוצאות',
+        topics: ['שתייה, בקבוק לכמה סועדים', 'לחמניות לסועד', 'מפות', 'ספייר למפות', 'מפות באירוע מגשים', 'מציות', 'הכפלה בשבת'] },
+      { key: 'sweet', label: 'שולחן מתוק', icon: 'pi pi-heart', hint: 'כמות אוטומטית לכל סוג מנה בשולחן מתוק',
+        topics: ['יחידה לכל כמה סועדים', `פשטידות, בלינצ'ס, קוגל וסיגרים`] },
+      { key: 'garnish', label: 'תוספות, סלטים ובשר', icon: 'pi pi-list', hint: 'כמה מכינים מכל תוספת, רוטב, סלט ובשר',
+        topics: ['תוספות ורטבים', 'סלטים חיים', 'סלט לשליחה', 'בשר, רולדה וחזה עוף'] },
+      { key: 'desserts', label: 'קינוחים', icon: 'pi pi-star', hint: 'רשימת הקינוחים, סטים ואחוזים, ומה הלקוח משלם',
+        topics: ['קינוחים לסועד', 'סטים של קינוחים', 'מחיר הקינוחים'] },
+      { key: 'fixed', label: 'פריטים קבועים', icon: 'pi pi-check-square', hint: 'ציוד שיוצא לכל אירוע בלי קשר למנות',
+        topics: ['כפפות, אשפתונים ומלח', 'מלחיות', 'ברכונים', 'ספייר', 'כלי מלצר'] },
+      { key: 'rounding', label: 'עיגולים', icon: 'pi pi-sort-numeric-up', hint: 'מה עושים כשיוצא חלק של יחידה',
+        topics: ['עיגול למעלה או למטה', 'עיגול לחמניות, מפות, מציות ומלצרים', 'עיגול מנות ותוספות'] },
+      { key: 'prices', label: 'מחירים ועמלות', icon: 'pi pi-credit-card', hint: 'תוספת עריכה בתשלום ועמלת אשראי',
+        topics: ['תוספת עריכה במגשים', 'עריכה מלאה בשולחן מתוק', 'עמלת אשראי', 'מע"מ', 'תשלומים'] },
+    ] },
+    { label: 'כלים', sections: [
+      { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-clone', hint: 'סט הכלים של כל סועד, ואיזה סט יוצא בכל סוג תפריט',
+        topics: ['סט עריכה', 'ברירת מחדל לשולחן מתוק ולשבת', 'כלים אמיתיים וחד פעמי', 'ספייר למגשים'] },
+      { key: 'kits', label: 'ערכות הגשה', icon: 'pi pi-th-large', hint: 'הכלים שבהם מגישים את המנות',
+        topics: ['כלי הגשה למנה', 'הגשה מרכזית והגשה אישית'] },
+      { key: 'dish-types', label: 'סוגי מנות', icon: 'pi pi-sliders-h', hint: 'רשימת סוגי המנות, וערכת ההגשה שכל סוג מקבל',
+        topics: ['רשימת סוגי המנות', 'ערכה לכל סוג מנה'] },
+    ] },
+    { label: 'אירועים ומלאי', sections: [
+      { key: 'events', label: 'אירועים', icon: 'pi pi-calendar', hint: 'קטגוריות אירועים ואזהרות',
+        topics: ['קטגוריות אירועים', 'אזהרה על מספר אורחים חריג', 'אזהרה על שינוי מספר הסועדים'] },
+      { key: 'stock', label: 'מלאי וקניות', icon: 'pi pi-box', hint: 'מתי המלאי יורד, אזהרה על כמות חריגה, קטגוריות ורזרבה',
+        topics: ['מתי יורד המלאי', 'אזהרה על מלאי חריג', 'קטגוריות מוצרים', 'רזרבה ברשימת הקניות'] },
+      { key: 'units', label: 'יחידות מידה', icon: 'pi pi-calculator', hint: 'יחידות תפוקה למנות והמרות בין יחידות',
+        topics: ['יחידות תפוקה, גסטרונום ומגש', 'המרות בין יחידות, כף וכפית'] },
+    ] },
+    { label: 'דפים להדפסה', sections: [
+      { key: 'serving', label: 'הגשה והרכבת מנות', icon: 'pi pi-book', hint: 'באילו כלים מגישים כל מנה בדף המלצר, והוראות הרכבה מוכנות',
+        topics: ['כלי הגשה בדף המלצר', 'הוראות הרכבה', 'הכלי של הלחמניות'] },
+      { key: 'waiter', label: 'מלצר וסיכום אירוע', icon: 'pi pi-user', hint: 'הוראות העריכה, נהלי העבודה למלצר והשאלות בדף סיכום האירוע',
+        topics: ['הוראות עריכה', 'נהלי עבודה למלצר', 'שאלות בסיכום האירוע'] },
+      { key: 'delivery', label: 'משלוח ומוביל', icon: 'pi pi-truck', hint: 'הערות מוכנות, הוראות למוביל ופריטים שחוזרים',
+        topics: ['הערות משלוח', 'הוראות למוביל', 'פריטים שחוזרים לקייטרינג'] },
+    ] },
+    { label: 'מערכת', sections: [
+      { key: 'display', label: 'תצוגה וגיבוי', icon: 'pi pi-palette', hint: 'מצב בהיר או כהה, מסך הבית וגיבויים',
+        topics: ['מצב כהה', 'אירועים קרובים במסך הבית', 'גרף ההכנסות', 'כמה גיבויים לשמור'] },
+      { key: 'excel', label: 'ייבוא מאקסל', icon: 'pi pi-file-excel', hint: 'הורדת תבניות מוכנות והעלאת נתונים מאקסל, לכל נושא או לכל המערכת יחד',
+        topics: ['תבניות אקסל', 'העלאת נתונים'] },
+    ] },
   ];
-  section: SettingsSectionKey = 'events';
+  private readonly sections = this.groups.flatMap(group => group.sections);
+  section: SettingsSectionKey = 'waiters';
   /** A section stays alive once opened, so moving between sections never drops what is being typed. */
-  opened: Partial<Record<SettingsSectionKey, boolean>> = { events: true };
-  readonly toolsTabs: { key: ToolsTab; label: string; icon: string }[] = [
-    { key: 'templates', label: 'ערכות הגשה', icon: 'pi pi-th-large' },
-    { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-users' },
-    { key: 'defaults', label: 'ברירות מחדל לפי סוג מנה', icon: 'pi pi-sliders-h' },
-  ];
-  toolsTab: ToolsTab = 'templates';
+  opened: Partial<Record<SettingsSectionKey, boolean>> = {};
+  /** The part of the calculations that is shown; all the parts are one component with one save. */
+  calculationTab: CalculationTab | null = 'waiters';
+  calculationsOpened = false;
+  unsavedTabs: CalculationTab[] = [];
+  search = '';
+  /** Links from other screens, and names from before the page was split (2026-12-28). */
+  private readonly oldNames: Record<string, SettingsSectionKey> = { calculations: 'waiters', tools: 'kits' };
+
+  /** The menu: everything, or what fits the search with the topics that fit. */
+  visibleGroups: { label: string; sections: { section: SettingsSection; found: string[] }[] }[] = [];
+
+  filterSections(): void {
+    const words = this.search.trim().split(/\s+/).filter(Boolean);
+    const fits = (text: string) => words.every(word => text.includes(word));
+    this.visibleGroups = this.groups.map(group => ({
+      label: group.label,
+      sections: group.sections.map(section => ({ section, found: words.length ? section.topics.filter(fits) : [] }))
+        .filter(({ section, found }) => found.length || fits(`${section.label} ${section.hint} ${section.topics.join(' ')}`)),
+    })).filter(group => group.sections.length);
+  }
+
+  setUnsaved(tabs: CalculationTab[]): void {
+    this.unsavedTabs = tabs;
+    this.cdr.markForCheck();
+  }
 
   isDarkMode = false;
 
@@ -99,7 +169,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
     private unitConversionService: UnitConversionService,
     private apiLookupService: ApiLookupService,
     private apiEventService: ApiEventService,
-    private servingTemplateService: ApiServingTemplateService,
     private cdr: ChangeDetectorRef,
     private saveCheckService: ApiSaveCheckService,
     private route: ActivatedRoute,
@@ -108,7 +177,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.isDarkMode = this.themeService.getCurrentTheme() === 'dark';
   }
 
-  restoringKits = false;
 
   /** Item 14 (user 2026-12-10): when an approved event takes its stock. */
   stockTiming: StockTiming = { mode: 'next_day', hours: 0 };
@@ -183,6 +251,30 @@ export class SettingsComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Tablecloths of a tray event, unless the event has its own number (user 2026-12-27). */
+  trayTablecloths: number | null = null;
+  private savedTrayTablecloths: number | null = null;
+
+  private loadTrayTablecloths(): void {
+    this.apiEventService.getTrayTablecloths().pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ quantity }) => { this.trayTablecloths = this.savedTrayTablecloths = quantity; this.cdr.markForCheck(); },
+      error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את מספר המפות.'),
+    });
+  }
+
+  saveTrayTablecloths(): void {
+    if (this.trayTablecloths == null) this.trayTablecloths = this.savedTrayTablecloths; // an empty field goes back; 0 is a value
+    if (this.trayTablecloths == null || this.trayTablecloths === this.savedTrayTablecloths) return;
+    this.apiEventService.setTrayTablecloths(this.trayTablecloths).pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ quantity }) => {
+        this.trayTablecloths = this.savedTrayTablecloths = quantity;
+        this.notify('success', 'נשמר', `ברירת המחדל לאירוע מגשים: ${quantity} מפות.`);
+        this.cdr.markForCheck();
+      },
+      error: err => this.notify('error', 'שגיאה', typeof err?.error?.detail === 'string' ? err.error.detail : 'לא ניתן לשמור.'),
+    });
+  }
+
   /** Item 38: above this quantity in stock a save asks first. */
   stockWarningLimit: number | null = null;
   private savedStockWarning: number | null = null;
@@ -225,24 +317,11 @@ export class SettingsComponent implements OnInit, OnDestroy {
       });
   }
 
-  /** Settings → serving kits, advanced (user 2026-12-09): add the business's basic kits that are missing. */
-  restoreBasicKits(): void {
-    this.restoringKits = true;
-    this.servingTemplateService.importWorkbook().pipe(takeUntil(this.destroy$)).subscribe({
-      next: stats => {
-        this.restoringKits = false;
-        this.notify('success', 'הערכות הושלמו', stats.templates_created
-          ? `נוספו ${stats.templates_created} ערכות${stats.tools_created ? `, ונוספו ${stats.tools_created} כלים למלאי (כמות 0)` : ''}.`
-          : 'כל הערכות הבסיסיות כבר קיימות.');
-        this.cdr.markForCheck();
-      },
-      error: () => { this.restoringKits = false; this.notify('error', 'שגיאה', 'לא ניתן להשלים את הערכות.'); this.cdr.markForCheck(); },
-    });
-  }
-
   private show(key: SettingsSectionKey): void {
     this.section = key;
     this.opened[key] = true;
+    this.calculationTab = CALCULATION_TABS.find(tab => tab === key) || null;
+    if (this.calculationTab) this.calculationsOpened = true;
     this.cdr.markForCheck();
     // On a phone the subjects are one scrolling row; keep the chosen one in sight
     setTimeout(() => document.querySelector('.settings-nav-item.active')?.scrollIntoView({ block: 'nearest', inline: 'center' }));
@@ -295,14 +374,31 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.saveDeliveryNotes(this.deliveryNotes.filter((_, i) => i !== index));
   }
 
-  ngOnInit(): void {
+  /** An import may change any setting: the other sections are built again when they are opened. */
+  reloadAfterImport(): void {
+    this.opened = { excel: true };
+    this.calculationsOpened = false;
+    this.unsavedTabs = [];
+    this.loadAll();
+  }
+
+  private loadAll(): void {
     this.loadStockTiming();
     this.loadGuestWarning();
+    this.loadTrayTablecloths();
     this.loadStockWarning();
+    this.loadUnitConversions();
+    this.loadDeliveryNotes();
+    this.loadEventCategories();
+  }
+
+  ngOnInit(): void {
+    this.loadAll();
+    this.filterSections();
     // The event screen links to /settings#desserts
     this.route.fragment.pipe(takeUntil(this.destroy$)).subscribe(fragment => {
-      const found = this.sections.find(s => s.key === fragment);
-      if (found) this.show(found.key);
+      const found = this.sections.find(s => s.key === (this.oldNames[fragment || ''] || fragment));
+      if (found || !fragment) this.show(found?.key || this.section);
     });
 
     this.themeService.theme$
@@ -311,30 +407,35 @@ export class SettingsComponent implements OnInit, OnDestroy {
         this.isDarkMode = theme === 'dark';
         this.cdr.markForCheck();
       });
-
-    this.loadUnitConversions();
-    this.loadDeliveryNotes();
-    this.loadEventCategories();
   }
 
-  /** Return sheet fixed item rows (backend lookup driver_return_fixed). */
+  /** Editable lines of the documents (backend lookup lists). */
   readonly driverSections = [
-    { key: 'driver_return_fixed', title: 'פריטים קבועים בטבלת דף החזור', sheet: 'דף מוביל חזור' },
+    { key: 'driver_return_fixed', group: 'driver', title: 'פריטים שאמורים לחזור לקייטרינג', item: 'פריט',
+      hint: 'השורות הקבועות בטבלת דף החזור, עם עמודה לסימון מה חזר בפועל.' },
+    { key: 'product_categories', group: 'stock', title: 'קטגוריות מוצרים', item: 'קטגוריה',
+      hint: 'הכותרות ברשימת הקניות, לפי הסדר כאן. שינוי שם משנה אותו גם במוצרים. קטגוריה שיש בה מוצרים לא נמחקת.' },
+    { key: 'dish_types', group: 'dish-types', title: 'רשימת סוגי המנות', item: 'סוג מנה',
+      hint: 'הסוגים שבוחרים בכרטיס המנה. שינוי שם משנה אותו גם במנות. סוג שיש בו מנות לא נמחק.' },
+    { key: 'event_summary_questions', group: 'waiter', title: 'שאלות בדף סיכום האירוע', item: 'שאלה',
+      hint: 'השאלות שעונים עליהן אחרי האירוע, עם שורה לכתיבת התשובה.' },
   ];
-  /** Driver sheet instruction text (rich text), default for every event (user 2026-11-30). */
-  driverTextSections: DriverTextSection[] = [];
+  /** Fixed texts of the driver and waiter sheets (rich text), default for every event. */
+  driverTextSections: Record<string, DriverTextSection[]> = { driver: [], waiter: [] };
   driverTextDrafts: Record<string, string> = {};
 
   loadDriverTextSections(): void {
-    this.apiEventService.getDriverTexts().pipe(take(1)).subscribe({
-      next: sections => { this.applyDriverTextSections(sections); },
-      error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את הוראות המוביל.')
-    });
+    for (const group of ['driver', 'waiter'] as const) {
+      this.apiEventService.getDriverTexts(group).pipe(take(1)).subscribe({
+        next: sections => { this.applyDriverTextSections(group, sections); },
+        error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את הנוסחים הקבועים.')
+      });
+    }
   }
 
-  private applyDriverTextSections(sections: DriverTextSection[]): void {
-    this.driverTextSections = sections;
-    this.driverTextDrafts = Object.fromEntries(sections.map(section => [section.key, section.html]));
+  private applyDriverTextSections(group: TextGroup, sections: DriverTextSection[]): void {
+    this.driverTextSections[group] = sections;
+    this.driverTextDrafts = { ...this.driverTextDrafts, ...Object.fromEntries(sections.map(section => [section.key, section.html])) };
     this.cdr.markForCheck();
   }
 
@@ -342,21 +443,31 @@ export class SettingsComponent implements OnInit, OnDestroy {
     return (this.driverTextDrafts[section.key] ?? section.html) !== section.html;
   }
 
-  saveDriverTextSection(section: DriverTextSection): void {
-    this.apiEventService.saveDriverText(section.key, this.driverTextDrafts[section.key] ?? '').pipe(take(1)).subscribe({
-      next: sections => { this.applyDriverTextSections(sections); this.notify('success', 'נשמר', `"${section.title}" עודכן לכל האירועים.`); },
+  saveDriverTextSection(group: TextGroup, section: DriverTextSection): void {
+    this.apiEventService.saveDriverText(section.key, this.driverTextDrafts[section.key] ?? '', group).pipe(take(1)).subscribe({
+      next: sections => { this.applyDriverTextSections(group, sections); this.notify('success', 'נשמר', `"${section.title}" עודכן לכל האירועים.`); },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן לשמור.')
     });
   }
 
-  resetDriverTextSection(section: DriverTextSection): void {
-    this.apiEventService.resetDriverText(section.key).pipe(take(1)).subscribe({
-      next: sections => { this.applyDriverTextSections(sections); this.notify('success', 'שוחזר', `"${section.title}" חזר לנוסח המקורי.`); },
+  resetDriverTextSection(group: TextGroup, section: DriverTextSection): void {
+    this.apiEventService.resetDriverText(section.key, group).pipe(take(1)).subscribe({
+      next: sections => { this.applyDriverTextSections(group, sections); this.notify('success', 'שוחזר', `"${section.title}" חזר לנוסח המקורי.`); },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן לשחזר.')
     });
   }
 
   driverTexts: Record<string, string[]> = {};
+  /** The kits by dish type are read again after the list of types changes. */
+  dishTypeDefaultsShown = true;
+
+  private linesChanged(key: string): void {
+    if (key !== 'dish_types') return;
+    this.dishTypeDefaultsShown = false;
+    this.cdr.markForCheck();
+    setTimeout(() => { this.dishTypeDefaultsShown = true; this.cdr.markForCheck(); });
+  }
+
   newDriverLine: Record<string, string> = {};
 
   private applyDriverTexts(data: Record<string, string[] | undefined>): void {
@@ -375,7 +486,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     const value = (this.newDriverLine[key] || '').trim();
     if (!value) return;
     this.changeList(() => this.apiLookupService.addLookupValue(key, value)).subscribe({
-      next: () => { this.newDriverLine[key] = ''; this.reloadDriverTexts(); },
+      next: () => { this.newDriverLine[key] = ''; this.reloadDriverTexts(); this.linesChanged(key); },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן להוסיף (אולי השורה כבר קיימת).')
     });
   }
@@ -384,15 +495,19 @@ export class SettingsComponent implements OnInit, OnDestroy {
     const value = (this.driverTexts[key]?.[index] || '').trim();
     if (!value) { this.reloadDriverTexts(); return; }
     this.changeList(() => this.apiLookupService.updateLookupValue(key, index, value)).subscribe({
-      next: () => this.notify('success', 'נשמר', 'השורה עודכנה.'),
-      error: () => { this.notify('error', 'שגיאה', 'לא ניתן לעדכן.'); this.reloadDriverTexts(); }
+      next: () => { this.notify('success', 'נשמר', 'השורה עודכנה.'); this.linesChanged(key); },
+      error: err => { this.notify('error', 'לא עודכן', this.reason(err)); this.reloadDriverTexts(); }
     });
+  }
+
+  private reason(err: { error?: { detail?: unknown } }): string {
+    return typeof err?.error?.detail === 'string' ? err.error.detail : 'אפשר לנסות שוב.';
   }
 
   deleteDriverLine(key: string, index: number): void {
     this.changeList(() => this.apiLookupService.deleteLookupValue(key, index)).subscribe({
-      next: () => this.reloadDriverTexts(),
-      error: () => this.notify('error', 'שגיאה', 'לא ניתן להסיר.')
+      next: () => { this.reloadDriverTexts(); this.linesChanged(key); },
+      error: err => this.notify('error', 'לא נמחק', this.reason(err))
     });
   }
 

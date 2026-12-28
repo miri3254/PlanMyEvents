@@ -135,9 +135,9 @@ def test_documents_split_a_shared_tool_and_cover_all_meals(client):
         "items": [{"tool_id": tool["id"], "quantity": 1, "quantity_basis": "guest"}]}), 201)
     ensure_menu(client, "setting-menu")
     menu = assert_ok(client.get("/api/menus/by-type/setting-menu"), 200)
-    assert_ok(client.put(f"/api/menus/{menu['id']}", json={"table_setting_items": [
-        {"name": "plate", "quantity": 1, "quantity_basis": "place_setting",
-         "disposable_tool_id": tool["id"], "real_tool_id": tool["id"]}]}), 200)
+    kind = assert_ok(client.post("/api/table-settings", json={"name": "docs-set", "group": "real", "items": [
+        {"tool_id": tool["id"], "quantity": 1}]}), 201)
+    assert_ok(client.put(f"/api/menus/{menu['id']}", json={"real_setting_id": kind["id"]}), 200)
     e = create_event(client, name="docs-event", menu_type="setting-menu", guest_count=40)
     assert_ok(client.post(f"/api/events/{e['id']}/dishes", json={"dish_id": dish["id"]}), 200, 201)
     meal = assert_ok(client.post(f"/api/events/{e['id']}/meals", json={"menu_type": "setting-menu", "guest_count": 30}), 200, 201)

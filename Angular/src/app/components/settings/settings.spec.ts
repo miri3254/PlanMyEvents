@@ -32,6 +32,24 @@ describe('SettingsComponent saving (2026-12-27)', () => {
     expect(component.stockTimingChanged).toBeFalse();
   });
 
+  it('finds a setting by what is inside the subject', () => {
+    component.search = 'עמלת אשראי';
+    component.filterSections();
+    expect(component.visibleGroups.flatMap(group => group.sections.map(item => item.section.key))).toEqual(['prices']);
+    expect(component.visibleGroups[0].sections[0].found).toEqual(['עמלת אשראי']);
+    component.search = '';
+    component.filterSections();
+    expect(component.visibleGroups.length).toBe(component.groups.length);
+  });
+
+  it('keeps the calculations alive between their subjects and hides them elsewhere', () => {
+    component.selectSection('rounding');
+    expect(component.calculationTab).toBe('rounding');
+    component.selectSection('kits');
+    expect(component.calculationTab).toBeNull();
+    expect(component.calculationsOpened).toBeTrue();
+  });
+
   it('saves a limit once, on leaving the field, and only when it changed', () => {
     const saves = () => http.match(r => r.method === 'PUT').length;
     component.guestWarningLimit = 900;
@@ -43,6 +61,17 @@ describe('SettingsComponent saving (2026-12-27)', () => {
     component.saveGuestWarning();
     expect(component.guestWarningLimit as number | null).toBe(900);
     expect(saves()).toBe(0);
+  });
+
+  it('accepts no tablecloths at all as the default of a tray event', () => {
+    component.trayTablecloths = 0;
+    component.saveTrayTablecloths();
+    const request = http.expectOne(r => r.method === 'PUT' && r.url.endsWith('/tray-tablecloths'));
+    expect(request.request.body).toEqual({ quantity: 0 });
+    request.flush({ quantity: 0 });
+    component.trayTablecloths = null;
+    component.saveTrayTablecloths();
+    expect(component.trayTablecloths as number | null).toBe(0);
   });
 
   it('saves an edited row before deleting it, one request after the other', async () => {

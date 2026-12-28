@@ -16,6 +16,11 @@
         <i class="pi pi-star"></i> קינוחים לאירוע <i class="pi" [class.pi-chevron-down]="!dessertsOpen" [class.pi-chevron-up]="dessertsOpen"></i></button>
       <button type="button" class="extras-toggle" [class.active]="extrasOpen" [attr.aria-expanded]="extrasOpen" (click)="openExtras()">
         <i class="pi pi-plus-circle"></i> הוספה חופשית של מנות או כלים <i class="pi" [class.pi-chevron-down]="!extrasOpen" [class.pi-chevron-up]="extrasOpen"></i></button>
+      <label class="portions-field" *ngIf="calcSummary?.portions_per_guest as portions">מנות לאדם
+        <input type="number" min="0.1" max="50" step="any" [ngModel]="portions.value || null" (change)="setPortions($any($event.target).value)"
+          placeholder="לא מחושב" aria-label="מנות לאדם" [disabled]="!editable || calcSaving">
+        <button type="button" class="tray-suggestion" *ngIf="portions.typed && editable" (click)="setPortions(null)">לפי ההגדרות: {{ portions.default || 'לא מחושב' }}</button>
+      </label>
       <span class="extras-note" *ngIf="!editable">האירוע סגור לעריכה (הסתיים או בוטל).</span>
     </div>
 
@@ -23,11 +28,11 @@
     <div class="extras-body" *ngIf="drinksOpen">
       <p *ngIf="!calcSummary">טוען...</p>
       <ng-container *ngIf="calcSummary">
-        <p class="extras-hint">הכמות מחושבת לפי התפריט ומספר הסועדים. מסירים סימון ממה שלא יוצא לאירוע.</p>
+        <p class="extras-hint">הכמות מחושבת לפי התפריט ומספר הסועדים. מסירים סימון ממה שלא יוצא לאירוע. כמות אחרת מקלידים בלשונית "חישובים" של האירוע.</p>
         <div class="check-pills">
-          <label class="check-pill" *ngFor="let drink of drinkTypeLabels" [class.on]="isDrinkEnabled(drink.key)">
+          <label class="check-pill" *ngFor="let drink of calcSummary.drink_options" [class.on]="isDrinkEnabled(drink.key)">
             <input type="checkbox" [ngModel]="isDrinkEnabled(drink.key)" (ngModelChange)="setDrinkEnabled(drink.key, $event)" [disabled]="!editable || calcSaving">
-            {{ drink.label }}
+            {{ drink.name }}
           </label>
         </div>
         <div class="amounts" *ngIf="calcRows('drink').length">
@@ -63,7 +68,7 @@
             <div class="dessert-row" *ngFor="let option of desserts.options" [class.on]="option.selected">
               <label class="check-line"><input type="checkbox" [ngModel]="option.selected" (ngModelChange)="toggleDessert(option, $event)" [disabled]="!editable || calcSaving"> {{ option.name }}</label>
               <ng-container *ngIf="option.selected">
-                <small>{{ option.manual ? 'הוזן ידנית' : option.percent != null ? option.percent + '% מהסועדים' : 'חלק שווה' }}<ng-container
+                <small>{{ option.manual ? 'הוזן ידנית' : option.percent != null ? option.percent + '% מסך הקינוחים' : 'חלק שווה' }}<ng-container
                   *ngIf="desserts.pricing_mode === 'per_unit'"> · ₪{{ option.client_price | number:'1.0-2' }} ליחידה</ng-container></small>
                 <input type="number" min="0" step="1" class="dessert-quantity" [attr.aria-label]="'כמות ' + option.name" [ngModel]="option.quantity"
                   [ngModelOptions]="{ updateOn: 'change' }" (ngModelChange)="setDessertQuantity(option, $event)" [disabled]="!editable || calcSaving">
@@ -276,9 +281,17 @@
                       <option value="personal">אישית</option><option value="central">במרכז השולחן</option>
                     </select>
                   </label>
-                  <label class="serving-set-select" *ngIf="isDishSelected(currentStep, dish.dish_id) && isSweetPie(dish.dish_name)" (click)="$event.stopPropagation()">
-                    כמות פשטידות להזמנה (ברירת מחדל 0)
-                    <input type="number" min="0" step="1" [ngModel]="pieQuantity(dish.dish_id)" (change)="setPieQuantity(dish.dish_id, $any($event.target).value)" [disabled]="!editable || !calcSummary || calcSaving">
+                  <label class="serving-set-select" *ngIf="isTrayMenu && isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
+                    כמה מגשים<ng-container *ngIf="dish.tray_quantity ?? currentStep.trayQuantity as units"> ({{ units }} יחידות במגש)</ng-container>
+                    <input type="number" min="0" step="1" [ngModel]="trayCount(dish.dish_id)" (change)="setTrayCount(dish.dish_id, $any($event.target).value)"
+                      placeholder="0" [disabled]="!editable || savingDishIds.has(dish.dish_id)">
+                    <button type="button" class="tray-suggestion" *ngIf="suggestedTrays(dish.dish_id) as trays" [disabled]="!editable || savingDishIds.has(dish.dish_id)"
+                      (click)="setTrayCount(dish.dish_id, trays); $event.preventDefault()">לפי הסועדים: {{ trays }}</button>
+                  </label>
+                  <label class="serving-set-select" *ngIf="isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
+                    כמות להזמנה
+                    <input type="number" min="0" step="any" [ngModel]="typedOrder(dish.dish_id)" (change)="setOrder(dish.dish_id, $any($event.target).value)"
+                      [placeholder]="orderHint(dish.dish_id)" [disabled]="!editable || !calcSummary || calcSaving">
                   </label>
                   <label class="serving-set-select" *ngIf="isDishSelected(currentStep, dish.dish_id) && getServingSets(dish.dish_id, 'packaging').length" (click)="$event.stopPropagation()">
                     אריזה
@@ -298,7 +311,8 @@
                           (click)="toggleGift(dish.dish_id, $event)">
                     <i class="pi pi-gift"></i> <span>{{ isGiftDish(dish.dish_id) ? 'מתנה' : 'הגדר כמתנה' }}</span>
                   </button>
-                  <span class="dish-price" *ngIf="dish.dish_client_price">₪{{ dish.dish_client_price }}</span>
+                  <span class="dish-price" *ngIf="isTrayMenu && (dish.tray_price ?? currentStep.trayPrice) as trayPrice">₪{{ trayPrice }} למגש</span>
+                  <span class="dish-price" *ngIf="!isTrayMenu && dish.dish_client_price">₪{{ dish.dish_client_price }}</span>
                   <span class="dish-kosher" *ngIf="dish.dish_kosher_type">
                     <p-tag [value]="dish.dish_kosher_type" [severity]="dish.dish_kosher_type === 'בשרי' ? 'warn' : dish.dish_kosher_type === 'חלבי' ? 'info' : 'success'" [rounded]="true" size="small"></p-tag>
                   </span>
@@ -345,6 +359,18 @@
                       <option value="personal">אישית</option><option value="central">במרכז השולחן</option>
                     </select>
                   </label>
+                  <label class="serving-set-select" *ngIf="isTrayMenu && isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
+                    כמה מגשים<ng-container *ngIf="dish.tray_quantity ?? currentStep.trayQuantity as units"> ({{ units }} יחידות במגש)</ng-container>
+                    <input type="number" min="0" step="1" [ngModel]="trayCount(dish.dish_id)" (change)="setTrayCount(dish.dish_id, $any($event.target).value)"
+                      placeholder="0" [disabled]="!editable || savingDishIds.has(dish.dish_id)">
+                    <button type="button" class="tray-suggestion" *ngIf="suggestedTrays(dish.dish_id) as trays" [disabled]="!editable || savingDishIds.has(dish.dish_id)"
+                      (click)="setTrayCount(dish.dish_id, trays); $event.preventDefault()">לפי הסועדים: {{ trays }}</button>
+                  </label>
+                  <label class="serving-set-select" *ngIf="isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
+                    כמות להזמנה
+                    <input type="number" min="0" step="any" [ngModel]="typedOrder(dish.dish_id)" (change)="setOrder(dish.dish_id, $any($event.target).value)"
+                      [placeholder]="orderHint(dish.dish_id)" [disabled]="!editable || !calcSummary || calcSaving">
+                  </label>
                 </div>
                 <div class="dish-meta">
                   <button *ngIf="isDishSelected(currentStep, dish.dish_id)"
@@ -355,7 +381,8 @@
                           (click)="toggleGift(dish.dish_id, $event)">
                     <i class="pi pi-gift"></i> <span>{{ isGiftDish(dish.dish_id) ? 'מתנה' : 'הגדר כמתנה' }}</span>
                   </button>
-                  <span class="dish-price" *ngIf="dish.dish_client_price">₪{{ dish.dish_client_price }}</span>
+                  <span class="dish-price" *ngIf="isTrayMenu && (dish.tray_price ?? currentStep.trayPrice) as trayPrice">₪{{ trayPrice }} למגש</span>
+                  <span class="dish-price" *ngIf="!isTrayMenu && dish.dish_client_price">₪{{ dish.dish_client_price }}</span>
                 </div>
                 <div class="dish-saving" *ngIf="savingDishIds.has(dish.dish_id)">
                   <i class="pi pi-spin pi-spinner"></i>

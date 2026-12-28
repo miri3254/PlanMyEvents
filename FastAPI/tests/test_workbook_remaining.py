@@ -14,7 +14,8 @@ from app.models.tool import Tool
 from app.models.calculation import DishCalculationRule, DishServingSet, EventCalculationSettings
 from app.core.enums import UnitType
 from app.services.event_calculation_service import EventCalculationService
-from app.services.workbook_rules import PRESETS, calculate_preset, clearing_fee, convert_quantity
+from app.services.workbook_rules import calculate_preset, presets, clearing_fee, convert_quantity
+from app.services.table_setting_service import TableSettingService
 from app.services.workbook_tool_import import prepare_workbook_tools
 
 @pytest.fixture
@@ -28,6 +29,9 @@ def data():
         db.add_all([menu, dish, event]); db.flush()
         db.add(EventDish(event_id=event.id, dish_id=dish.id, quantity=1)); db.commit()
         yield db, menu, dish, event
+
+PRESETS = presets()
+
 
 @pytest.mark.parametrize('key', list(PRESETS))
 def test_all_presets_fractional_original_formulas(key):
@@ -74,16 +78,17 @@ def test_import_idempotent_preserves_owner_and_real_source(data):
     second = prepare_workbook_tools(db); db.commit()
     assert all(value == 0 for value in second.values())
     assert real.items[0].quantity == 3 and real.items[0].tool.quantity_in_stock == 20
-    assert len(menu.table_setting_items) == 7
     # Personal cutlery + shared bowls are different bases.
     rows = svc._calculate_table_settings(event, [])
     assert rows[-1].quantity == 11 and rows[0].quantity == 81
 
 def test_explicit_empty_layout_not_replaced(data):
     db, menu, dish, event = data
-    menu.table_setting_items = []
+    own = TableSettingService(db).create({'name': 'בלי כלים', 'group': 'disposable', 'items': []})
+    menu.disposable_setting_id = own['id']
     prepare_workbook_tools(db)
-    assert menu.table_setting_items == []
+    assert menu.disposable_setting_id == own['id']
+    assert EventCalculationService(db)._calculate_table_settings(event, []) == []
 
 def test_stock_normalization_and_unknown_unit(data):
     db, menu, dish, event = data

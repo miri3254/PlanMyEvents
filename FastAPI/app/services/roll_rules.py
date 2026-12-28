@@ -1,16 +1,13 @@
-"""Original חישוב לחמניות C3:C6; round only the final total upward."""
-from fractions import Fraction
-from math import ceil
+"""Rolls by the workbook sheet "חישוב לחמניות" (C3:C6): rolls per portion, only the total is rounded.
+The numbers are edited in Settings (calculation_config.py)."""
+from app.services.calculation_config import DEFAULTS, ROUND_LABELS, number, rounded, text
 
-RULES = {
-    'regular': (Fraction('1.5'), 'C3', 'מנות * 1.5'),
-    'sweet': (Fraction('1.5') / 2 / 2, 'C4', 'מנות / 2 / 2 * 1.5'),
-    'shabbat': (Fraction('1.6') * 2, 'C5', 'מנות * 1.6 * 2'),
-    'shabbat_split': (Fraction('1.6') * 3, 'C6', 'מנות * 1.6 * 3'),
-}
+_CELLS = {"regular": "C3", "sweet": "C4", "shabbat": "C5", "shabbat_split": "C6"}
 
 
-def calculate_rolls(guests, profile):
-    factor, cell, expression = RULES[profile]
+def calculate_rolls(guests, profile, config: dict | None = None):
+    config = config or DEFAULTS
+    how = config["rounding"]["rolls"]
+    factor = number(config["rolls"]["per_portion"].get(profile))
     raw = max(0, guests or 0) * factor
-    return raw, ceil(raw), cell, f'עיגול למעלה({expression})'
+    return raw, rounded(raw, how), _CELLS[profile], f"{ROUND_LABELS[how]}(מנות * {text(factor)})"

@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -62,7 +64,7 @@ describe('DishesComponent', () => {
       'updateDish',
       'deleteDish',
       'getServingSets',
-      'getCalculationRules', 'getWorkbookPresets'
+      'getCalculationRules', 'getWorkbookPresets', 'getMeatKinds'
     ]);
     mockProductService = jasmine.createSpyObj('ApiProductService', ['getProducts']);
     mockToolService = jasmine.createSpyObj('ApiToolService', ['getAllTools']);
@@ -77,6 +79,7 @@ describe('DishesComponent', () => {
     };
 
     mockDishService.getWorkbookPresets.and.returnValue(of([]));
+    mockDishService.getMeatKinds.and.returnValue(of([]));
     mockDishService.getDishes.and.returnValue(of({ items: [], total: 0 } as any));
     mockDishService.getServingSets.and.returnValue(of([]));
     mockDishService.getCalculationRules.and.returnValue(of([]));
@@ -92,6 +95,7 @@ describe('DishesComponent', () => {
         NoopAnimationsModule
       ],
       providers: [
+        provideHttpClient(), provideHttpClientTesting(),
         {
           provide: ActivatedRoute,
           useValue: { params: of({}), queryParamMap: of(convertToParamMap({})) }

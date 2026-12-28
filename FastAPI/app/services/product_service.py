@@ -18,6 +18,7 @@ from app.core.enums import AuditAction, UnitType
 from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse
 from app.services.usage_service import UsageService, bulk_delete_message, ensure_unused
 from app.services.cost_rules import package_price
+from app.services import product_categories
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
 from app.utils.validation_messages import hebrew_detail
@@ -80,6 +81,7 @@ class ProductService:
 
     def create_product(self, data: ProductCreate) -> dict:
         self._validate_drink(data.model_dump())
+        data.category = product_categories.known(self.db, data.category)
         db_product = Product(**data.model_dump())
         with self._drink_conflict():
             self.repo.create(db_product)
@@ -94,6 +96,10 @@ class ProductService:
         update_data = data.model_dump(exclude_unset=True)
         self._validate_drink(update_data, product)
         self._use_typed_price(update_data, product)
+        if update_data.get("category"):
+            update_data["category"] = product_categories.known(self.db, update_data["category"])
+        else:
+            update_data.pop("category", None)
         with self._drink_conflict():
             old_kosher = product.kosher_type
             self.repo.update(product, update_data)
@@ -195,6 +201,7 @@ class ProductService:
         seen = set()
         for item in items:
             self._validate_drink(item.model_dump())
+            item.category = product_categories.known(self.db, item.category)
             if item.drink_type and item.drink_type in seen:
                 raise AppException(409, "בקשת היבוא כוללת יותר ממוצר אחד לאותו סוג שתייה")
             seen.add(item.drink_type)

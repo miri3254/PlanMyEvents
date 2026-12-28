@@ -1,4 +1,10 @@
-export interface TableSettingItem { name: string; quantity: number; quantity_basis?: "place_setting" | "serving_group"; disposable_tool_id?: number | null; real_tool_id?: number | null; }
+export type TableSettingGroup = 'disposable' | 'real' | 'tray';
+export interface TableSettingItem { name: string; tool_id: number | null; quantity: number; quantity_basis: 'place_setting' | 'serving_group'; }
+/** A set of per-guest tools (GET /table-settings). A menu without a choice uses the default of the group. */
+export interface TableSettingKind { id: number; name: string; group: TableSettingGroup; is_default: boolean; items: TableSettingItem[]; menu_names: string[];
+  /** Kinds of menu that get this set by themselves. */
+  default_profiles: TableSettingProfile[]; }
+export type TableSettingProfile = 'sweet' | 'shabbat';
 import { KosherType } from '../core/models/enums';
 
 // ============================================
@@ -8,7 +14,9 @@ import { KosherType } from '../core/models/enums';
 export type TableclothProfile = 'regular' | 'sweet' | 'shabbat' | 'shabbat_split';
 
 export interface MenuTemplate {
-  table_setting_items?: TableSettingItem[];
+  disposable_setting_id?: number | null;  // TableSettingKind.id; null = the default set
+  real_setting_id?: number | null;
+  tray_setting_id?: number | null;
   tablecloth_profile?: TableclothProfile;
   id?: number;
   name: string;
@@ -18,6 +26,8 @@ export interface MenuTemplate {
   real_dishes_extra_per_guest?: number;  // תוספת כלים אמיתיים לסועד
   is_tray_menu: boolean;
   kosher_type?: KosherType;        // בשרי/חלבי/פרווה
+  setting_surcharge?: boolean | null; // תוספת עריכה בתשלום; null = רק בתפריט מגשים
+  tray_tablecloths?: number | null;   // מפות לכל אירוע מגשים; null = ברירת המחדל מההגדרות
   sub_meals?: MenuSubMeal[];
   categories?: MenuCategory[];
   created_at?: string;
@@ -49,6 +59,7 @@ export interface MenuCategory {
   tray_quantity?: number;          // כמות ליחידת מגש
   tray_price?: number;             // מחיר למגש
   tray_cost?: number;              // עלות פנימית למגש
+  units_per_guest?: number | null; // יחידות לסועד מכל הקטגוריה, מתחלק בין המנות שנבחרו
   dish_mappings?: DishMenuMapping[];
 }
 
@@ -59,6 +70,11 @@ export interface DishMenuMapping {
   category_id: number;
   is_upgrade: boolean;             // האם מנה פרימיום
   extra_charge?: number;           // תוספת מחיר לשדרוג
+  units_per_guest?: number | null;  // כמות למנה הזו; ריק = לפי הקטגוריה
+  tray_quantity?: number | null;    // מגש של המנה הזו; ריק = לפי הקטגוריה
+  tray_price?: number | null;
+  tray_cost?: number | null;
+  tray_packaging?: string | null;
   display_order: number;
   // Joined fields from response
   dish_name?: string;
@@ -69,7 +85,9 @@ export interface DishMenuMapping {
 }
 
 export interface MenuTemplateCreate {
-  table_setting_items?: TableSettingItem[];
+  disposable_setting_id?: number | null;  // TableSettingKind.id; null = the default set
+  real_setting_id?: number | null;
+  tray_setting_id?: number | null;
   name: string;
   description?: string | null;
   min_guests?: number;
@@ -77,6 +95,8 @@ export interface MenuTemplateCreate {
   real_dishes_extra_per_guest?: number | null;  // תוספת כלים אמיתיים
   is_tray_menu?: boolean;
   kosher_type?: string;  // בשרי/חלבי/פרווה
+  setting_surcharge?: boolean | null;
+  tray_tablecloths?: number | null;
   tablecloth_profile?: TableclothProfile;  // drives drinks, rolls and tablecloths
 }
 
@@ -95,6 +115,7 @@ export interface MenuCategoryCreate {
   tray_quantity?: number;
   tray_price?: number;
   tray_cost?: number;
+  units_per_guest?: number | null;
 }
 
 export interface MenuCategoryUpdate extends Partial<MenuCategoryCreate> {}
@@ -105,6 +126,11 @@ export interface DishMenuMappingCreate {
   category_id: number;
   is_upgrade?: boolean;
   extra_charge?: number;
+  units_per_guest?: number | null;  // כמות למנה הזו; ריק = לפי הקטגוריה
+  tray_quantity?: number | null;    // מגש של המנה הזו; ריק = לפי הקטגוריה
+  tray_price?: number | null;
+  tray_cost?: number | null;
+  tray_packaging?: string | null;
   display_order?: number;
 }
 

@@ -505,34 +505,32 @@
   color: var(--text-color-secondary);
 }
 
-// Table-setting rows in the menu dialog (2026-12-07: moved from inline styles)
+// Per-guest tool sets in the menu dialog
 .table-setting {
   display: grid;
   gap: 0.6rem;
-  justify-items: start;
+
+  h3 { margin: 0; font-size: 1rem; }
+  .field-help { margin: 0; }
 }
 
-.table-setting-item {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr)) auto;
-  align-items: end;
-  gap: 0.6rem;
-  width: 100%;
-  padding: 0.85rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--card-bg);
-
-  label { display: grid; gap: 0.25rem; font-size: 0.82rem; color: var(--muted-foreground); grid-column: span 2; min-width: 0; }
-  label.wide { grid-column: span 2; }
-  label.half { grid-column: span 3; }
-  input, select { width: 100%; min-width: 0; }
-
-  @media (max-width: 640px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    label, label.wide, label.half { grid-column: 1 / -1; }
-  }
+.setting-choice .link-btn {
+  justify-self: start;
+  align-self: flex-start;
+  padding: 0.2rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-text);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .kosher-badge.fit { align-self: flex-start; }
 .tray-yes { color: var(--success-dark); }
+
+.dish-amounts { color: var(--muted-foreground); font-size: .85rem; }
+.dish-edit-number { display: inline-flex; flex-direction: column; gap: .25rem; font-size: .85rem; }
+.dish-edit-number input { width: 7.5rem; }
+.dish-edit-number.upgrade { align-items: center; }
+.dish-item:has(.edit-mode-name) { flex-wrap: wrap; align-items: flex-end; gap: .75rem 1rem; }

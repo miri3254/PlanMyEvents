@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from app.db.session import get_db
+from app.services.calculation_config import CalculationConfigService, guide_row
 from app.services.dish_service import DishService
 from app.schemas.dish import (
     DishCreate, DishUpdate, DishActiveUpdate, DishListResponse, DishResponse,
@@ -33,20 +34,27 @@ def _svc(db: Session = Depends(get_db)) -> DishService:
 
 
 @router.get('/calculation-presets')
-def calculation_presets():
-    from app.services.workbook_rules import PRESETS
-    return list(PRESETS.values())
+def calculation_presets(db: Session = Depends(get_db)):
+    from app.services.workbook_rules import presets
+    return list(presets(CalculationConfigService(db).get()).values())
 
 
-def _validate_workbook_rule(data):
+@router.get('/meat-kinds')
+def meat_kinds(db: Session = Depends(get_db)):
+    """The meat rows of Settings, for the meat calculation of a dish."""
+    return CalculationConfigService(db).get()["meat"]
+
+
+def _validate_workbook_rule(data, db: Session):
     if data.rule_type != 'workbook':
         return
-    from app.services.workbook_rules import PRESETS, calculate_preset
+    from app.services.workbook_rules import calculate_preset, presets
+    config = CalculationConfigService(db).get()
     params = data.params or {}
-    if params.get('formula_key') not in PRESETS:
+    if params.get('formula_key') not in presets(config):
         raise HTTPException(422, 'יש לבחור נוסחה מהרשימה')
     try:
-        calculate_preset(params['formula_key'], 1, 'regular', params)
+        calculate_preset(params['formula_key'], 1, 'regular', params, config)
     except (ValueError, TypeError, ZeroDivisionError):
         raise HTTPException(422, 'ערכי הנוסחה אינם תקינים')
 
@@ -64,6 +72,13 @@ def get_dishes(
 ):
     items, total = svc.get_dishes(skip=skip, limit=limit, search=search, kosher_type=kosher_type, is_active=is_active)
     return {"items": items, "total": total, "skip": skip, "limit": limit}
+
+
+@router.get("/assembly-text")
+def get_assembly_text(name: str, db: Session = Depends(get_db)) -> dict[str, str | None]:
+    """The caterer's own wording for putting this dish together, offered in the dish form."""
+    row = guide_row(CalculationConfigService(db).get()["assembly_texts"], name)
+    return {"text": row["text"] if row else None}
 
 
 @router.get("/{dish_id}", response_model=DishResponse)
@@ -297,7 +312,7 @@ def get_calculation_rules(dish_id: int, db: Session = Depends(get_db)):
 @router.post("/{dish_id}/calculation-rules", status_code=201, response_model=DishCalculationRuleResponse)
 def create_calculation_rule(dish_id: int, data: DishCalculationRuleCreate, db: Session = Depends(get_db)):
     _dish_or_404(dish_id, db)
-    _validate_workbook_rule(data)
+    _validate_workbook_rule(data, db)
     rule = DishCalculationRule(dish_id=dish_id, **data.model_dump())
     db.add(rule)
     db.commit()
@@ -314,7 +329,7 @@ def update_calculation_rule(
     ).first()
     if not rule:
         raise HTTPException(status_code=404, detail="חוק חישוב לא נמצא")
-    _validate_workbook_rule(data)
+    _validate_workbook_rule(data, db)
     for key, value in data.model_dump().items():
         setattr(rule, key, value)
     db.commit()

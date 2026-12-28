@@ -1,75 +1,69 @@
-"""Reviewed formula catalogue from the original workbook, SHA 32d788fd…e5b.
+"""Garnishes, sauces and salads by the client's workbook, and the credit clearing fee.
 
-Formula inputs stay numeric; the source text is never evaluated as Python.
+The numbers are edited in Settings (calculation_config.py); nothing typed is ever evaluated as code.
 Fractional bowls are intentional for food; whole serving vessels use another basis.
 """
 from fractions import Fraction
 from decimal import Decimal, ROUND_HALF_UP
-import math
 
-GARNISH_SHEET = 'חישוב תוספות לסלטים ומנות'
-FRESH_SHEET = 'חישוב סלטים חיים'
-SALAD_SHEET = 'חישוב כמות סלטים לשליחה לאירוע'
+from app.services.calculation_config import DEFAULTS, number, rounded, text
 
-PRESETS = {}
-for key, name, amount, unit, row in [
-    ('pecan', 'פקאן', 60, 'גרם', 5), ('gala', 'געלה', 55, 'גרם', 6),
-    ('cranberry_almond', 'חמוציות ושקדים', 35, 'גרם', 7),
-    ('blanched_almond', 'שקדים מולבנים', 25, 'גרם', 8),
-    ('almond_sesame', 'שקדים ושומשום', 25, 'גרם', 9),
-    ('munchies', 'מנצס', 12, 'גרם', 10), ('pine_nuts', 'צנוברים', 6, 'גרם', 11),
-    ('rice_topping', 'תערובת שקדים חמוציות וסילאן', 50, 'גרם', 12),
-    ('snacks', 'נשנושים — מקדם לבירור', .05, 'חבילה', 13),
-    ('citrus_sauce', 'רוטב חסה הדרים', 70, 'מ״ל', 18),
-    ('soy_sauce', 'רוטב כרוב סויה', 50, 'מ״ל', 19),
-    ('mayo_sauce', 'רוטב חסה מיונז', 70, 'מ״ל', 20),
-]:
-    PRESETS[key] = dict(key=key, name=name, factor=amount, divisor=8, unit=unit,
-                        sheet=GARNISH_SHEET, cell=f'F{row}/H{row}', group='תוספות ורטבים', audience_fraction=1)
+_SHEETS = {"תוספות ורטבים": "חישוב תוספות לסלטים ומנות", "סלטים חיים": "חישוב סלטים חיים",
+           "סלטים לשליחה": "חישוב כמות סלטים לשליחה לאירוע"}
+_CELLS = {"salad_liters": "C3:C4", "salad_women_liters": "C8:C9"}
+_CELLS.update({key: f"F{row}/H{row}" for key, row in {
+    "pecan": 5, "gala": 6, "cranberry_almond": 7, "blanched_almond": 8, "almond_sesame": 9, "munchies": 10,
+    "pine_nuts": 11, "rice_topping": 12, "snacks": 13, "citrus_sauce": 18, "soy_sauce": 19, "mayo_sauce": 20}.items()})
+_CELLS.update({f"fresh_{key}": f"{column}5/{column}6" for key, column in {
+    "iceberg": "C", "lettuce": "D", "purple_cabbage": "E", "white_cabbage": "F", "cherry": "G", "green_onion": "H",
+    "parsley": "I", "mushrooms": "J", "sprouts": "K"}.items()})
 
-for key, name, divisor, column in [
-    ('iceberg', 'אייסברג', 30, 'C'), ('lettuce', 'חסה רגילה', 10, 'D'),
-    ('purple_cabbage', 'כרוב סגול', 75, 'E'), ('white_cabbage', 'כרוב לבן', 37, 'F'),
-    ('cherry', 'עגבניות שרי', 60, 'G'), ('green_onion', 'בצל ירוק', 30, 'H'),
-    ('parsley', 'פטרוזיליה', 60, 'I'), ('mushrooms', 'פטריות', 40, 'J'), ('sprouts', 'נבטים עבים', 30, 'K'),
-]:
-    PRESETS['fresh_'+key] = dict(key='fresh_'+key, name=name, factor=1,
-        divisor=divisor, unit=('חבילה' if key in ('iceberg', 'lettuce', 'green_onion', 'parsley', 'mushrooms') else 'ק\"ג'), sheet=FRESH_SHEET, cell=f'{column}5/{column}6', group='סלטים חיים', audience_fraction=1)
+_BUILT_IN = {rule["key"]: rule for rule in DEFAULTS["garnishes"]}
 
-PRESETS['salad_liters'] = dict(key='salad_liters', name='סלט לשליחה — ליטר לכל 3 שולחנות',
-    factor=1, divisor=24, unit='ליטר', sheet=SALAD_SHEET, cell='C3:C4', group='סלטים לשליחה', audience_fraction=1)
-PRESETS['salad_women_liters'] = dict(key='salad_women_liters', name='סלט לנשים — חצי מהכמות',
-    factor=1, divisor=24, unit='ליטר', sheet=SALAD_SHEET, cell='C8:C9', group='סלטים לשליחה', audience_fraction=.5)
 
-def calculate_preset(key, guests, profile, params=None):
-    rule = PRESETS[key]
-    params = params or {}
-    factor = Fraction(str(params.get('factor', rule['factor'])))
-    divisor = Fraction(str(params.get('divisor', rule['divisor'])))
-    audience = Fraction(str(params.get('audience_fraction', rule['audience_fraction'])))
+def presets(config: dict | None = None) -> dict[str, dict]:
+    return {rule["key"]: {**rule, "sheet": _SHEETS.get(rule["group"]), "cell": _CELLS.get(rule["key"])}
+            for rule in (config or DEFAULTS)["garnishes"]}
+
+
+def _value(key: str, field: str, params: dict, rule: dict):
+    """A dish's own number wins. The dish card used to store a copy of the built-in number, so a value
+    that still equals the built-in one follows Settings."""
+    typed = params.get(field)
+    built_in = _BUILT_IN.get(key, {}).get(field)
+    if typed is None or typed == built_in or (typed == "" and field != "unit"):
+        return rule[field]
+    return typed
+
+
+def calculate_preset(key, guests, profile, params=None, config: dict | None = None):
+    config = config or DEFAULTS
+    rule, params = presets(config)[key], params or {}
+    factor, divisor, audience = (number(_value(key, field, params, rule)) for field in ("factor", "divisor", "audience_fraction"))
     if factor < 0 or divisor <= 0 or not 0 <= audience <= 1:
-        raise ValueError('Invalid workbook factor, divisor or audience fraction')
-    raw = Fraction(max(0, guests)) * audience * factor / divisor / (2 if profile == 'sweet' else 1)
-    unit = params.get('unit', rule['unit'])
-    quantity = math.ceil(raw) if params.get('round_up') else float(raw)
-    formula = f"{guests} × {float(audience):g} × {float(factor):g} / {float(divisor):g}" + (' / 2' if profile == 'sweet' else '')
+        raise ValueError("Invalid workbook factor, divisor or audience fraction")
+    share = number(config["tables"]["sweet_share"]) if profile == "sweet" else Fraction(1)
+    raw = Fraction(max(0, guests)) * audience * factor / divisor * share
+    unit = _value(key, "unit", params, rule)
+    quantity = rounded(raw, "up" if params.get("round_up") else config["rounding"]["garnishes"])
+    formula = f"{guests} × {text(audience)} × {text(factor)} / {text(divisor)}"
+    if share != 1:
+        formula += " / 2" if share == Fraction(1, 2) else f" × {text(share)}"
     return quantity, float(raw), unit, formula
 
-# Workbook "חישוב עמלת סליקה", block "מקס מעודכן" (user 2026-12-07): 2.2% (+ VAT ×1.18) for 1–3
-# installments; the clearing agreement allows at most 3 installments. Old block (1.9%–3.87%, 1–6) is obsolete.
-MAX_INSTALLMENTS = 3
-INSTALLMENT_RATES = {1: 2.2, 2: 2.2, 3: 2.2}
 
-def clearing_rate(settings):
-    override = getattr(settings, 'credit_card_rate', None)
-    if override is not None:
-        return float(override)
-    installments = min(max(int(getattr(settings, 'credit_card_installments', 1) or 1), 1), MAX_INSTALLMENTS)
-    return float(INSTALLMENT_RATES[installments])
+def vat_multiplier(config: dict | None = None) -> float:
+    return round(1 + float((config or DEFAULTS)["fees"]["vat_percent"]) / 100, 6)
 
-def clearing_fee(amount, settings):
-    vat = getattr(settings, 'credit_card_vat_multiplier', None) or 1.18
-    return float((Decimal(str(amount or 0)) * Decimal(str(clearing_rate(settings))) / 100 * Decimal(str(vat))).quantize(Decimal('.01'), rounding=ROUND_HALF_UP))
+
+def clearing_rate(settings, config: dict | None = None):
+    override = getattr(settings, "credit_card_rate", None)
+    return float(override if override is not None else (config or DEFAULTS)["fees"]["percent"])
+
+
+def clearing_fee(amount, settings, config: dict | None = None):
+    vat = getattr(settings, "credit_card_vat_multiplier", None) or vat_multiplier(config)
+    return float((Decimal(str(amount or 0)) * Decimal(str(clearing_rate(settings, config))) / 100 * Decimal(str(vat))).quantize(Decimal(".01"), rounding=ROUND_HALF_UP))
 
 # Only mass↔mass and volume↔volume conversions are implicit. No density guesses.
 UNIT_SCALE = {'גרם': ('mass', 1), 'ק״ג': ('mass', 1000), 'ק"ג': ('mass', 1000),

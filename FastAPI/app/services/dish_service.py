@@ -15,6 +15,7 @@ from app.schemas.dish import (
     DishIngredientCreate, DishIngredientUpdate,
     ServingDishCreate, ServingDishUpdate,
 )
+from app.services import dish_type_list
 from app.services.usage_service import UsageService, ensure_unused
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
@@ -93,6 +94,7 @@ class DishService:
 
     def create_dish(self, data: DishCreate) -> dict:
         dish_data = data.model_dump(exclude={"ingredients", "serving_dishes"})
+        dish_type_list.check_known(self.db, dish_data.get("dish_type"))
         db_dish = Dish(**dish_data)
         self.repo.create(db_dish)
         self.db.flush()
@@ -121,6 +123,8 @@ class DishService:
         dish = self._get_or_404(dish_id)
         update_data = data.model_dump(exclude_unset=True)
         new_ingredients = update_data.pop("ingredients", None)
+        if update_data.get("dish_type") != dish.dish_type:
+            dish_type_list.check_known(self.db, update_data.get("dish_type"))
         self.repo.update(dish, update_data)
         if new_ingredients is not None:
             # ingredients sent with the dish replace the recipe (they were silently ignored before)

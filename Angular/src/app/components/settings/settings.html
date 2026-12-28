@@ -9,10 +9,18 @@
 
   <div class="settings-layout">
     <nav class="settings-nav" aria-label="נושאי ההגדרות">
-      <button type="button" class="settings-nav-item" *ngFor="let item of sections" [class.active]="section === item.key"
-        [attr.aria-current]="section === item.key ? 'page' : null" (click)="selectSection(item.key)">
-        <i [class]="item.icon"></i><span>{{ item.label }}</span>
-      </button>
+      <label class="settings-search"><i class="pi pi-search" aria-hidden="true"></i>
+        <input pInputText type="search" [(ngModel)]="search" (ngModelChange)="filterSections()" placeholder="חיפוש הגדרה" aria-label="חיפוש הגדרה" /></label>
+      <div class="settings-nav-group" *ngFor="let group of visibleGroups">
+        <h2>{{ group.label }}</h2>
+        <button type="button" class="settings-nav-item" *ngFor="let item of group.sections" [class.active]="section === item.section.key"
+          [attr.aria-current]="section === item.section.key ? 'page' : null" (click)="selectSection(item.section.key)">
+          <i [class]="item.section.icon"></i>
+          <span>{{ item.section.label }}<small *ngFor="let topic of item.found">{{ topic }}</small></span>
+          <span class="settings-dot" *ngIf="$any(unsavedTabs).includes(item.section.key)" title="יש שינוי שלא נשמר" aria-label="יש שינוי שלא נשמר"></span>
+        </button>
+      </div>
+      <p class="settings-none" *ngIf="!visibleGroups.length">לא נמצאה הגדרה כזאת.</p>
     </nav>
 
     <main class="settings-content">
@@ -87,6 +95,7 @@
             <span>ביחידת המלאי</span>
           </div>
         </section>
+        <ng-container *ngTemplateOutlet="documentLines; context: { group: 'stock' }"></ng-container>
       </div>
 
       <!-- קינוחים -->
@@ -95,24 +104,15 @@
       </div>
 
       <!-- כלים -->
-      <div class="settings-group" *ngIf="opened.tools" [hidden]="section !== 'tools'">
-        <div class="settings-subnav" role="tablist">
-          <button type="button" role="tab" *ngFor="let tab of toolsTabs" [class.active]="toolsTab === tab.key"
-            [attr.aria-selected]="toolsTab === tab.key" (click)="toolsTab = tab.key"><i [class]="tab.icon"></i> {{ tab.label }}</button>
-          <a routerLink="/tools" class="settings-more"><i class="pi pi-box"></i> מלאי הכלים</a>
-        </div>
-        <section class="setting-card">
-          <app-serving-templates *ngIf="toolsTab === 'templates'" section="templates"></app-serving-templates>
-          <app-table-settings-editor *ngIf="toolsTab === 'table-setting'"></app-table-settings-editor>
-          <app-serving-templates *ngIf="toolsTab === 'defaults'" section="defaults"></app-serving-templates>
-        </section>
-        <section class="setting-card setting-line">
-          <div>
-            <h3>השלמת הערכות הבסיסיות</h3>
-            <p class="setting-hint">מוסיף ערכות הגשה בסיסיות שחסרות ברשימה, למשל אחרי שנמחקה ערכה בטעות. ערכה קיימת לא משתנה, וכלי שחסר נוסף למלאי בכמות 0.</p>
-          </div>
-          <p-button label="השלמת הערכות" icon="pi pi-replay" [outlined]="true" [loading]="restoringKits" (onClick)="restoreBasicKits()"></p-button>
-        </section>
+      <div class="settings-group" *ngIf="opened['table-setting']" [hidden]="section !== 'table-setting'">
+        <section class="setting-card"><app-table-settings-editor></app-table-settings-editor></section>
+      </div>
+      <div class="settings-group" *ngIf="opened.kits" [hidden]="section !== 'kits'">
+        <section class="setting-card"><app-serving-templates section="templates"></app-serving-templates></section>
+      </div>
+      <div class="settings-group" *ngIf="opened['dish-types']" [hidden]="section !== 'dish-types'">
+        <ng-container *ngTemplateOutlet="documentLines; context: { group: 'dish-types' }"></ng-container>
+        <section class="setting-card" *ngIf="dishTypeDefaultsShown"><app-serving-templates section="defaults"></app-serving-templates></section>
       </div>
 
       <!-- משלוח ומוביל -->
@@ -138,35 +138,58 @@
             זה הנוסח שמופיע בכל אירוע שלא שינו בו את הנוסח. לחיצה על כותרת פותחת לעריכה.
             בטופס של אירוע אפשר לשנות את הנוסח רק לאותו אירוע.
           </p>
-          <div class="driver-text-row" *ngFor="let text of driverTextSections">
-            <app-instruction-text [title]="text.title" [html]="text.html"
-              (htmlChange)="driverTextDrafts[text.key] = $event"
-              [customLabel]="text.is_custom ? 'נוסח שנערך' : null"></app-instruction-text>
-            <div class="driver-text-actions" *ngIf="isDriverTextDirty(text) || text.is_custom">
-              <p-button [label]="'שמירת הנוסח של ״' + text.title + '״'" icon="pi pi-save" size="small"
-                *ngIf="isDriverTextDirty(text)" (onClick)="saveDriverTextSection(text)"></p-button>
-              <span class="unsaved-note" *ngIf="isDriverTextDirty(text)">יש שינוי שלא נשמר</span>
-              <p-button label="חזרה לנוסח המקורי" icon="pi pi-replay" size="small" [text]="true"
-                *ngIf="text.is_custom" (onClick)="resetDriverTextSection(text)"></p-button>
-            </div>
-          </div>
+          <ng-container *ngTemplateOutlet="documentTexts; context: { group: 'driver' }"></ng-container>
         </section>
 
-        <section class="setting-card" *ngFor="let lines of driverSections">
-          <h3>פריטים שאמורים לחזור לקייטרינג</h3>
-          <p class="setting-hint">השורות הקבועות בטבלת דף החזור, עם עמודה לסימון מה חזר בפועל.</p>
+        <ng-container *ngTemplateOutlet="documentLines; context: { group: 'driver' }"></ng-container>
+      </div>
+
+      <!-- מלצר וסיכום אירוע -->
+      <div class="settings-group" *ngIf="opened.waiter" [hidden]="section !== 'waiter'">
+        <section class="setting-card">
+          <h3>הוראות עריכה ונהלי עבודה למלצר</h3>
+          <p class="setting-hint">
+            מופיעים בדף המלצר של כל אירוע. לחיצה על כותרת פותחת לעריכה.
+            תוספת לאירוע אחד כותבים בשדה "הערות לאירוע" של אותו אירוע, והיא מופיעה בראש הדף.
+          </p>
+          <ng-container *ngTemplateOutlet="documentTexts; context: { group: 'waiter' }"></ng-container>
+        </section>
+        <ng-container *ngTemplateOutlet="documentLines; context: { group: 'waiter' }"></ng-container>
+      </div>
+
+      <ng-template #documentTexts let-group="group">
+        <div class="driver-text-row" *ngFor="let text of driverTextSections[group]">
+          <app-instruction-text [title]="text.title" [html]="text.html"
+            (htmlChange)="driverTextDrafts[text.key] = $event"
+            [customLabel]="text.is_custom ? 'נוסח שנערך' : null"></app-instruction-text>
+          <div class="driver-text-actions" *ngIf="isDriverTextDirty(text) || text.is_custom">
+            <p-button [label]="'שמירת הנוסח של ״' + text.title + '״'" icon="pi pi-save" size="small"
+              *ngIf="isDriverTextDirty(text)" (onClick)="saveDriverTextSection(group, text)"></p-button>
+            <span class="unsaved-note" *ngIf="isDriverTextDirty(text)">יש שינוי שלא נשמר</span>
+            <p-button label="חזרה לנוסח המקורי" icon="pi pi-replay" size="small" [text]="true"
+              *ngIf="text.is_custom" (onClick)="resetDriverTextSection(group, text)"></p-button>
+          </div>
+        </div>
+      </ng-template>
+
+      <ng-template #documentLines let-group="group">
+        <ng-container *ngFor="let lines of driverSections">
+        <section class="setting-card" *ngIf="lines.group === group">
+          <h3>{{ lines.title }}</h3>
+          <p class="setting-hint">{{ lines.hint }}</p>
           <div class="lookup-items">
             <div class="lookup-row" *ngFor="let line of driverTexts[lines.key]; let i = index; trackBy: trackByIndex">
-              <input pInputText maxlength="255" [attr.aria-label]="'פריט ' + line" [(ngModel)]="driverTexts[lines.key][i]" (change)="updateDriverLine(lines.key, i)" />
+              <input pInputText maxlength="255" [attr.aria-label]="lines.item + ' ' + line" [(ngModel)]="driverTexts[lines.key][i]" (change)="updateDriverLine(lines.key, i)" />
               <p-button icon="pi pi-trash" severity="danger" [text]="true" pTooltip="מחיקת השורה" ariaLabel="מחיקת השורה" (onClick)="deleteDriverLine(lines.key, i)"></p-button>
             </div>
           </div>
           <div class="lookup-add">
-            <input pInputText maxlength="255" placeholder="הוספת פריט" [(ngModel)]="newDriverLine[lines.key]" (keyup.enter)="addDriverLine(lines.key)" />
+            <input pInputText maxlength="255" [placeholder]="'הוספת ' + lines.item" [(ngModel)]="newDriverLine[lines.key]" (keyup.enter)="addDriverLine(lines.key)" />
             <p-button label="הוספה" icon="pi pi-plus" [outlined]="true" (onClick)="addDriverLine(lines.key)" [disabled]="!(newDriverLine[lines.key] || '').trim()"></p-button>
           </div>
         </section>
-      </div>
+        </ng-container>
+      </ng-template>
 
       <!-- יחידות מידה -->
       <div class="settings-group" *ngIf="opened.units" [hidden]="section !== 'units'">
@@ -233,8 +256,28 @@
         </section>
       </div>
 
-      <p class="settings-save-note"><i class="pi pi-info-circle"></i>
-        מה שמשנים נשמר מיד. במועד הורדת המלאי, בקינוחים ובהוראות למוביל, שמשפיעים על אירועים קיימים, מופיע כפתור שמירה ליד השינוי.</p>
+      <!-- ייבוא מאקסל -->
+      <div class="settings-group" *ngIf="opened.excel" [hidden]="section !== 'excel'">
+        <app-excel-settings (imported)="reloadAfterImport()"></app-excel-settings>
+      </div>
+
+      <!-- חישובים: every part is one draft with one save -->
+      <app-calculation-settings *ngIf="calculationsOpened" [hidden]="!calculationTab" [tab]="calculationTab || 'waiters'" (unsaved)="setUnsaved($event)">
+        <section class="setting-card setting-line" *ngIf="section === 'drinks'">
+          <div>
+            <h3>מפות באירוע מגשים</h3>
+            <p class="setting-hint">כמה מפות יוצאות לאירוע עם תפריט מגשים, בלי קשר למספר הסועדים. אפשר לקבוע מספר אחר בכל תפריט מגשים ובכל אירוע. שינוי כאן חל גם על טיוטות, אם לא נקבע מספר בהן או בתפריט שלהן.</p>
+          </div>
+          <div class="setting-value">
+            <input pInputText type="number" min="0" max="1000" step="1" class="setting-number" [(ngModel)]="trayTablecloths"
+              aria-label="מפות באירוע מגשים" (blur)="saveTrayTablecloths()" (keydown.enter)="blurField($event)" />
+            <span>מפות</span>
+          </div>
+        </section>
+      </app-calculation-settings>
+
+      <p class="settings-save-note" *ngIf="section !== 'excel'"><i class="pi pi-info-circle"></i>
+        מה שמשנים נשמר מיד. במספרים של החישובים, במועד הורדת המלאי, בקינוחים ובנוסחים לדפים, שמשפיעים על אירועים קיימים, מופיע כפתור שמירה ליד השינוי.</p>
     </main>
   </div>
 </div>

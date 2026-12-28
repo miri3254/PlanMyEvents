@@ -12,7 +12,8 @@ from app.schemas.names import RequiredName
 # ─── Owner ────────────────────────────────────────────────────────────
 
 # Item 35 (2026-12-10): one value set for events.dishware_type — the Hebrew labels the form uses.
-DISHWARE_ALIASES = {"disposable": "חד פעמי", "real": "כלים אמיתיים", "mixed": "משולב"}
+# User 2026-12-27: only these two; the old "mixed" was always calculated as disposable.
+DISHWARE_ALIASES = {"disposable": "חד פעמי", "real": "כלים אמיתיים", "mixed": "חד פעמי", "משולב": "חד פעמי"}
 
 
 def normalize_dishware(value):
@@ -400,8 +401,8 @@ class EventResponse(BaseModel):
     updated_at: Optional[datetime] = None
 
     # חישובים אוטומטיים
-    waiter_count: int = 0   # 2 מלצרים לכל 50 סועדים
-    table_count: int = 0    # שולחן לכל 8 סועדים
+    waiter_count: int = 0   # numbers from Settings (calculation_config.py)
+    table_count: int = 0
 
     dishes: List[EventDishResponse] = []
     owners: List[EventOwnerResponse] = []

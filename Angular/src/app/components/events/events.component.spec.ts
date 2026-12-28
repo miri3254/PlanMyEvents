@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -56,6 +58,7 @@ describe('EventsComponent', () => {
 
     mockEventService.getEvents.and.returnValue(of({ items: [], total: 0 } as any));
     mockEventService.getDeliveryNoteTemplates.and.returnValue(of([]));
+    (mockEventService as any).documentOptions = { plain: false, allMeals: false, procedures: true };
     mockEventService.getDriverTexts.and.returnValue(of([
       { key: 'driver_stage_1', title: 'שלב 1', html: '<ol><li>ברירת מחדל</li></ol>', is_custom: false }
     ]));
@@ -74,6 +77,7 @@ describe('EventsComponent', () => {
         NoopAnimationsModule
       ],
       providers: [
+        provideHttpClient(), provideHttpClientTesting(),
         {
           provide: ActivatedRoute,
           useValue: {
@@ -114,6 +118,32 @@ describe('EventsComponent', () => {
       .map(el => Array.from(el.querySelectorAll('span')).map(span => span.textContent!.trim()).join(' '));
     expect(stats).toContain('11 מפות כולל ספייר');
     expect(stats).toContain('105 לחמניות');
+  });
+
+  it('lets a tray event set its own number of tablecloths', () => {
+    mockEventService.getCalculationSummary.and.returnValue(of({
+      event_id: 1, product_requirements: [], charge_requirements: [], warnings: [], settings: { table_shape: 'rectangle', tray_tablecloths: null },
+      tool_requirements: [{ source_type: 'tablecloths', quantity: 2, details: { tray: true, base_quantity: 2, spare_quantity: 0 } }]
+    } as any));
+    component.openEventDetails(makeEvent({ status: 'טיוטה' as EventStatus, guestCount: 200 }));
+    fixture.detectChanges();
+    expect(component.isTrayTablecloths()).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('ברירת מחדל');
+    expect(fixture.nativeElement.textContent).not.toContain('מפות כולל ספייר');
+    component.onTrayTableclothsChange(0);
+    expect(component.calculationSummary!.settings!.tray_tablecloths).toBe(0);
+  });
+
+  it('keeps the count inputs between checks (a rebuild on every check froze the page)', () => {
+    mockEventService.getCalculationSummary.and.returnValue(of({ event_id: 1, waiter_count: 4, table_count: 13,
+      product_requirements: [], charge_requirements: [], tool_requirements: [], warnings: [], settings: {} } as any));
+    component.openEventDetails(makeEvent({ status: 'טיוטה' as EventStatus, guestCount: 100 }));
+    component.activeDetailTab = 'calculations';
+    fixture.detectChanges();
+    const input = document.querySelector('.typed-counts input');
+    fixture.detectChanges();
+    expect(input).toBeTruthy();
+    expect(document.querySelector('.typed-counts input')).toBe(input);
   });
 
   it('should load events on init', () => {
@@ -251,13 +281,13 @@ describe('EventsComponent', () => {
       expect((component as any).buildDeliveryPayload().driver_texts).toEqual({ driver_stage_1: null });
     });
 
-    it('warns when seating places differ from guests and flags the combined dishware', () => {
+    it('warns when seating places differ from guests; dishware is disposable or real only', () => {
       component.eventForm.guestCount = 100;
       component.eventForm.seatingSides = [{ side: 'גברים', places: 60, arrangement: '' }];
       expect(component.seatingHints.some(h => h.type === 'warn')).toBeTrue();
-      component.onDishwareTypeChange('משולב');
+      expect(component.dishwareTypeOptions.map(o => o.value)).toEqual(['כלים אמיתיים', 'חד פעמי']);
+      component.onDishwareTypeChange('חד פעמי');
       expect(component.eventForm.isRealDishes).toBeFalse();
-      expect(component.dishwareHints.some(h => h.type === 'warn')).toBeTrue();
     });
   });
 
@@ -271,6 +301,20 @@ describe('EventsComponent', () => {
     component.fitSeatingToGuests();
     expect(component.eventForm.seatingSides.map(side => side.places)).toEqual([67, 33, null]);
     expect(component.seatingMismatch).toBeFalse();
+  });
+
+  describe('documents', () => {
+    it('opens the chosen document in the chosen format, and warns only on a delivery sheet with missing details', () => {
+      const openDocument = jasmine.createSpy('openDocument');
+      (mockEventService as any).openDocument = openDocument;
+      const event = { id: 7, dishes: [], owners: [] } as any;
+      component.openDocument(event, 'waiter', 'docx');
+      expect(openDocument).toHaveBeenCalledOnceWith(7, 'waiter', 'docx');
+      const confirm = spyOn((component as any).confirmationService, 'confirm');
+      component.openDocument(event, 'delivery', 'pdf');
+      expect(confirm).toHaveBeenCalled();
+      expect(openDocument).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('saving next to another window (2026-12-27)', () => {

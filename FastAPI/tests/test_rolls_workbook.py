@@ -10,8 +10,8 @@ from app.services.event_calculation_service import EventCalculationService
 FORMULAS = {
     'regular': ('C3', lambda n: n * Fraction('1.5')),
     'sweet': ('C4', lambda n: n / 2 / 2 * Fraction('1.5')),
-    'shabbat': ('C5', lambda n: n * Fraction('1.6') * 2),
-    'shabbat_split': ('C6', lambda n: n * Fraction('1.6') * 3),
+    'shabbat': ('C5', lambda n: n * Fraction('1.5') * 2),
+    'shabbat_split': ('C6', lambda n: n * Fraction('1.5') * Fraction('2.8')),
 }
 
 

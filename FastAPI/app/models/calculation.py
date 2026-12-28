@@ -30,11 +30,23 @@ class EventCalculationSettings(BaseModel):
     event_tool_set_items = Column(JSON, nullable=True)
     # Caterer: total tablecloths = portions/8 (+spare); user marks how many rectangle vs square
     tablecloth_split = Column(JSON, nullable=True)
+    # Tray events only: typed number of tablecloths; null = the Settings default (services/tray_tablecloths.py)
+    tray_tablecloths = Column(Integer, nullable=True)
     # Caterer list 2026-11-24: desserts 1.5/guest split between 4 types; free 'other' drinks with notes
     desserts_enabled = Column(Boolean, default=False, server_default='1', nullable=False)  # new events: off (user 2026-12-10)
     other_drinks = Column(JSON, nullable=True)
     # {"<dish_id>": quantity}: manual order quantity (sweet-table pies default to 0), user 2026-12-07
     dish_order_quantities = Column(JSON, nullable=True)
+    # Sweet table and tray menus: portions for each guest in this event; null = the Settings number
+    portions_per_guest = Column(Float, nullable=True)
+    # Sweet table: set a place for every guest, for an extra price per table (Settings)
+    full_setting = Column(Boolean, nullable=True)
+    # The table setting of this event only: {"group", "kind_id", "items"}; null = by the menu (table_setting_service.py)
+    table_setting = Column(JSON, nullable=True)
+    # {"<row key>": quantity}: typed in this event instead of the computed one (CalculationRequirement.override_key)
+    quantity_overrides = Column(JSON, nullable=True)
+    # [{"product_id", "name", "quantity", "unit", "notes"}]: stock products added to this event (garbage bags, covers…)
+    extra_products = Column(JSON, nullable=True)
 
     credit_card_enabled = Column(Boolean, default=False, nullable=False)
     credit_card_amount = Column(Float, nullable=True)

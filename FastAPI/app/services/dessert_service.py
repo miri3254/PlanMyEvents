@@ -26,16 +26,16 @@ class DessertService:
 
     def get_config(self) -> dict:
         row = self._config_row()
-        config = deepcopy(row.payload if row else dessert_rules.DEFAULT_CONFIG)
+        config = deepcopy(row.payload if row else dessert_rules.EMPTY_CONFIG)
         if not config.get("sets"):
             config["sets"] = [dessert_rules.default_set(config)]
-        return config
+        return {**config, **dessert_rules.PERCENT_OF_TOTAL}
 
     def save_config(self, data) -> dict:
         """Replaces the whole list. An existing dessert or set keeps its id; ids of deleted ones are never reused.
         A set may point at a dessert of the same save by the temporary (negative) id the screen gave it."""
         row = self._config_row()
-        current = row.payload if row else dessert_rules.DEFAULT_CONFIG
+        current = row.payload if row else dessert_rules.EMPTY_CONFIG
         known = {item["id"] for item in current["items"]}
         next_id = max([current.get("next_id", 1), *(i + 1 for i in known)])
         names, used, items, saved_ids = set(), set(), [], {}
@@ -92,7 +92,7 @@ class DessertService:
     @staticmethod
     def preview(data, guests: int) -> list[dict]:
         """What each set of the (not yet saved) settings gives for a number of guests."""
-        config = data.model_dump()
+        config = {**data.model_dump(), **dessert_rules.PERCENT_OF_TOTAL}
         config["items"] = [item for item in config["items"] if item["id"] is not None]
         result = []
         for entry in config["sets"] or []:

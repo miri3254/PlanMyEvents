@@ -15,6 +15,7 @@ from app.models.dish import Dish, DishIngredient
 from app.models.product import Product
 from app.models.tool import Tool
 from app.core.enums import EventStatus
+from app.services.calculation_config import CalculationConfigService
 from app.services.cost_rules import ingredient_cost, product_unit_price
 from app.services.event_calculation_service import EventCalculationService
 from app.core.constants import INVENTORY_OUT_OF_STOCK, INVENTORY_LOW_STOCK
@@ -92,11 +93,14 @@ class DashboardService:
             },
         }
 
-    def get_upcoming_events(self, days: int = 30) -> list[dict]:
+    def _general(self) -> dict:
+        return CalculationConfigService(self.db).get()["general"]
+
+    def get_upcoming_events(self, days: int | None = None) -> list[dict]:
         self._sync_event_statuses()
 
         today = date.today()  # the local day: after midnight UTC is still yesterday
-        end = today + timedelta(days=days)
+        end = today + timedelta(days=days or self._general()["upcoming_days"])
 
         events = (
             self._active(Event)
@@ -166,23 +170,25 @@ class DashboardService:
         """Cost of one recipe line in the product's own unit (grams → kg etc.); None if unknown."""
         return ingredient_cost(ingredient, self._conversions)
 
-    def _calculate_event_food_cost(self, event: Event) -> float:
+    def _calculate_event_food_cost(self, event: Event, orders: dict | None = None) -> float:
         """Total food cost of an event. Same rule as EventCalculationService._calculate_production_cost:
         the approved snapshot price wins over the current dish price."""
         total_cost = 0.0
 
         # Process regular dishes
+        on_trays = EventCalculationService.dishes_costed_by_tray(event)
         for event_dish in event.dishes:
             dish = event_dish.dish
-            if not dish:
+            if not dish or event_dish.dish_id in on_trays:
                 continue
 
-            quantity = event_dish.quantity or 1  # dish units (recipe yield units)
+            order = (orders or {}).get(event_dish.id)
+            quantity = order["quantity"] / (dish.serving_size or 1) if order else event_dish.quantity or 1  # recipes
 
             # Dish base_price is cost PER PERSON (user decision Q008).
             base_price = event_dish.snapshot_base_price if event_dish.snapshot_base_price is not None else dish.base_price
             if base_price:
-                total_cost += base_price * (event.guest_count or 0)
+                total_cost += base_price * EventCalculationService.portions(event_dish, event.guest_count or 0, orders)
             else:
                 # Calculate from ingredients (recipe = one dish unit), unit-converted.
                 for ingredient in dish.ingredients:
@@ -208,18 +214,17 @@ class DashboardService:
     def _calculate_event_profitability(self, event: Event) -> dict:
         """Calculate full profitability metrics for a single event."""
         revenue = self._event_revenue(event)
-        food_cost = self._calculate_event_food_cost(event)
-        
-        
+        orders, desserts_cost = {}, 0.0
         # Disposable tools (user 2026-12-09); real tools are a client surcharge, not a cost here.
         try:
             summary = EventCalculationService(self.db).summarize(event)
             equipment_cost = summary.disposable_tools_cost or 0.0
-            food_cost += summary.desserts_cost or 0.0  # user 2026-12-27
+            desserts_cost = summary.desserts_cost or 0.0  # user 2026-12-27
+            orders = EventCalculationService.orders_in(event, summary.product_requirements)
         except Exception as error:  # never break the dashboard on one event's calculation
             logger.warning(f"Dashboard: disposable and dessert cost of event {event.id} unavailable: {error}")
             equipment_cost = 0.0
-        
+        food_cost = self._calculate_event_food_cost(event, orders) + desserts_cost
         total_cost = food_cost + equipment_cost
         gross_profit = revenue - total_cost
         profit_margin = (gross_profit / revenue * 100) if revenue > 0 else 0
@@ -317,7 +322,7 @@ class DashboardService:
         expense_breakdown = self._get_expense_breakdown(current_events)
         
         # Monthly trends
-        monthly_trends = self._get_monthly_trends(6)
+        monthly_trends = self._get_monthly_trends(self._general()["trend_months"])
         
         # Period label
         if months == 1:
@@ -449,11 +454,11 @@ class DashboardService:
 
     # ─── Chart Data ──────────────────────────────────────────────────────
 
-    def get_revenue_chart_data(self, months: int = 6) -> dict:
+    def get_revenue_chart_data(self, months: int | None = None) -> dict:
         """Get data formatted for revenue/profit line charts."""
         self._sync_event_statuses()
 
-        trends = self._get_monthly_trends(months)
+        trends = self._get_monthly_trends(months or self._general()["trend_months"])
         
         return {
             "labels": [t["month_name"] for t in trends],

@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 from app.core.enums import (
     EventStatus,
     KosherType,
-    ProductCategory,
     ToolCategory,
     ToolSubCategory,
     UnitType,
@@ -16,6 +15,8 @@ from app.db.session import get_db
 from app.models.lookup import LOOKUP_CATEGORIES, LookupData
 from app.models.menu import MenuTemplate
 from app.core.driver_instructions import driver_defaults
+from app.core.dish_types import DISH_TYPES
+from app.services import dish_type_list, product_categories
 
 router = APIRouter(prefix="/lookup", tags=["lookup"])
 
@@ -65,12 +66,13 @@ def _default_values(db: Session) -> dict[str, list[str]]:
         "event_categories": EVENT_CATEGORY_DEFAULTS,
         "kosher_types": [item.value for item in KosherType],
         "measurement_units": [item.value for item in UnitType],
-        "product_categories": [item.value for item in ProductCategory],
+        "product_categories": list(product_categories.DEFAULTS),
         "inventory_statuses": ["במלאי", "מלאי נמוך", "אין במלאי"],
         "event_statuses": [item.value for item in EventStatus],
         "tool_categories": [item.value for item in ToolCategory],
         "tool_sub_categories": [item.value for item in ToolSubCategory],
         "dish_yield_units": DISH_YIELD_UNIT_DEFAULTS,
+        "dish_types": list(DISH_TYPES),
         **driver_defaults(),
     }
 
@@ -130,6 +132,8 @@ def add_lookup_value(
     if not value:
         raise HTTPException(status_code=422, detail="יש להזין ערך")
 
+    if category == dish_type_list.CATEGORY:
+        dish_type_list.check_length(value)
     rows = _materialize_defaults(db, category)
     if any(row.value == value for row in rows):
         raise HTTPException(status_code=409, detail="הערך כבר קיים ברשימה")
@@ -164,6 +168,11 @@ def update_lookup_value(
     if any(row.value == value and position != index for position, row in enumerate(rows)):
         raise HTTPException(status_code=409, detail="הערך כבר קיים ברשימה")
 
+    if category == product_categories.CATEGORY:
+        product_categories.renamed(db, rows[index].value, value)
+    if category == dish_type_list.CATEGORY:
+        dish_type_list.check_length(value)
+        dish_type_list.renamed(db, rows[index].value, value)
     rows[index].value = value
     db.commit()
     return {"message": "Lookup value updated", "success": True}
@@ -176,6 +185,12 @@ def delete_lookup_value(category: str, index: int, db: Session = Depends(get_db)
     if index < 0 or index >= len(rows):
         raise HTTPException(status_code=404, detail="הערך לא נמצא ברשימה")
 
+    if category == product_categories.CATEGORY:
+        product_categories.check_unused(db, rows[index].value)
+    if category == dish_type_list.CATEGORY:
+        if len(rows) == 1:
+            raise HTTPException(status_code=409, detail="צריך להשאיר לפחות סוג אחד")
+        dish_type_list.removed(db, rows[index].value)
     db.delete(rows[index])
     db.flush()
     for position, row in enumerate(_category_rows(db, category)):

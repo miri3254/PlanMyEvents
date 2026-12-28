@@ -779,3 +779,7 @@
 /* Searchable tool pickers (user 2026-12-07) */
 :host ::ng-deep .tool-picker { min-width: 16rem; }
 .dessert-quantity { width: 5.5rem; text-align: center; }
+
+.portions-field { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
+.portions-field input { width: 6.5rem; text-align: center; }
+.tray-suggestion { min-height: 0; padding: .1rem .3rem; border: 0; background: transparent; color: var(--primary-text); font-weight: 600; text-decoration: underline; cursor: pointer; }

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.core.waiter_instructions import SUMMARY_QUESTIONS
+
 # key -> (title, default HTML). Order = order on the driver sheets and in the event form.
 DRIVER_TEXT_SECTIONS: dict[str, tuple[str, str]] = {
     "driver_before": ("לפני היציאה", (
@@ -97,6 +99,7 @@ DRIVER_SECTIONS: dict[str, tuple[str, list[str]]] = {
     "driver_return_fixed": ("פריטים קבועים בטבלת דף החזור", [
         "סירים", "טרמפוטים", "צידניות", "שתייה סגורה", "חד\"פ סגור",
     ]),
+    "event_summary_questions": ("שאלות בדף סיכום האירוע", SUMMARY_QUESTIONS),
 }
 
 

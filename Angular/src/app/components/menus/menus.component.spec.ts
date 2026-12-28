@@ -1,4 +1,7 @@
-import { ApiToolService } from '../../services/api-tool.service';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import { ApiTableSettingService } from '../../services/api-table-setting.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { of, throwError } from 'rxjs';
@@ -25,6 +28,7 @@ const makeMenuTemplate = (overrides: Partial<MenuTemplate> = {}): MenuTemplate =
 });
 
 describe('MenusComponent', () => {
+  const settings = jasmine.createSpyObj('ApiTableSettingService', ['list', 'create', 'update']);
   let component: MenusComponent;
   let fixture: ComponentFixture<MenusComponent>;
   let mockMenuService: jasmine.SpyObj<ApiMenuService>;
@@ -42,18 +46,31 @@ describe('MenusComponent', () => {
     mockMenuService.getMenuTemplates.and.returnValue(of([]));
     mockDishService.getDishes.and.returnValue(of({ items: [], total: 0 } as any));
 
+    const plate = { name: 'צלחת', tool_id: 8, quantity: 1, quantity_basis: 'place_setting' };
+    settings.list.and.returnValue(of([
+      { id: 1, name: 'רגיל', group: 'disposable', is_default: true, items: [plate], menu_names: [], default_profiles: [] },
+      { id: 4, name: 'חגיגי', group: 'disposable', is_default: false, items: [plate], menu_names: ['תפריט בשרי'], default_profiles: [] },
+      { id: 5, name: 'מתוק', group: 'disposable', is_default: false, items: [plate], menu_names: [], default_profiles: ['sweet'] },
+    ]));
+    settings.create.and.callFake((set: object) => of({ ...set, id: 9, menu_names: [], default_profiles: [] }));
+    settings.update.and.callFake((id: number, set: object) => of({ ...set, id, name: 'חגיגי', group: 'disposable', menu_names: ['תפריט בשרי'] }));
+    settings.create.calls.reset();
+    settings.update.calls.reset();
+
     await TestBed.configureTestingModule({
       imports: [
         MenusComponent,
         NoopAnimationsModule
       ],
       providers: [
-        { provide: ApiToolService, useValue: { getAllTools: () => of([]) } },
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: ApiTableSettingService, useValue: settings },
         { provide: ApiMenuService, useValue: mockMenuService },
         { provide: ApiDishService, useValue: mockDishService },
         MessageService,
         { provide: ApiSaveCheckService, useValue: { confirmThen: (_c: unknown, _checks: unknown, save: () => void) => save() } },
-        ConfirmationService
+        ConfirmationService,
+        provideRouter([])
       ]
     }).compileComponents();
 
@@ -62,14 +79,48 @@ describe('MenusComponent', () => {
     fixture.detectChanges();
   });
 
-  it('edits place settings without mutating the loaded menu before save', () => {
-    const menu = makeMenuTemplate({table_setting_items: [{name: 'כוס', quantity: 1, disposable_tool_id: 4, real_tool_id: 5}]});
+  it('keeps the table-setting kind of the menu and saves another choice', () => {
+    const menu = makeMenuTemplate({ disposable_setting_id: 4 });
     component.openEditForm(menu);
-    component.menuForm.tableSettingItems![0].quantity = 2;
-    expect(menu.table_setting_items![0].quantity).toBe(1);
+    expect(component.settingOptions.disposable.map(o => o.value)).toEqual([null, 1, 4, 5]);
+    expect(component.settingOptions.tray).toEqual([{ label: 'ברירת מחדל', value: null }]);
+    component.menuForm.settingIds.real = 7;
     mockMenuService.updateMenuTemplate.and.returnValue(of(menu));
     component.submitForm();
-    expect(mockMenuService.updateMenuTemplate.calls.mostRecent().args[1].table_setting_items![0].quantity).toBe(2);
+    expect(mockMenuService.updateMenuTemplate.calls.mostRecent().args[1]).toEqual(
+      jasmine.objectContaining({ disposable_setting_id: 4, real_setting_id: 7, tray_setting_id: null }));
+  });
+
+  it('shows the default of the chosen kind of menu', () => {
+    component.openEditForm(makeMenuTemplate({ tablecloth_profile: 'sweet' }));
+    expect(component.settingOptions.disposable[0].label).toBe('ברירת מחדל (מתוק)');
+    component.menuForm.calcProfile = 'regular';
+    component.buildSettingOptions();
+    expect(component.settingOptions.disposable[0].label).toBe('ברירת מחדל (רגיל)');
+  });
+
+  it('changing the tools of a shared set makes a new set for this menu', () => {
+    const menu = makeMenuTemplate();
+    mockMenuService.updateMenuTemplate.and.returnValue(of(menu));
+    component.openEditForm(menu);
+    component.editSetting('disposable');
+    component.settingDrafts['disposable']![0].quantity = 2;
+    component.submitForm();
+    expect(settings.update).not.toHaveBeenCalled();
+    expect(settings.create.calls.mostRecent().args[0]).toEqual({ name: 'תפריט בשרי', group: 'disposable',
+      items: [{ name: 'צלחת', tool_id: 8, quantity: 2, quantity_basis: 'place_setting' }] });
+    expect(mockMenuService.updateMenuTemplate.calls.mostRecent().args[1].disposable_setting_id).toBe(9);
+  });
+
+  it('changing the tools of a set that only this menu uses changes that set', () => {
+    const menu = makeMenuTemplate({ disposable_setting_id: 4 });
+    mockMenuService.updateMenuTemplate.and.returnValue(of(menu));
+    component.openEditForm(menu);
+    component.editSetting('disposable');
+    component.submitForm();
+    expect(settings.create).not.toHaveBeenCalled();
+    expect(settings.update.calls.mostRecent().args[0]).toBe(4);
+    expect(mockMenuService.updateMenuTemplate.calls.mostRecent().args[1].disposable_setting_id).toBe(4);
   });
 
   it('should create', () => {
@@ -169,5 +220,28 @@ describe('MenusComponent', () => {
     component.saveDishEdit(dish);
     expect(mockMenuService.updateDishMapping).toHaveBeenCalledWith(10, jasmine.objectContaining({default_serving_mode: 'central'}));
     expect(dish.default_serving_mode).toBe('central');
+  });
+
+  it('"select all" takes only the dishes that are shown, and a second press takes them off', () => {
+    const dishes = [{ id: 1, name: 'סלט כרוב' }, { id: 2, name: 'סלט גזר' }, { id: 3, name: 'קוגל' }] as any[];
+    component.filteredPickerDishes = dishes.slice(0, 2);  // after a search
+    component.toggleAllPicker();
+    expect(component.selectedPickerDishes.map(dish => dish.id)).toEqual([1, 2]);
+    component.filteredPickerDishes = dishes;
+    expect(component.allPickerSelected).toBeFalse();
+    component.toggleAllPicker();
+    expect(component.selectedPickerDishes.length).toBe(3);
+    component.toggleAllPicker();
+    expect(component.selectedPickerDishes).toEqual([]);
+  });
+
+  it('saves the amounts and the tray of one dish', () => {
+    const dish: any = { id: 11, is_upgrade: false };
+    component.openDishEdit(dish);
+    Object.assign(component.dishEditMap[11], { units_per_guest: 1.5, tray_quantity: 20, tray_packaging: ' קופסה ' });
+    mockMenuService.updateDishMapping.and.returnValue(of({} as any));
+    component.saveDishEdit(dish);
+    expect(mockMenuService.updateDishMapping).toHaveBeenCalledWith(11, jasmine.objectContaining({ units_per_guest: 1.5, tray_quantity: 20, tray_price: null, tray_packaging: 'קופסה' }));
+    expect(dish.tray_quantity).toBe(20);
   });
 });

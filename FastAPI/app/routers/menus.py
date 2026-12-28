@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.schemas.names import RequiredName
 from app.services.menu_service import MenuService
+from app.services.tray_tablecloths import MAXIMUM as MAX_TABLECLOTHS
 
 router = APIRouter(prefix="/menus", tags=["menus"])
 
@@ -21,16 +22,11 @@ def _svc(db: Session = Depends(get_db)) -> MenuService:
 
 # ── Schemas for create / update ───────────────────────────────────────
 
-class TableSettingItemSchema(BaseModel):
-    name: str = Field(min_length=1, max_length=255)
-    quantity: float = Field(ge=0)
-    quantity_basis: Literal["place_setting", "serving_group"] = "place_setting"
-    disposable_tool_id: Optional[int] = Field(None, gt=0)
-    real_tool_id: Optional[int] = Field(None, gt=0)
-
-
 class MenuTemplateCreateSchema(BaseModel):
-    table_setting_items: Optional[list[TableSettingItemSchema]] = None
+    # Per-guest tool sets of the menu (GET /table-settings); null = the default set
+    disposable_setting_id: Optional[int] = Field(None, gt=0)
+    real_setting_id: Optional[int] = Field(None, gt=0)
+    tray_setting_id: Optional[int] = Field(None, gt=0)
     name: RequiredName
     description: Optional[str] = None
     min_guests: int = Field(1, ge=0)
@@ -38,12 +34,17 @@ class MenuTemplateCreateSchema(BaseModel):
     real_dishes_extra_per_guest: Optional[float] = Field(None, ge=0)  # was silently dropped before
     is_tray_menu: bool = False
     kosher_type: Literal["פרווה", "בשרי", "חלבי"] = "פרווה"
+    setting_surcharge: Optional[bool] = None  # null = only in a tray menu
+    tray_tablecloths: Optional[int] = Field(None, ge=0, le=MAX_TABLECLOTHS)  # tray menu; null = the Settings default
     # regular / sweet / shabbat / shabbat_split — drives drinks, rolls and tablecloths
     tablecloth_profile: Optional[str] = None
 
 
 class MenuTemplateUpdateSchema(BaseModel):
-    table_setting_items: Optional[list[TableSettingItemSchema]] = None
+    # Per-guest tool sets of the menu (GET /table-settings); null = the default set
+    disposable_setting_id: Optional[int] = Field(None, gt=0)
+    real_setting_id: Optional[int] = Field(None, gt=0)
+    tray_setting_id: Optional[int] = Field(None, gt=0)
     name: Optional[RequiredName] = None
     description: Optional[str] = None
     min_guests: Optional[int] = Field(None, ge=0)
@@ -51,6 +52,8 @@ class MenuTemplateUpdateSchema(BaseModel):
     real_dishes_extra_per_guest: Optional[float] = Field(None, ge=0)
     is_tray_menu: Optional[bool] = None
     kosher_type: Optional[Literal["פרווה", "בשרי", "חלבי"]] = None
+    setting_surcharge: Optional[bool] = None
+    tray_tablecloths: Optional[int] = Field(None, ge=0, le=MAX_TABLECLOTHS)
     tablecloth_profile: Optional[str] = None
 
 
@@ -67,6 +70,7 @@ class MenuCategoryCreateSchema(BaseModel):
     tray_quantity: Optional[int] = Field(None, ge=0)
     tray_price: Optional[float] = Field(None, ge=0)
     tray_cost: Optional[float] = Field(None, ge=0)
+    units_per_guest: Optional[float] = Field(None, ge=0, le=1000)
 
 
 class MenuCategoryUpdateSchema(BaseModel):
@@ -82,6 +86,7 @@ class MenuCategoryUpdateSchema(BaseModel):
     tray_quantity: Optional[int] = Field(None, ge=0)
     tray_price: Optional[float] = Field(None, ge=0)
     tray_cost: Optional[float] = Field(None, ge=0)
+    units_per_guest: Optional[float] = Field(None, ge=0, le=1000)
 
 
 class DishMappingCreateSchema(BaseModel):
@@ -90,6 +95,11 @@ class DishMappingCreateSchema(BaseModel):
     category_id: int
     is_upgrade: bool = False
     extra_charge: Optional[float] = Field(None, ge=0)
+    units_per_guest: Optional[float] = Field(None, ge=0, le=1000)
+    tray_quantity: Optional[int] = Field(None, ge=0)
+    tray_price: Optional[float] = Field(None, ge=0)
+    tray_cost: Optional[float] = Field(None, ge=0)
+    tray_packaging: Optional[str] = Field(None, max_length=255)
     display_order: int = 0
 
 
@@ -97,6 +107,11 @@ class DishMappingUpdateSchema(BaseModel):
     default_serving_mode: Optional[Literal["personal", "central"]] = None
     is_upgrade: Optional[bool] = None
     extra_charge: Optional[float] = Field(None, ge=0)
+    units_per_guest: Optional[float] = Field(None, ge=0, le=1000)
+    tray_quantity: Optional[int] = Field(None, ge=0)
+    tray_price: Optional[float] = Field(None, ge=0)
+    tray_cost: Optional[float] = Field(None, ge=0)
+    tray_packaging: Optional[str] = Field(None, max_length=255)
     display_order: Optional[int] = None
 
 

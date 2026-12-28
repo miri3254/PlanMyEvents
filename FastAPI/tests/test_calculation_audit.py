@@ -165,7 +165,7 @@ def test_tray_cost_is_per_tray_not_dish_cost_per_guest(db):
     assert calc._calculate_production_cost(event) == pytest.approx(450)
 
 
-def test_salad_garnish_bowls_round_up(db):
+def test_salad_garnish_bowls_follow_the_workbook(db):
     from app.models.calculation import DishCalculationRule
     from app.services.event_calculation_service import EventCalculationService
     dish = Dish(name="סלט", serving_size=1)
@@ -178,7 +178,7 @@ def test_salad_garnish_bowls_round_up(db):
     db.commit()
     db.refresh(event)
     row = next(r for r in EventCalculationService(db).summarize(event).product_requirements if r.name == "קרוטונים")
-    assert row.quantity == 90  # ceil(70/8) = 9 bowls × 10 g (was 8.75 bowls = 87.5 g)
+    assert row.quantity == 87.5  # 70/8 = 8.75 bowls × 10 g; not rounded up (user 2026-12-27)
 
 
 def test_dashboard_has_no_invented_labor_cost(db):

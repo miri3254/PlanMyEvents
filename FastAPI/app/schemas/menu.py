@@ -22,6 +22,7 @@ class MenuCategoryResponse(BaseModel):
     tray_quantity: Optional[int] = None
     tray_price: Optional[float] = None
     tray_cost: Optional[float] = None
+    units_per_guest: Optional[float] = None
 
     model_config = {"from_attributes": True}
 
@@ -42,7 +43,9 @@ class MenuSubMealResponse(BaseModel):
 # ─── MenuTemplate ────────────────────────────────────────────────────
 
 class MenuTemplateResponse(BaseModel):
-    table_setting_items: Optional[list[dict]] = None
+    disposable_setting_id: Optional[int] = None
+    real_setting_id: Optional[int] = None
+    tray_setting_id: Optional[int] = None
     tablecloth_profile: str = 'regular'
     id: int
     menu_type: str
@@ -52,6 +55,8 @@ class MenuTemplateResponse(BaseModel):
     base_price_per_guest: Optional[float] = None
     real_dishes_extra_per_guest: Optional[float] = 0.0  # תוספת כלים אמיתיים לסועד
     is_tray_menu: bool = False
+    setting_surcharge: Optional[bool] = None
+    tray_tablecloths: Optional[int] = None
     kosher_type: str = "פרווה"  # בשרי/חלבי/פרווה
     sub_meals: List[MenuSubMealResponse] = []
     categories: List[MenuCategoryResponse] = []   # direct categories (non-sub-meal)
@@ -84,12 +89,16 @@ class MenuTemplateResponse(BaseModel):
             menu_type=template.menu_type.value if hasattr(template.menu_type, "value") else str(template.menu_type),
             name=template.name,
             tablecloth_profile=template.tablecloth_profile,
-            table_setting_items=template.table_setting_items,
+            disposable_setting_id=template.disposable_setting_id,
+            real_setting_id=template.real_setting_id,
+            tray_setting_id=template.tray_setting_id,
             description=template.description,
             min_guests=template.min_guests,
             base_price_per_guest=template.base_price_per_guest,
             real_dishes_extra_per_guest=getattr(template, 'real_dishes_extra_per_guest', 0.0) or 0.0,
             is_tray_menu=template.is_tray_menu,
+            setting_surcharge=template.setting_surcharge,
+            tray_tablecloths=template.tray_tablecloths,
             kosher_type=getattr(template, 'kosher_type', 'פרווה') or 'פרווה',
             sub_meals=sub_meals,
             categories=direct_cats,

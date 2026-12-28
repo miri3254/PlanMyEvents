@@ -3,10 +3,10 @@ Events router — all event CRUD + sub-resources (dishes, trays, lists).
 """
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Body, Depends, Query, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -34,51 +34,45 @@ from app.schemas.event import (
 from app.core.enums import EventStatus
 from app.schemas.common import SuccessResponse, BulkOperationResponse
 from app.models.event import Event
-from app.utils.pdf_generator import generate_shopping_pdf
 from app.utils.errors import AppException
 from app.utils.validation_messages import with_reason
-from app.services.event_documents_service import EventDocumentsService
+from app.services.event_documents_service import EVENT_DOCUMENTS, EventDocumentsService
 
 router = APIRouter(prefix="/events", tags=["events"])
 
-def _branded_pdf_response(event_id: int, db: Session, render, prefix: str, plain: bool = False) -> StreamingResponse:
-    """Branded event documents (caterer instructions 2026-11); data comes from the calculation service."""
+MEDIA_TYPES = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+
+
+def _document_response(event_id: int, db: Session, kind: str, plain: bool = False, output: str = "pdf", **options) -> StreamingResponse:
+    """One event document as a file; data comes from the calculation service."""
+    if kind not in EVENT_DOCUMENTS or (output == "xlsx" and kind != "shopping"):
+        raise HTTPException(status_code=404, detail="המסמך הזה לא קיים")
     event = db.query(Event).filter(Event.id == event_id, Event.is_deleted == False).first()  # noqa: E712
     if not event:
         raise HTTPException(status_code=404, detail="אירוע לא נמצא")
+    method, title = EVENT_DOCUMENTS[kind]
+    service = EventDocumentsService(db, plain, output)
     try:
-        buffer = render(EventDocumentsService(db, plain), event)
+        buffer = getattr(service, "shopping_list_xlsx" if output == "xlsx" else method)(event, **options)
     except FileNotFoundError as e:
         raise HTTPException(status_code=500, detail=with_reason("שגיאה בהגדרת פונט", e))
     date_part = event.date.strftime("%d-%m-%Y") if event.date else ""
-    filename = f"{prefix}_{event.name.replace(' ', '_').replace('/', '-')}_{date_part}.pdf"
-    return StreamingResponse(buffer, media_type="application/pdf", headers={
-        "Content-Disposition": f"inline; filename=\"document.pdf\"; filename*=UTF-8''{quote(filename, safe='')}",
-        "Content-Type": "application/pdf",
+    filename = f"{title}_{event.name.replace(' ', '_').replace('/', '-')}_{date_part}.{output}"
+    shown = "inline" if output == "pdf" else "attachment"
+    return StreamingResponse(buffer, media_type=MEDIA_TYPES[output], headers={
+        "Content-Disposition": f"{shown}; filename=\"document.{output}\"; filename*=UTF-8''{quote(filename, safe='')}",
     })
-
-
-def _event_sequence_label(event: Event, db: Session) -> str | None:
-    if not event.date:
-        return None
-    day_start = event.date.replace(hour=0, minute=0, second=0, microsecond=0)
-    day_end = event.date.replace(hour=23, minute=59, second=59, microsecond=999999)
-    same_day_count = (
-        db.query(Event)
-        .filter(Event.is_deleted == False)  # noqa: E712
-        .filter(Event.date >= day_start, Event.date <= day_end)
-        .count()
-    )
-    if same_day_count <= 1:
-        return None
-    return f"אירוע #{event.day_sequence_number or 1}"
-
 
 def _svc(db: Session = Depends(get_db)) -> EventService:
     return EventService(db)
 
 
 # ── CRUD ──────────────────────────────────────────────────────────────
+
 
 @router.get("", response_model=EventListResponse)
 def get_events(
@@ -210,6 +204,11 @@ def update_tray(event_id: int, tray_id: int, data: EventTrayUpdate, svc: EventSe
 @router.delete("/{event_id}/trays/{tray_id}", response_model=SuccessResponse)
 def remove_tray(event_id: int, tray_id: int, svc: EventService = Depends(_svc)):
     return svc.remove_tray(event_id, tray_id)
+
+
+@router.put("/{event_id}/dishes/{dish_id}/trays", response_model=EventResponse)
+def set_dish_trays(event_id: int, dish_id: int, tray_count: int = Body(..., embed=True, ge=0, le=100_000), svc: EventService = Depends(_svc)):
+    return svc.set_dish_trays(event_id, dish_id, tray_count)
 
 
 # ── Morning split ────────────────────────────────────────────────────
@@ -350,77 +349,39 @@ def get_equipment_list(event_id: int, svc: EventService = Depends(_svc)):
     return svc.get_equipment_list(event_id)
 
 
+@router.get("/{event_id}/documents/{kind}")
+def get_event_document(event_id: int, kind: str, output: Literal["pdf", "docx", "xlsx"] = Query("pdf", alias="format"),
+                       plain: bool = False, all_meals: bool = False, procedures: bool = True, db: Session = Depends(get_db)):
+    """waiter / packing / delivery / return / summary / shopping, with or without the letterhead.
+    `all_meals` puts every meal (menu) of the event in one file."""
+    options = {"all_meals": all_meals}
+    if kind == "waiter":
+        options["procedures"] = procedures
+    return _document_response(event_id, db, kind, plain, output, **options)
+
+
+# The older addresses of the same documents
 @router.get("/{event_id}/delivery-sheet/pdf")
 def get_delivery_sheet_pdf(event_id: int, plain: bool = False, db: Session = Depends(get_db)):
-    """דף מוביל הלוך: פרטים, בדיקה לפני יציאה ובהגעה, חמשת שלבי ההובלה, אישור מסירה."""
-    return _branded_pdf_response(event_id, db, lambda svc, e: svc.delivery_sheet_pdf(e), "delivery_out", plain)
+    return _document_response(event_id, db, "delivery", plain)
 
 
 @router.get("/{event_id}/return-sheet/pdf")
 def get_return_sheet_pdf(event_id: int, plain: bool = False, db: Session = Depends(get_db)):
-    """דף מוביל חזור: מה אמור לחזור לקייטרינג + הוראות החזרה."""
-    return _branded_pdf_response(event_id, db, lambda svc, e: svc.return_sheet_pdf(e), "delivery_return", plain)
+    return _document_response(event_id, db, "return", plain)
+
 
 @router.get("/{event_id}/waiter-pdf")
 def get_waiter_pdf(event_id: int, all_meals: bool = False, plain: bool = False, db: Session = Depends(get_db)):
-    """הוראות הגשה ועריכה למלצר: אולם, צדדים, עריכה, מנות עם כלים/סכו"ם/תוספות, מוצרים נלווים."""
-    return _branded_pdf_response(event_id, db, lambda svc, e: svc.serving_instructions_pdf(e, all_meals), "serving_instructions", plain)
+    return _document_response(event_id, db, "waiter", plain, all_meals=all_meals)
+
 
 @router.get("/{event_id}/catering-pdf")
 def get_catering_pdf(event_id: int, all_meals: bool = False, plain: bool = False, db: Session = Depends(get_db)):
-    """רשימת אריזה (מחליפה את "סיכום אירוע"): אוכל, נלווים, מפות, כלים, ספייר, כלי מלצר, תוספות."""
-    return _branded_pdf_response(event_id, db, lambda svc, e: svc.packing_list_pdf(e, all_meals), "packing_list", plain)
+    return _document_response(event_id, db, "packing", plain, all_meals=all_meals)
+
 
 @router.get("/{event_id}/shopping-pdf")
-def get_shopping_pdf(event_id: int, svc: EventService = Depends(_svc), db: Session = Depends(get_db)):
-    """
-    יצירת PDF רשימת קניות לאירוע
+def get_shopping_pdf(event_id: int, plain: bool = False, db: Session = Depends(get_db)):
+    return _document_response(event_id, db, "shopping", plain)
 
-    הקובץ כולל:
-    - חישוב כמויות כוללות לכל מוצר
-    - רשימת חומרי גלם מחולקת לפי קטגוריות
-    - רשימת כלי הגשה הנדרשים
-    ללא רקע צבעוני, גופן 14.
-    """
-    event = db.query(Event).filter(Event.id == event_id).first()
-    if not event:
-        raise HTTPException(status_code=404, detail="אירוע לא נמצא")
-
-    event_date_formatted = event.date.strftime("%d/%m/%Y") if event.date else ""
-
-    # שליפת רשימת הקניות וכלי ההגשה
-    shopping_data = svc.get_shopping_list(event_id)
-    equipment_data = svc.get_equipment_list(event_id)
-
-    shopping_items = shopping_data.get('items', [])
-    equipment_items = equipment_data.get('items', [])
-    event_sequence_label = _event_sequence_label(event, db)
-    event_sequence_color = event.day_sequence_color if event_sequence_label else None
-
-    try:
-        pdf_buffer = generate_shopping_pdf(
-            event_name=event.name,
-            event_date=event_date_formatted,
-            guest_count=event.guest_count or 1,
-            shopping_items=shopping_items,
-            equipment_items=equipment_items,
-            event_sequence_label=event_sequence_label,
-            event_sequence_color=event_sequence_color,
-        )
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=500, detail=with_reason("שגיאה בהגדרת פונט", e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=with_reason("שגיאה ביצירת PDF", e))
-
-    safe_event_name = event.name.replace(" ", "_").replace("/", "-")
-    filename = f"shopping_list_{safe_event_name}_{event_date_formatted.replace('/', '-')}.pdf"
-    encoded_filename = quote(filename, safe='')
-
-    return StreamingResponse(
-        pdf_buffer,
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": f"inline; filename=\"document.pdf\"; filename*=UTF-8''{encoded_filename}",
-            "Content-Type": "application/pdf"
-        }
-    )

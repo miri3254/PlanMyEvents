@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, EMPTY, forkJoin, of } from 'rxjs';
@@ -40,6 +41,7 @@ import { TextareaModule } from 'primeng/textarea';
   selector: 'app-tools',
   standalone: true,
   imports: [
+    ExcelImportComponent,
     CommonModule,
     FormsModule,
     ButtonModule,
@@ -70,7 +72,7 @@ export class ToolsComponent implements OnInit, OnDestroy {
   readonly tabs = [
     { key: 'inventory', label: 'מלאי', icon: 'pi pi-box', hint: 'כל הכלים והציוד: כמה יש, מינימום, ומחיר אריזה לחד פעמי.' },
     { key: 'templates', label: 'ערכות הגשה', icon: 'pi pi-th-large', hint: 'אילו כלים הולכים יחד להגשת מנה (למשל קערה + כף). במנה בוחרים ערכה.' },
-    { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-users', hint: 'מה עורכים לכל סועד בלי קשר למנות: צלחות, כוס, מפית וסכו״ם.' },
+    { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-users', hint: 'הכלים של כל סועד: עריכה בחד פעמי, עריכה בכלים אמיתיים, וחד פעמי ספייר לתפריט מגשים.' },
     { key: 'defaults', label: 'ברירות מחדל לפי סוג מנה', icon: 'pi pi-sliders-h', hint: 'איזו ערכה מקבלת מנה שלא נבחרה לה ערכה, להגשה אישית ולהגשה מרכזית.' },
   ] as const;
   activeTab: string = 'inventory';
@@ -157,7 +159,15 @@ export class ToolsComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  private loadTools(): void {
+  /** After an import of sets: the open tab is built again, so it shows what was saved. */
+  reloadTab(): void {
+    const tab = this.activeTab;
+    this.activeTab = 'inventory';
+    this.loadTools();
+    setTimeout(() => this.activeTab = tab);
+  }
+
+  loadTools(): void {
     this.isLoading = true;
     this.toolService.getTools()
       .pipe(

@@ -1,4 +1,3 @@
-from app.services.table_setting_rules import default_table_setting_items
 """
 Menu service — CRUD for menu templates, categories, dish mappings, and validation.
 """
@@ -16,7 +15,9 @@ from app.utils.errors import AppException
 from app.utils.validation_messages import FIELD_LABELS
 from app.services.kosher_rules import allowed_dish_kosher, is_dish_allowed_in_menu, kosher_conflict_message
 from app.utils.app_logging import logger
-from app.services.tablecloth_rules import LEGACY_PROFILES, RULES as PROFILE_RULES
+from app.services.calculation_config import PROFILES
+from app.services.table_setting_service import TableSettingService
+from app.services.tablecloth_rules import LEGACY_PROFILES
 
 
 def effective_quota(cat: MenuCategory, guest_count: int) -> Optional[int]:
@@ -80,6 +81,11 @@ class MenuService:
                             "default_serving_mode": m.default_serving_mode,
                             "is_upgrade": m.is_upgrade,
                             "extra_charge": m.extra_charge,
+                            "units_per_guest": m.units_per_guest,
+                            "tray_quantity": m.tray_quantity,
+                            "tray_price": m.tray_price,
+                            "tray_cost": m.tray_cost,
+                            "tray_packaging": m.tray_packaging,
                             "base_price": dish.base_price,
                             "dish_client_price": dish.client_price,
                         })
@@ -93,6 +99,7 @@ class MenuService:
                     "tray_quantity": cat.tray_quantity,
                     "tray_price": cat.tray_price,
                     "tray_cost": cat.tray_cost,
+                    "units_per_guest": cat.units_per_guest,
                     "guest_count_rules": cat.guest_count_rules,
                     "dish_mappings": dishes_data,
                 })
@@ -123,6 +130,11 @@ class MenuService:
                             "default_serving_mode": m.default_serving_mode,
                             "is_upgrade": m.is_upgrade,
                             "extra_charge": m.extra_charge,
+                            "units_per_guest": m.units_per_guest,
+                            "tray_quantity": m.tray_quantity,
+                            "tray_price": m.tray_price,
+                            "tray_cost": m.tray_cost,
+                            "tray_packaging": m.tray_packaging,
                             "base_price": dish.base_price,
                             "dish_client_price": dish.client_price,
                         })
@@ -137,6 +149,7 @@ class MenuService:
                     "tray_quantity": cat.tray_quantity,
                     "tray_price": cat.tray_price,
                     "tray_cost": cat.tray_cost,
+                    "units_per_guest": cat.units_per_guest,
                     "guest_count_rules": cat.guest_count_rules,
                     "dish_mappings": dishes_data,
                 })
@@ -146,11 +159,15 @@ class MenuService:
             "menu_type": t.menu_type.value if hasattr(t.menu_type, "value") else str(t.menu_type),
             "name": t.name,
             "tablecloth_profile": t.tablecloth_profile,
-            "table_setting_items": t.table_setting_items if t.table_setting_items is not None else default_table_setting_items(t.tablecloth_profile),
+            "disposable_setting_id": t.disposable_setting_id,
+            "real_setting_id": t.real_setting_id,
+            "tray_setting_id": t.tray_setting_id,
             "min_guests": t.min_guests,
             "base_price_per_guest": t.base_price_per_guest,
             "real_dishes_extra_per_guest": t.real_dishes_extra_per_guest or 0.0,
             "is_tray_menu": t.is_tray_menu,
+            "setting_surcharge": t.setting_surcharge,
+            "tray_tablecloths": t.tray_tablecloths,
             "kosher_type": getattr(t, 'kosher_type', 'פרווה') or 'פרווה',
             "sub_meals": sub_meals,
             "categories": direct_categories,
@@ -218,6 +235,11 @@ class MenuService:
                     "default_serving_mode": m.default_serving_mode,
                             "is_upgrade": m.is_upgrade,
                     "extra_charge": m.extra_charge,
+                    "units_per_guest": m.units_per_guest,
+                    "tray_quantity": m.tray_quantity,
+                    "tray_price": m.tray_price,
+                    "tray_cost": m.tray_cost,
+                    "tray_packaging": m.tray_packaging,
                     "base_price": dish.base_price,
                     "dish_client_price": dish.client_price,
                     "dish_serving_size": dish.serving_size if hasattr(dish, 'serving_size') else None,
@@ -276,13 +298,6 @@ class MenuService:
 
     # ── Template CRUD ─────────────────────────────────────────────────
 
-    def _validate_table_setting_tools(self, data):
-        from app.models.tool import Tool
-        for row in data.get("table_setting_items") or []:
-            for key in ("real_tool_id", "disposable_tool_id"):
-                if row.get(key) and not self.db.query(Tool).filter(Tool.id == row[key], Tool.is_deleted == False).first():
-                    raise AppException(422, "כלי עריכה מקושר אינו קיים במלאי")
-
     def _ensure_free_name(self, name: str | None, template_id: int | None = None) -> None:
         """Events point at their menu by its name, so two menus with one name cannot be told apart."""
         key = " ".join((name or "").split())
@@ -316,13 +331,13 @@ class MenuService:
                 raise AppException(404, message)
 
     def create_template(self, data: dict) -> dict:
-        self._validate_table_setting_tools(data)
+        TableSettingService(self.db).validate_menu(data)
         self._ensure_free_name(data.get("name"))
         self._free_deleted_name(data.get("name", ""))
         # menu_type is derived from name (internal, not exposed to UI)
         data['menu_type'] = data.get('name', '')
         chosen = data.get('tablecloth_profile')
-        if chosen and chosen not in PROFILE_RULES:
+        if chosen and chosen not in PROFILES:
             raise AppException(422, "סוג חישוב תפריט לא מוכר")
         data['tablecloth_profile'] = chosen or LEGACY_PROFILES.get(data['menu_type'].strip(), 'regular')
         template = MenuTemplate(**data)
@@ -333,12 +348,12 @@ class MenuService:
         return self._template_response(template)
 
     def update_template(self, template_id: int, data: dict) -> dict:
-        self._validate_table_setting_tools(data)
+        TableSettingService(self.db).validate_menu(data)
         # The calculation profile (regular / sweet / shabbat / shabbat_split) is chosen in the menu
         # dialog. Approved events keep their calculation snapshot; drafts recalculate.
         if data.get('tablecloth_profile') is None:
             data.pop('tablecloth_profile', None)
-        elif data['tablecloth_profile'] not in PROFILE_RULES:
+        elif data['tablecloth_profile'] not in PROFILES:
             raise AppException(422, "סוג חישוב תפריט לא מוכר")
         t = (
             self.db.query(MenuTemplate)
@@ -457,6 +472,7 @@ class MenuService:
             "tray_quantity": cat.tray_quantity,
             "tray_price": cat.tray_price,
             "tray_cost": cat.tray_cost,
+            "units_per_guest": cat.units_per_guest,
         }
 
     def update_category(self, category_id: int, data: dict) -> dict:
@@ -481,6 +497,7 @@ class MenuService:
             "tray_quantity": cat.tray_quantity,
             "tray_price": cat.tray_price,
             "tray_cost": cat.tray_cost,
+            "units_per_guest": cat.units_per_guest,
         }
 
     def delete_category(self, category_id: int) -> dict:
@@ -524,6 +541,11 @@ class MenuService:
             "default_serving_mode": mapping.default_serving_mode,
             "is_upgrade": mapping.is_upgrade,
             "extra_charge": mapping.extra_charge,
+            "units_per_guest": mapping.units_per_guest,
+            "tray_quantity": mapping.tray_quantity,
+            "tray_price": mapping.tray_price,
+            "tray_cost": mapping.tray_cost,
+            "tray_packaging": mapping.tray_packaging,
             "display_order": mapping.display_order,
             "dish_name": dish.name if dish else None,
         }
@@ -546,6 +568,11 @@ class MenuService:
             "default_serving_mode": mapping.default_serving_mode,
             "is_upgrade": mapping.is_upgrade,
             "extra_charge": mapping.extra_charge,
+            "units_per_guest": mapping.units_per_guest,
+            "tray_quantity": mapping.tray_quantity,
+            "tray_price": mapping.tray_price,
+            "tray_cost": mapping.tray_cost,
+            "tray_packaging": mapping.tray_packaging,
             "display_order": mapping.display_order,
             "dish_name": dish.name if dish else None,
         }

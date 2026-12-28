@@ -1,11 +1,14 @@
 import { RouterLink } from '@angular/router';
-import { ApiToolService } from '../../services/api-tool.service';
-import { ApiTool } from '../../core/models/api.models';
-import { TableSettingItem, TableclothProfile } from '../../models/menu.model';
+import { ApiTableSettingService } from '../../services/api-table-setting.service';
+import { TableSettingGroup, TableSettingItem, TableSettingKind, TableclothProfile } from '../../models/menu.model';
 import { Component, OnInit, OnDestroy } from '@angular/core';
+import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subject, takeUntil, take } from 'rxjs';
+import { Observable, Subject, concatMap, from, takeUntil, take, tap, toArray } from 'rxjs';
+import { ApiToolService } from '../../services/api-tool.service';
+import { ApiTool } from '../../core/models/api.models';
+import { TableSettingRowsComponent, rowsToSave, setSummary } from '../../shared/table-settings/table-setting-rows.component';
 
 import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
@@ -35,8 +38,12 @@ import {
   DishMenuMappingCreate
 } from '../../models/menu.model';
 
+/** By TableSettingGroup; the template gives the group as a plain text. */
+type ByGroup<T> = Record<TableSettingGroup, T> & Record<string, T>;
+
 interface MenuFormModel {
-  tableSettingItems?: TableSettingItem[];
+  /** The per-guest tool set chosen for each group; null = the default. */
+  settingIds: ByGroup<number | null>;
   id?: number;
   name: string;
   description: string;
@@ -44,6 +51,8 @@ interface MenuFormModel {
   basePricePerGuest: number | null;
   realDishesExtraPerGuest: number | null;  // תוספת כלים אמיתיים לסועד
   isTrayMenu: boolean;
+  settingSurcharge: boolean | null;  // null = only when it is a tray menu
+  trayTablecloths: number | null;  // tray menu; null = the Settings default
   kosherType: string;  // בשרי/חלבי/פרווה
   calcProfile: TableclothProfile;
 }
@@ -52,6 +61,8 @@ interface MenuFormModel {
   selector: 'app-menus',
   standalone: true,
   imports: [
+    ExcelImportComponent,
+    TableSettingRowsComponent,
     RouterLink,
     CommonModule,
     FormsModule,
@@ -77,7 +88,13 @@ interface MenuFormModel {
 })
 export class MenusComponent implements OnInit, OnDestroy {
   menus: MenuTemplate[] = [];
-  tableSettingTools: ApiTool[] = [];
+  settingOptions: ByGroup<{ label: string; value: number | null }[]> = { disposable: [], real: [], tray: [] };
+  settingKinds: TableSettingKind[] = [];
+  /** Tools changed here for this menu; saved together with the menu. */
+  settingDrafts: Record<string, TableSettingItem[] | undefined> = {};
+  tools: ApiTool[] = [];
+  /** The menu's name before the edit: how the sets know it. */
+  private savedMenuName = '';
   filteredMenus: MenuTemplate[] = [];
   loading = false;
 
@@ -103,7 +120,8 @@ export class MenusComponent implements OnInit, OnDestroy {
   filteredPickerDishes: any[] = [];
   selectedPickerDishes: any[] = [];  // Multi-select - dishes selected in picker
   dishPickerSubmitting = false;      // Loading state for adding multiple dishes
-  dishEditMap: Record<number, { is_upgrade: boolean; extra_charge: number | null; default_serving_mode: "personal" | "central" | null }> = {};
+  dishEditMap: Record<number, { is_upgrade: boolean; extra_charge: number | null; default_serving_mode: "personal" | "central" | null;
+    units_per_guest: number | null; tray_quantity: number | null; tray_price: number | null; tray_cost: number | null; tray_packaging: string | null }> = {};
 
   // Kosher type options for menu form
   // How drinks, rolls and tablecloths are calculated for events on this menu
@@ -141,7 +159,8 @@ export class MenusComponent implements OnInit, OnDestroy {
     displayOrder: 0,
     trayQuantity: null as number | null,
     trayPrice: null as number | null,
-    trayCost: null as number | null
+    trayCost: null as number | null,
+    unitsPerGuest: null as number | null
   };
   subMealsForSelect: { label: string; value: number }[] = [];
 
@@ -149,6 +168,7 @@ export class MenusComponent implements OnInit, OnDestroy {
 
 
   constructor(
+    private readonly tableSettingService: ApiTableSettingService,
     private readonly toolService: ApiToolService,
     private readonly menuService: ApiMenuService,
     private readonly dishService: ApiDishService,
@@ -160,7 +180,6 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadMenus();
-    this.toolService.getAllTools().pipe(takeUntil(this.destroy$)).subscribe({next: tools => this.tableSettingTools = tools, error: () => this.messageService.add({severity: 'error', summary: 'לא ניתן לטעון את קטלוג הכלים'})});
   }
 
   ngOnDestroy(): void {
@@ -214,25 +233,112 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   openCreateForm(): void {
     this.menuForm = this.getEmptyForm();
+    this.savedMenuName = '';
     this.menuFormMode = 'create';
     this.menuFormVisible = true;
+    this.loadSettingOptions();
   }
 
   openEditForm(menu: MenuTemplate): void {
     this.menuFormMode = 'edit';
+    this.savedMenuName = menu.name;
     this.menuForm = {
       id: menu.id,
-      tableSettingItems: menu.table_setting_items?.map(item => ({ ...item })),
+      settingIds: { disposable: menu.disposable_setting_id ?? null, real: menu.real_setting_id ?? null, tray: menu.tray_setting_id ?? null },
       name: menu.name,
       description: menu.description || '',
       minGuests: menu.min_guests,
       basePricePerGuest: menu.base_price_per_guest ?? null,
       realDishesExtraPerGuest: menu.real_dishes_extra_per_guest ?? null,
       isTrayMenu: menu.is_tray_menu,
+      settingSurcharge: menu.setting_surcharge ?? null,
+      trayTablecloths: menu.tray_tablecloths ?? null,
       kosherType: menu.kosher_type || 'פרווה',
       calcProfile: menu.tablecloth_profile || 'regular'
     };
     this.menuFormVisible = true;
+    this.loadSettingOptions();
+  }
+
+  /** Read every time the dialog opens: the sets may have changed in Settings meanwhile. */
+  private loadSettingOptions(): void {
+    this.settingDrafts = {};
+    if (!this.tools.length) this.toolService.getAllTools().pipe(take(1)).subscribe({ next: tools => this.tools = tools, error: () => undefined });
+    this.tableSettingService.list().pipe(take(1)).subscribe({
+      next: kinds => { this.settingKinds = kinds; this.buildSettingOptions(); },
+      error: () => this.messageService.add({ severity: 'error', summary: 'לא ניתן לטעון את סוגי העריכה' })
+    });
+  }
+
+  /** Again when the kind of menu changes: a sweet table or a Shabbat menu may have a default of its own. */
+  buildSettingOptions(): void {
+    for (const group of ['disposable', 'real', 'tray'] as TableSettingGroup[]) {
+      this.settingOptions[group] = this.optionsOf(this.settingKinds.filter(k => k.group === group), this.defaultSetting(group));
+    }
+  }
+
+  private defaultSetting(group: TableSettingGroup): TableSettingKind | undefined {
+    const kinds = this.settingKinds.filter(k => k.group === group);
+    const profile = this.menuForm.calcProfile;
+    const kindOfMenu = group === 'tray' ? null : profile === 'sweet' ? 'sweet' : profile.startsWith('shabbat') ? 'shabbat' : null;
+    return kinds.find(k => kindOfMenu && k.default_profiles?.includes(kindOfMenu)) || kinds.find(k => k.is_default);
+  }
+
+  private chosenSetting(group: TableSettingGroup): TableSettingKind | undefined {
+    return this.settingKinds.find(k => k.id === this.menuForm.settingIds[group]) || this.defaultSetting(group);
+  }
+
+  settingContents(group: TableSettingGroup): string {
+    const kind = this.chosenSetting(group);
+    return kind ? setSummary(kind.items) || 'לא נבחרו כלים בסט הזה.' : '';
+  }
+
+  chooseSetting(group: TableSettingGroup, id: number | null): void {
+    this.menuForm.settingIds[group] = id;
+  }
+
+  editSetting(group: TableSettingGroup): void {
+    this.settingDrafts[group] = (this.chosenSetting(group)?.items || []).map(item => ({ ...item }));
+  }
+
+  cancelSettingEdit(group: TableSettingGroup): void {
+    delete this.settingDrafts[group];
+  }
+
+  /** The set belongs to this menu alone, so it can be changed itself; any other set is copied. */
+  private isOwnSetting(group: TableSettingGroup): boolean {
+    const kind = this.settingKinds.find(k => k.id === this.menuForm.settingIds[group]);
+    return !!kind && !!this.savedMenuName && !kind.is_default && !kind.default_profiles?.length
+      && kind.menu_names.length === 1 && kind.menu_names[0] === this.savedMenuName;
+  }
+
+  draftNote(group: TableSettingGroup): string {
+    return this.isOwnSetting(group) ? 'הסט הזה שייך רק לתפריט הזה. השינוי נשמר עם התפריט.'
+      : 'בשמירת התפריט ייווצר סט חדש לתפריט הזה. שאר התפריטים לא משתנים.';
+  }
+
+  /** Saves the changed tools and makes the menu use them. */
+  private saveSetting(group: TableSettingGroup): Observable<TableSettingKind> {
+    const items = rowsToSave(this.settingDrafts[group]!);
+    const id = this.menuForm.settingIds[group];
+    const taken = new Set(this.settingKinds.filter(k => k.group === group).map(k => k.name));
+    const base = this.menuForm.name.trim();
+    let name = base;
+    for (let number = 2; taken.has(name); number++) name = `${base} ${number}`;
+    const call = this.isOwnSetting(group) ? this.tableSettingService.update(id!, { items }) : this.tableSettingService.create({ name, group, items });
+    return call.pipe(take(1), tap(kind => {
+      this.settingKinds = [...this.settingKinds.filter(k => k.id !== kind.id), kind];
+      this.menuForm.settingIds[group] = kind.id;
+      delete this.settingDrafts[group];
+      this.buildSettingOptions();
+    }));
+  }
+
+  private optionsOf(kinds: TableSettingKind[], main?: TableSettingKind): { label: string; value: number | null }[] {
+    return [
+      { label: `ברירת מחדל${main && !main.name.startsWith('ברירת מחדל') ? ` (${main.name})` : ''}`, value: null },
+      ...kinds.filter(k => k !== main || kinds.length > 1).map(k => ({ label: k === main ? `תמיד "${k.name}"` : k.name, value: k.id }))
+    ];
   }
 
   closeForm(): void {
@@ -243,7 +349,16 @@ export class MenusComponent implements OnInit, OnDestroy {
   submitForm(): void {
     if (!this.isFormValid()) return;
 
-    this.sendMenu();  // the server refuses a name that another menu has
+    // The changed tools first; the menu then points at them. The server refuses a name that another menu has.
+    const groups = (this.menuForm.isTrayMenu ? ['tray'] : ['disposable', 'real']) as TableSettingGroup[];
+    this.menuFormSubmitting = true;
+    from(groups.filter(group => this.settingDrafts[group])).pipe(concatMap(group => this.saveSetting(group)), toArray()).subscribe({
+      next: () => this.sendMenu(),
+      error: err => {
+        this.menuFormSubmitting = false;
+        this.messageService.add({ severity: 'error', summary: 'הכלים לסועד לא נשמרו', detail: apiErrorMessage(err, 'התפריט עוד לא נשמר') });
+      },
+    });
   }
 
   private sendMenu(): void {
@@ -251,13 +366,17 @@ export class MenusComponent implements OnInit, OnDestroy {
 
     if (this.menuFormMode === 'create') {
       const payload: MenuTemplateCreate = {
-        table_setting_items: this.menuForm.tableSettingItems,
+        disposable_setting_id: this.menuForm.settingIds.disposable,
+        real_setting_id: this.menuForm.settingIds.real,
+        tray_setting_id: this.menuForm.settingIds.tray,
         name: this.menuForm.name,
         description: this.menuForm.description?.trim() || null,
         min_guests: this.menuForm.minGuests,
         base_price_per_guest: this.menuForm.basePricePerGuest ?? null,
         real_dishes_extra_per_guest: this.menuForm.realDishesExtraPerGuest ?? null,
         is_tray_menu: this.menuForm.isTrayMenu,
+        setting_surcharge: this.menuForm.settingSurcharge,
+        tray_tablecloths: this.menuForm.trayTablecloths,
         kosher_type: this.menuForm.kosherType,
         tablecloth_profile: this.menuForm.calcProfile
       };
@@ -287,13 +406,17 @@ export class MenusComponent implements OnInit, OnDestroy {
         });
     } else if (this.menuForm.id) {
       const payload: MenuTemplateUpdate = {
-        table_setting_items: this.menuForm.tableSettingItems,
+        disposable_setting_id: this.menuForm.settingIds.disposable,
+        real_setting_id: this.menuForm.settingIds.real,
+        tray_setting_id: this.menuForm.settingIds.tray,
         name: this.menuForm.name,
         description: this.menuForm.description?.trim() || null,
         min_guests: this.menuForm.minGuests,
         base_price_per_guest: this.menuForm.basePricePerGuest ?? null,
         real_dishes_extra_per_guest: this.menuForm.realDishesExtraPerGuest ?? null,
         is_tray_menu: this.menuForm.isTrayMenu,
+        setting_surcharge: this.menuForm.settingSurcharge,
+        tray_tablecloths: this.menuForm.trayTablecloths,
         kosher_type: this.menuForm.kosherType,
         tablecloth_profile: this.menuForm.calcProfile
       };
@@ -450,6 +573,27 @@ export class MenusComponent implements OnInit, OnDestroy {
     } else {
       this.selectedPickerDishes.push(dish);
     }
+  }
+
+  /** "בחר הכול": every dish that is shown now, also after a search. */
+  get allPickerSelected(): boolean {
+    return this.filteredPickerDishes.length > 0 && this.filteredPickerDishes.every(dish => this.isDishSelected(dish));
+  }
+
+  toggleAllPicker(): void {
+    const shown = new Set(this.filteredPickerDishes.map(dish => dish.id));
+    const rest = this.selectedPickerDishes.filter(dish => !shown.has(dish.id));
+    this.selectedPickerDishes = this.allPickerSelected ? rest : [...rest, ...this.filteredPickerDishes];
+  }
+
+  /** What was set for this dish in the menu, in one short line; empty when nothing was. */
+  dishAmounts(dish: any): string {
+    return [
+      dish.units_per_guest != null ? `${dish.units_per_guest} יחידות לסועד` : '',
+      this.selectedMenu?.is_tray_menu && dish.tray_quantity != null ? `${dish.tray_quantity} במגש` : '',
+      this.selectedMenu?.is_tray_menu && dish.tray_price != null ? `₪${dish.tray_price} למגש` : '',
+      this.selectedMenu?.is_tray_menu ? dish.tray_packaging || '' : '',
+    ].filter(Boolean).join(' · ');
   }
 
   isDishSelected(dish: any): boolean {
@@ -614,7 +758,12 @@ export class MenusComponent implements OnInit, OnDestroy {
     this.dishEditMap[dish.id] = {
       default_serving_mode: dish.default_serving_mode ?? null,
       is_upgrade: dish.is_upgrade ?? false,
-      extra_charge: dish.extra_charge ?? null
+      extra_charge: dish.extra_charge ?? null,
+      units_per_guest: dish.units_per_guest ?? null,
+      tray_quantity: dish.tray_quantity ?? null,
+      tray_price: dish.tray_price ?? null,
+      tray_cost: dish.tray_cost ?? null,
+      tray_packaging: dish.tray_packaging ?? null
     };
   }
 
@@ -625,15 +774,19 @@ export class MenusComponent implements OnInit, OnDestroy {
   saveDishEdit(dish: any): void {
     const edit = this.dishEditMap[dish.id];
     if (!edit) return;
+    const amounts = { units_per_guest: edit.units_per_guest, tray_quantity: edit.tray_quantity, tray_price: edit.tray_price,
+      tray_cost: edit.tray_cost, tray_packaging: edit.tray_packaging?.trim() || null };
     this.menuService.updateDishMapping(dish.id, {
       default_serving_mode: edit.default_serving_mode,
       is_upgrade: edit.is_upgrade,
-      extra_charge: edit.is_upgrade ? (edit.extra_charge ?? undefined) : undefined
+      extra_charge: edit.is_upgrade ? (edit.extra_charge ?? undefined) : undefined,
+      ...amounts
     }).pipe(take(1)).subscribe({
       next: () => {
         dish.default_serving_mode = edit.default_serving_mode;
         dish.is_upgrade = edit.is_upgrade;
         dish.extra_charge = edit.is_upgrade ? edit.extra_charge : null;
+        Object.assign(dish, amounts);
         delete this.dishEditMap[dish.id];
         this.messageService.add({ severity: 'success', summary: 'עודכן', detail: 'הגדרות מנה עודכנו' });
       },
@@ -726,12 +879,15 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   private getEmptyForm(): MenuFormModel {
     return {
+      settingIds: { disposable: null, real: null, tray: null },
       name: '',
       description: '',
       minGuests: 0,
       basePricePerGuest: null,
       realDishesExtraPerGuest: null,
       isTrayMenu: false,
+      settingSurcharge: null,
+      trayTablecloths: null,
       kosherType: 'פרווה',
       calcProfile: 'regular'
     };
@@ -812,7 +968,8 @@ export class MenusComponent implements OnInit, OnDestroy {
       displayOrder: 0,
       trayQuantity: null,
       trayPrice: null,
-      trayCost: null
+      trayCost: null,
+      unitsPerGuest: null
     };
     this.categoryFormVisible = true;
   }
@@ -828,7 +985,8 @@ export class MenusComponent implements OnInit, OnDestroy {
       displayOrder: category.display_order ?? 0,
       trayQuantity: category.tray_quantity ?? null,
       trayPrice: category.tray_price ?? null,
-      trayCost: category.tray_cost ?? null
+      trayCost: category.tray_cost ?? null,
+      unitsPerGuest: category.units_per_guest ?? null
     };
     this.categoryFormVisible = true;
   }
@@ -849,7 +1007,8 @@ export class MenusComponent implements OnInit, OnDestroy {
       sub_meal_id: this.categoryForm.subMealId || null,
       name_hebrew: nameHebrew,
       display_order: this.categoryForm.displayOrder ?? 0,
-      quota: this.categoryForm.quota ?? null
+      quota: this.categoryForm.quota ?? null,
+      units_per_guest: this.categoryForm.unitsPerGuest ?? null
     };
     if (this.selectedMenu.is_tray_menu) {
       // Tray menus are priced and costed per tray (user 2026-12-07).

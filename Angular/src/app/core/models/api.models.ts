@@ -3,6 +3,7 @@
 // ללא תאימות לאחור - מבנה חדש בלבד
 // ============================================
 
+import { TableSettingGroup, TableSettingItem } from '../../models/menu.model';
 import {
   MenuType,
   EventStatus,
@@ -75,6 +76,9 @@ export interface EventPricePreview {
 }
 
 /** GET /document-texts/driver — caterer-editable driver sheet text (Settings default). */
+export type EventDocumentKind = 'waiter' | 'packing' | 'shopping' | 'delivery' | 'return' | 'summary';
+export type DocumentFormat = 'pdf' | 'docx' | 'xlsx';
+
 export interface DriverTextSection {
   key: string;
   title: string;
@@ -265,8 +269,8 @@ export interface ApiEvent extends BaseEntity {
   delivery_notes?: ApiEventDeliveryNote[];
   total_boxes?: number;
   // חישובים אוטומטיים
-  waiter_count?: number;  // 2 מלצרים לכל 50 סועדים
-  table_count?: number;   // שולחן לכל 8 סועדים
+  waiter_count?: number;
+  table_count?: number;
   dishes?: ApiEventDish[];
   owners?: ApiEventOwner[];
   tray_selections?: ApiEventTraySelection[];
@@ -741,6 +745,15 @@ export interface OtherDrink {
   unit?: string;
 }
 
+/** The per-guest set of one event: another set (kind_id), or its own rows (items). */
+export interface EventTableSetting { group: TableSettingGroup; kind_id?: number | null; items?: TableSettingItem[] | null; }
+
+/** What the event really uses, and where it comes from. */
+export interface EventTableSettingView {
+  group: TableSettingGroup; source: 'event' | 'menu' | 'profile' | 'default'; name: string; menu_name: string;
+  edited: boolean; kind_id: number | null; items: TableSettingItem[];
+}
+
 export interface EventCalculationSettings {
   drinks_enabled: boolean;
   drink_types?: Record<string, boolean>;
@@ -751,21 +764,35 @@ export interface EventCalculationSettings {
   tablecloth_tool_id?: number;
   use_rectangular_for_square: boolean;
   table_overrides?: Array<Record<string, unknown>>;
-  event_tool_set_items?: EventToolSetItem[];
+  event_tool_set_items?: EventToolSetItem[];   // only older events; replaced by table_setting
+  table_setting?: EventTableSetting | null;    // null = by the menu
   /** 2026-11-30: {rows: [{shape, quantity, mode: 'add'|'replace', name?}]}; older events: {rectangle, square, extra}. */
   tablecloth_split?: {
     rows?: { shape: string; quantity: number | null; mode: 'add' | 'replace'; name?: string }[];
     rectangle?: number; square?: number; extra?: { name: string; quantity: number | null }[];
   } | null;
+  tray_tablecloths?: number | null;     // מפות באירוע מגשים; null = לפי התפריט, ואם אין בו, ברירת המחדל מההגדרות
   desserts_enabled?: boolean;           // קינוחים; הבחירה והמחיר ב-EventCalculationSummary.desserts
   other_drinks?: OtherDrink[] | null;   // שתייה אחרת
   dish_order_quantities?: Record<string, number | null> | null; // כמות להזמנה ידנית (פשטידות בשולחן מתוק)
+  portions_per_guest?: number | null;                           // מנות לאדם באירוע הזה; null = לפי ההגדרות
+  full_setting?: boolean | null;                                // שולחן מתוק: עריכה לכל הסועדים, בתוספת תשלום לשולחן
+  quantity_overrides?: Record<string, number | null> | null;    // כמות שהוזנה באירוע במקום החישוב, לפי override_key
+  extra_products?: ExtraProduct[] | null;                       // מוצרים שנוספו לאירוע
   credit_card_enabled: boolean;
   credit_card_amount?: number | null;
   credit_card_installments?: number;
   credit_card_rate?: number | null;
   credit_card_vat_multiplier?: number;
   notes?: string;
+}
+
+export interface ExtraProduct {
+  product_id: number | null;
+  name: string;
+  quantity: number | null;
+  unit: string;
+  notes?: string | null;
 }
 
 export interface RollSplit {
@@ -804,7 +831,58 @@ export interface CalculationRequirement {
   estimated_price?: number;       // disposable tools: whole units × unit price
   package_quantity?: number | null;
   packages_to_buy?: number;
+  override_key?: string | null;        // null = the quantity is not typed on this row
+  computed_quantity?: number | null;   // what the calculation gave, when a quantity was typed
 }
+
+/** Settings → חישובים. The server's defaults are the client's workbook. */
+export type CalculationProfile = 'regular' | 'sweet' | 'shabbat' | 'shabbat_split';
+export type ProfileAmounts = Record<CalculationProfile, number | null>;
+export interface WaiterRule { guests: number | null; disposable: number | null; real: number | null; }
+export interface DrinkRule { key: string; name: string; round: 'up' | 'down'; portions_per_bottle: ProfileAmounts; product_id: number | null; }
+export interface SweetDishRule { key: string; name: string; keywords: string; portions_per_unit: number | null; }
+export interface GarnishRule {
+  key: string; name: string; factor: number | null; divisor: number | null; unit: string; group: string; audience_fraction: number | null;
+}
+export type FixedItemGroup = 'extras' | 'spare' | 'waiter_event' | 'waiter_each';
+export interface FixedItemRule {
+  key: string; group: FixedItemGroup; name: string; quantity: number | null; unit: string;
+  basis: 'event' | 'table' | 'waiter' | 'guest' | 'beyond_setting'; per: number | null;
+  menus: string[]; keywords: string; kosher: string[]; product_id: number | null; notes: string;
+}
+export interface MeatKind { key: string; name: string; portions_per_unit: number | null; unit: string; }
+/** What happens to a part of a unit; "none" (stays a part) only for the garnishes. */
+export type RoundingMode = 'up' | 'nearest' | 'down' | 'none';
+export type RoundingKey = 'rolls' | 'tablecloths' | 'crackers' | 'dishes' | 'garnishes' | 'waiters';
+/** The vessels of a dish on the waiter sheet. An empty *_real text = as in disposable. */
+export interface ServingGuideRow {
+  key: string; keywords: string; contents: string; central: string; personal: string; central_real: string; personal_real: string;
+}
+export interface AssemblyText { key: string; keywords: string; text: string; }
+export interface SettingPrice { price: number | null; per: number | null; }
+export interface CalculationConfig {
+  tables: { guests_per_table: number | null; sweet_share: number | null };
+  portions: { sweet: number | null; tray: number | null };   // מנות לאדם; במגשים 0 = לא מחושב
+  waiters: { regular: WaiterRule; shabbat: WaiterRule };
+  drinks: { items: DrinkRule[]; multipliers: ProfileAmounts };
+  tablecloths: { portions_per_cloth: ProfileAmounts; multipliers: ProfileAmounts; spare_per: number | null };
+  rolls: { per_portion: ProfileAmounts };
+  crackers: { portions_per_pack: ProfileAmounts };
+  sweet_dishes: SweetDishRule[];
+  garnishes: GarnishRule[];
+  meat: MeatKind[];
+  rounding: Record<RoundingKey, RoundingMode>;
+  fees: { percent: number | null; vat_percent: number | null; max_installments: number | null };
+  setting_prices: { tray: SettingPrice; regular: SettingPrice; sweet_full_table: number | null };
+  shopping: { reserve_percent: number | null };
+  events: { guest_change_days: number | null };
+  general: { upcoming_days: number | null; trend_months: number | null; backups_kept: number | null };
+  serving_texts: { rolls_vessel: string; crackers_vessel: string; central_rule: string };
+  serving_guide: ServingGuideRow[];
+  assembly_texts: AssemblyText[];
+  fixed_items: FixedItemRule[];
+}
+export interface CalculationConfigResponse { config: CalculationConfig; defaults: CalculationConfig; updated_drafts: number; }
 
 /** Settings → קינוחים */
 export type DessertPricingMode = 'included' | 'per_guest' | 'per_unit' | 'per_event';
@@ -877,6 +955,9 @@ export interface EventDessertsUpdate {
 
 export interface EventCalculationSummary {
   desserts?: EventDessertsSummary | null;
+  table_setting?: EventTableSettingView | null;
+  /** Sweet table and tray menus only. */
+  portions_per_guest?: { kind: 'sweet' | 'tray'; value: number; default: number; typed: boolean } | null;
   event_id: number;
   event_name: string;
   settings?: EventCalculationSettings;
@@ -890,6 +971,12 @@ export interface EventCalculationSummary {
   revenue?: number | null;
   table_formula_label?: string | null;
   waiter_formula_label?: string | null;
+  computed_waiter_count?: number;      // before a number typed in the event
+  computed_table_count?: number;
+  max_installments?: number;
+  fee_percent?: number;
+  drink_options?: { key: string; name: string }[];
+  fixed_items?: { group: FixedItemGroup; name: string; quantity: number; unit: string; formula_label: string; notes: string }[];
   product_requirements: CalculationRequirement[];
   tool_requirements: CalculationRequirement[];
   charge_requirements: Array<{ source_type: string; name: string; amount: number; formula_label?: string }>;
@@ -911,7 +998,7 @@ export interface DishServingSet {
   items: Array<{ id?: number; tool_id?: number; name?: string; quantity: number; quantity_basis: QuantityBasis; is_reusable?: boolean }>;
 }
 
-/** auto = לפי צורת ההגשה: אישי לכל מקום ערוך, מרכזי כלי לכל 8 מקומות. */
+/** auto = לפי צורת ההגשה: אישי לכל מקום ערוך, מרכזי כלי לכל שולחן. */
 export type QuantityBasis = 'auto' | 'event' | 'table' | 'guest' | 'dish_unit' | 'tray' | 'place_setting' | 'serving_group';
 
 /** צירוף כלים (הגדרות) – כלים מהמלאי לחד פעמי ו/או לאמיתי, הגשה אישית או מרכזית. */

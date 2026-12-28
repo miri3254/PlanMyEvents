@@ -1,5 +1,7 @@
+import { EventTableSettingComponent } from '../../shared/table-settings/event-table-setting.component';
 import { EquipmentListComponent } from '../../shared/equipment-list/equipment-list.component';
 import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
@@ -13,6 +15,7 @@ import { Tabs, TabPanel, TabList, TabPanels, Tab } from 'primeng/tabs';
 import { ToastModule } from 'primeng/toast';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { SelectButtonModule } from 'primeng/selectbutton';
+import { RouterLink } from '@angular/router';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TooltipModule } from 'primeng/tooltip';
@@ -42,10 +45,15 @@ import {
   EventStatusUpdate, 
   EventsQueryParams,
   DeliveryNoteTemplate,
+  DocumentFormat,
   DriverTextSection,
+  EventDocumentKind,
   LookupValue,
   EventCalculationSummary,
+  CalculationRequirement,
   RollSplit,
+  ExtraProduct,
+  EventTableSetting,
   EventToolSetItem,
   SeatingSide
 } from '../../core/models/api.models';
@@ -305,7 +313,10 @@ interface CalendarRange {
   selector: 'app-events',
   standalone: true,
   imports: [
+    ExcelImportComponent,
     EquipmentListComponent,
+    EventTableSettingComponent,
+    RouterLink,
     CommonModule,
     FormsModule,
     PanelModule,
@@ -381,8 +392,7 @@ export class EventsComponent implements OnInit, OnDestroy {
   readonly eventSequenceColors = ['orange', 'green', 'purple', 'sky', 'red'];
   readonly dishwareTypeOptions = [
     { label: 'כלים אמיתיים', value: 'כלים אמיתיים' },
-    { label: 'חד פעמי', value: 'חד פעמי' },
-    { label: 'משולב', value: 'משולב' }
+    { label: 'חד פעמי', value: 'חד פעמי' }
   ];
   readonly deliveryChecklist = [
     { label: 'לבדוק מקרר', key: 'checkRefrigerator' },
@@ -439,6 +449,9 @@ export class EventsComponent implements OnInit, OnDestroy {
   private manualToolsSavedTimer?: ReturnType<typeof setTimeout>;
   availableTools: ApiTool[] = [];
   rollProducts: ApiProduct[] = [];
+  aidProducts: ApiProduct[] = [];
+  extraProducts: ExtraProduct[] = [];
+  installmentOptions = [1];
 
   // Event form state
   eventFormVisible = false;
@@ -490,8 +503,12 @@ export class EventsComponent implements OnInit, OnDestroy {
       { type: 'print', text: 'מודפס ברשימת האריזה ובדף מוביל הלוך (עם עמודה "נספר בפועל" וסה"כ).' },
     ],
     deliveryNotes: [{ type: 'print', text: 'מודפס בדף מוביל הלוך, בפרק "הערות למשלוח".' }],
+    trayTablecloths: [
+      { type: 'info', text: 'בתפריט מגשים המפות לא מחושבות לפי מספר הסועדים. המספר מתחיל ממה שנקבע בתפריט, ואם לא נקבע שם, מברירת המחדל שבהגדרות. אפשר לשנות אותו כאן, ואם מוחקים אותו חוזרים אליהם. לאירוע מגשים יש סוג מפה אחד. נשמר אוטומטית.' },
+      { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות). באירוע מאושר הכמויות והשריונים מתעדכנים, המחירים לא.' },
+    ],
     tableclothSplit: [
-      { type: 'info', text: 'בוחרים את סוג השולחנות העיקרי באירוע, וכל המפות לפי החישוב (מנות ÷ 8 + ספייר) הן מהסוג הזה. אם יש גם שולחנות מסוג אחר: "מתוך הסה"כ" מוריד אותם מהסוג העיקרי, "בנוסף" מוסיף אותם מעל הסה"כ (למשל שולחן מזרח). השרת מחשב, ונשמר אוטומטית.' },
+      { type: 'info', text: 'בוחרים את סוג השולחנות העיקרי באירוע, וכל המפות לפי החישוב (לפי המנות, ועוד ספייר) הן מהסוג הזה. אם יש גם שולחנות מסוג אחר: "מתוך הסה"כ" מוריד אותם מהסוג העיקרי, "בנוסף" מוסיף אותם מעל הסה"כ (למשל שולחן מזרח). השרת מחשב, ונשמר אוטומטית.' },
       { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות) ומופיע בחישובי הכמויות. באירוע מאושר הכמויות והשריונים מתעדכנים, המחירים לא.' },
     ],
     checks: [
@@ -561,6 +578,7 @@ export class EventsComponent implements OnInit, OnDestroy {
     this.loadDriverTexts();
     this.loadToolsForManualRows();
     this.loadRollProducts();
+    this.loadAidProducts();
     this.refreshHebrewSelectors(this.currentHebrewMonth.year);
 
     this.loadEvents();
@@ -909,11 +927,24 @@ export class EventsComponent implements OnInit, OnDestroy {
     return this.getTableclothResult().reduce((sum, row) => sum + row.quantity, 0);
   }
 
-  /** סה"כ מפות לפי החישוב (מנות ÷ 8 + ספייר) – מהשרת. */
+  /** סה"כ מפות לפי החישוב (מנות + ספייר) – מהשרת. */
   getTableclothRequiredTotal(): number {
     const row = this.getTableclothRequirement();
     const details = (row?.details || {}) as Record<string, number>;
     return Number(details['base_quantity'] || 0) + Number(details['spare_quantity'] || 0) || Number(row?.quantity || 0);
+  }
+
+  /** Tray menu: the number of tablecloths is typed, not calculated from the guests (user 2026-12-27). */
+  isTrayTablecloths(): boolean {
+    return !!(this.getTableclothRequirement()?.details as Record<string, unknown> | undefined)?.['tray'];
+  }
+
+  /** An emptied field goes back to the number of the menu, or to the Settings default. */
+  onTrayTableclothsChange(quantity: number | null): void {
+    const settings = this.calculationSummary?.settings;
+    if (!settings) return;
+    settings.tray_tablecloths = quantity;
+    this.tableclothSave$.next();
   }
 
   addSeatingSide(): void {
@@ -922,13 +953,6 @@ export class EventsComponent implements OnInit, OnDestroy {
 
   removeSeatingSide(index: number): void {
     this.eventForm.seatingSides.splice(index, 1);
-  }
-
-  /** דף למוביל החוזר: מה אמור לחזור לקייטרינג + הוראות החזרה */
-  generateReturnSheetPdf(event: Event): void {
-    if (!event?.id) return;
-    this.eventService.printReturnSheetPdf(event.id);
-    this.messageService.add({ severity: 'info', summary: 'PDF נוצר', detail: 'דף המוביל החוזר נפתח בחלון חדש' });
   }
 
   recalculateSelectedEvent(): void {
@@ -979,18 +1003,92 @@ export class EventsComponent implements OnInit, OnDestroy {
     this.saveCalculationSettings();
   }
 
+  // ── quantities typed in this event instead of the computed ones (user 2026-12-27) ──
+
+  /** value empty = back to the calculation. */
+  typeQuantity(key: string | null | undefined, value: string | number | null): void {
+    const settings = this.calculationSummary?.settings;
+    if (!settings || !key) return;
+    const quantity = value === null || value === '' ? null : Math.max(0, Number(value));
+    if (key.startsWith('dish:')) {
+      settings.dish_order_quantities = { ...(settings.dish_order_quantities || {}), [key.slice(5)]: quantity };
+    } else {
+      settings.quantity_overrides = { ...(settings.quantity_overrides || {}), [key]: quantity };
+    }
+    this.saveCalculationSettings();
+  }
+
+  isTyped(row: CalculationRequirement): boolean {
+    return row.computed_quantity != null || (row.details as Record<string, unknown> | undefined)?.['order_source'] === 'typed';
+  }
+
+  /** Without it every check rebuilds the inputs, and their ngModel starts another check, endlessly. */
+  trackByKey = (_: number, row: { key: string }) => row.key;
+  trackByLabel = (_: number, row: { label: string }) => row.label;
+
+  countRows(summary: EventCalculationSummary) {
+    const typed = summary.settings?.quantity_overrides || {};
+    return [
+      { key: 'waiters', label: 'מלצרים', value: summary.waiter_count, computed: summary.computed_waiter_count,
+        formula: summary.waiter_formula_label, typed: typed['waiters'] != null },
+      { key: 'tables', label: 'שולחנות', value: summary.table_count, computed: summary.computed_table_count,
+        formula: summary.table_formula_label, typed: typed['tables'] != null },
+    ];
+  }
+
+  fixedItemGroups(summary: EventCalculationSummary): { label: string; text: string }[] {
+    const labels = { spare: 'ספייר', waiter_event: 'כלי מלצר לאירוע', waiter_each: 'כלי מלצר לכל מלצר' } as const;
+    return Object.entries(labels).map(([key, label]) => ({
+      label, text: (summary.fixed_items || []).filter(item => item.group === key).map(item => `${item.name} ${item.quantity}`).join(', '),
+    })).filter(group => group.text);
+  }
+
+  addExtraProduct(): void {
+    this.extraProducts.push({ product_id: null, name: '', quantity: 1, unit: 'יחידות', notes: '' });
+  }
+
+  onExtraProductChange(row: ExtraProduct): void {
+    const product = this.aidProducts.find(item => item.id === row.product_id);
+    if (!product) return;
+    row.name = product.name;
+    row.unit = product.unit;
+    this.saveExtraProducts();
+  }
+
+  removeExtraProduct(index: number): void {
+    const [removed] = this.extraProducts.splice(index, 1);
+    if (removed.name) this.saveExtraProducts();
+  }
+
+  /** A row without a product yet is not saved. */
+  saveExtraProducts(changed?: ExtraProduct): void {
+    const settings = this.calculationSummary?.settings;
+    if (!settings || (changed && !changed.name)) return;
+    settings.extra_products = this.extraProducts.filter(row => row.name).map(row => ({ ...row, quantity: Math.max(0, Number(row.quantity) || 0) }));
+    this.saveCalculationSettings();
+  }
+
+  /** Anything from the stock can be added to an event: bags, covers, gloves. */
+  private loadAidProducts(): void {
+    this.productService.getProducts({ limit: 200 }).pipe(take(1), takeUntil(this.destroy$)).subscribe({
+      next: page => { this.aidProducts = page.items || []; },
+      error: () => { this.aidProducts = []; },
+    });
+  }
+
   private prepareCalculationSummary(summary: EventCalculationSummary): void {
     this.normalizeTableclothSplit(summary.settings);
     if (summary.settings) {
-      summary.settings.drink_types ??= {
-        pepsi: true, pepsi_max: true, orange_flavored: true, water: true, soda: true
-      };
+      summary.settings.drink_types ??= {};
       summary.settings.roll_splits ||= [];
       summary.settings.event_tool_set_items ||= [];
+      this.oldToolSet = summary.settings.event_tool_set_items.length > 0;
       summary.settings.roll_splits.forEach(split => this.normalizeRollSplit(split));
       this.syncAllRollSplitQuantities(summary.settings.roll_splits);
     }
     this.calculationSummary = summary;
+    this.extraProducts = (summary.settings?.extra_products || []).map(row => ({ ...row }));
+    this.installmentOptions = Array.from({ length: Math.max(1, summary.max_installments || 1) }, (_, i) => i + 1);
     this.manualCalculationTools = summary.tool_requirements
       .filter(row => row.source_type === 'manual_tool')
       .map(row => ({ tool_id: row.tool_id, name: row.name, quantity: row.quantity, is_reusable: row.is_reusable }));
@@ -1134,6 +1232,26 @@ export class EventsComponent implements OnInit, OnDestroy {
 
   private roundRollPercent(value: number): number {
     return Math.round(value * 100) / 100;
+  }
+
+  /** The event has a set of tools of the old kind, which replaces the menu's set. */
+  oldToolSet = false;
+
+  dropOldToolSet(): void {
+    this.calculationSummary!.settings!.event_tool_set_items = [];
+    this.saveCalculationSettings();
+  }
+
+  /** Portions for each guest of a sweet table or a tray event; empty = the number of Settings. */
+  setPortions(value: string | null): void {
+    this.calculationSummary!.settings!.portions_per_guest = Number(value) > 0 ? Number(value) : null;
+    this.saveCalculationSettings();
+  }
+
+  /** Another table setting for this event only; null = back to the menu's. */
+  saveTableSetting(choice: EventTableSetting | null): void {
+    this.calculationSummary!.settings!.table_setting = choice;
+    this.saveCalculationSettings();
   }
 
   addEventToolSetItem(): void {
@@ -1287,9 +1405,6 @@ export class EventsComponent implements OnInit, OnDestroy {
   get dishwareHints(): FieldHint[] {
     return [
       { type: 'info', text: 'כלים אמיתיים: תוספת מחיר לסועד לפי התפריט, וסטים של כלים אמיתיים שמשוריינים כשהאירוע מאושר. חד פעמי: בלי תוספת.' },
-      ...(this.eventForm?.dishwareType === 'משולב'
-        ? [{ type: 'warn' as const, text: '"משולב" מחושב כרגע כמו חד פעמי (בלי תוספת, כלים חד פעמיים). ממתין להחלטה של בעל הקייטרינג (שאלה Q151).' }]
-        : []),
       { type: 'print', text: 'מודפס בהוראות ההגשה, ברשימת האריזה ובדף מוביל הלוך.' },
     ];
   }
@@ -1303,6 +1418,10 @@ export class EventsComponent implements OnInit, OnDestroy {
     return value && !this.seatingArrangementOptions.includes(value)
       ? [...this.seatingArrangementOptions, value] // keep an older free-text value selectable
       : this.seatingArrangementOptions;
+  }
+
+  isSweetMenu(menuType: string | undefined): boolean {
+    return this.menuTemplates.find(t => t.name === menuType)?.tablecloth_profile === 'sweet';
   }
 
   private isTrayMenu(menuType: string | undefined): boolean {
@@ -2053,55 +2172,22 @@ export class EventsComponent implements OnInit, OnDestroy {
     return `${cell.date.getTime()}-${cell.events.length}`;
   }
 
-  /**
-   * יצירת PDF הוראות הגשה למלצר ופתיחה בחלון חדש
-   */
-  generateWaiterPdf(event: Event): void {
-    if (!event?.id) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'שגיאה',
-        detail: 'לא ניתן ליצור PDF ללא מזהה אירוע'
-      });
-      return;
-    }
+  readonly documents: { kind: EventDocumentKind; label: string; icon: string; needsDishes: boolean; excel?: boolean }[] = [
+    { kind: 'waiter', label: 'דף למלצר', icon: 'pi pi-user', needsDishes: true },
+    { kind: 'packing', label: 'רשימת אריזה', icon: 'pi pi-box', needsDishes: true },
+    { kind: 'shopping', label: 'רשימת קניות', icon: 'pi pi-shopping-cart', needsDishes: true, excel: true },
+    { kind: 'delivery', label: 'דף מוביל הלוך', icon: 'pi pi-truck', needsDishes: false },
+    { kind: 'return', label: 'דף מוביל חזור', icon: 'pi pi-replay', needsDishes: false },
+    { kind: 'summary', label: 'סיכום אירוע', icon: 'pi pi-check-square', needsDishes: false },
+  ];
 
-    // בדיקה אם יש מנות לאירוע
-    if (!event.dishes || event.dishes.length === 0) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'אין מנות',
-        detail: 'לא נבחרו עדיין מנות לאירוע'
-      });
-      return;
-    }
+  get documentOptions() { return this.eventService.documentOptions; }
 
-    this.eventService.printWaiterInstructions(event.id);
-    this.messageService.add({
-      severity: 'info',
-      summary: 'PDF נוצר',
-      detail: 'קובץ הוראות למלצר נפתח בחלון חדש'
-    });
-  }
-
-  get plainPrint(): boolean { return this.eventService.plainPrint; }
-
-  setPlainPrint(plain: boolean): void { this.eventService.plainPrint = plain; }
-
-  /** Item 13: one document for every meal of the event (one delivery). */
-  printAllMeals(event: Event, kind: 'packing' | 'waiter'): void {
+  openDocument(event: Event, kind: EventDocumentKind, format: DocumentFormat): void {
     if (!event?.id) return;
-    if (kind === 'packing') this.eventService.printCateringPdf(event.id, true);
-    else this.eventService.printWaiterInstructions(event.id, true);
-  }
-
-  generateDeliverySheetPdf(event: Event): void {
-    if (!event?.id) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'שגיאה',
-        detail: 'לא ניתן ליצור דף משלוח ללא מזהה אירוע'
-      });
+    const open = () => this.eventService.openDocument(event.id, kind, format);
+    if (kind !== 'delivery') {
+      open();
       return;
     }
 
@@ -2115,17 +2201,8 @@ export class EventsComponent implements OnInit, OnDestroy {
     if (!event.equipmentDropoffLocation) missing.push('מיקום הפריקה');
     if (!event.dishwareType) missing.push('סוג הכלים');
 
-    const openPdf = () => {
-      this.eventService.printDeliverySheetPdf(event.id);
-      this.messageService.add({
-        severity: 'info',
-        summary: 'PDF נוצר',
-        detail: 'דף המשלוח נפתח בחלון חדש'
-      });
-    };
-
     if (missing.length === 0) {
-      openPdf();
+      open();
       return;
     }
 
@@ -2135,69 +2212,8 @@ export class EventsComponent implements OnInit, OnDestroy {
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'הפק בכל זאת',
       rejectLabel: 'חזור לעריכת האירוע',
-      accept: openPdf,
+      accept: open,
       reject: () => this.openEditForm(event)
-    });
-  }
-
-  /**
-   * יצירת PDF סיכום לבעל הקייטרינג - ללא רקע צבעוני
-   */
-  generateCateringPdf(event: Event): void {
-    if (!event?.id) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'שגיאה',
-        detail: 'לא ניתן ליצור PDF ללא מזהה אירוע'
-      });
-      return;
-    }
-
-    // בדיקה אם יש מנות לאירוע
-    if (!event.dishes || event.dishes.length === 0) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'אין מנות',
-        detail: 'לא נבחרו עדיין מנות לאירוע'
-      });
-      return;
-    }
-
-    this.eventService.printCateringPdf(event.id);
-    this.messageService.add({
-      severity: 'info',
-      summary: 'PDF נוצר',
-      detail: 'רשימת האריזה נפתחה בחלון חדש'
-    });
-  }
-
-  /**
-   * יצירת PDF רשימת קניות מחולקת לפי קטגוריות + כלי הגשה
-   */
-  generateShoppingPdf(event: Event): void {
-    if (!event?.id) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'שגיאה',
-        detail: 'לא ניתן ליצור PDF ללא מזהה אירוע'
-      });
-      return;
-    }
-
-    if (!event.dishes || event.dishes.length === 0) {
-      this.messageService.add({
-        severity: 'warn',
-        summary: 'אין מנות',
-        detail: 'לא נבחרו עדיין מנות לאירוע'
-      });
-      return;
-    }
-
-    this.eventService.printShoppingPdf(event.id);
-    this.messageService.add({
-      severity: 'info',
-      summary: 'PDF נוצר',
-      detail: 'רשימת הקניות נפתחה בחלון חדש'
     });
   }
 

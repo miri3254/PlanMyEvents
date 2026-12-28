@@ -2,6 +2,8 @@
 import pytest
 
 from tests.test_event_calculations import db, event  # noqa: F401 - fixture reuse
+from app.models.dessert import DessertConfig
+from app.services import dessert_rules
 from app.models.calculation import EventCalculationSettings
 from app.models.dish import Dish, DishIngredient
 from app.models.event import EventBox, EventDish
@@ -27,7 +29,7 @@ def _event_with_dishes(db, guests=80, menu="תפריט בשרי", kosher="בשר
     return e
 
 
-@pytest.mark.parametrize("method", ["serving_instructions_pdf", "packing_list_pdf", "delivery_sheet_pdf", "return_sheet_pdf"])
+@pytest.mark.parametrize("method", ["serving_instructions", "packing_list", "delivery_sheet", "return_sheet"])
 def test_documents_render_branded_and_small(db, method):
     e = _event_with_dishes(db)
     pdf = getattr(EventDocumentsService(db), method)(e).getvalue()
@@ -125,6 +127,7 @@ def test_shopping_list_uses_product_name(db):
 
 def test_desserts_split_and_toggle(db):
     e = event(db, 70)
+    db.add(DessertConfig(payload=dessert_rules.DEFAULT_CONFIG))
     # User 2026-12-10 (item 17): no desserts until "לכלול קינוחים" is ticked.
     assert not [r for r in EventService(db).calculations.summarize(e).product_requirements if r.source_type == "dessert"]
     EventService(db).calculations.get_settings(e.id).desserts_enabled = True
@@ -174,7 +177,7 @@ def test_driver_texts_default_settings_and_event_copy(db):
     assert svc.event_overrides(e.id) == {}
     svc.reset_default("driver_stage_3")
     assert "להאט בסיבובים" in svc.resolve("driver_stage_3", None)
-    for method in ("delivery_sheet_pdf", "return_sheet_pdf"):
+    for method in ("delivery_sheet", "return_sheet"):
         assert getattr(EventDocumentsService(db), method)(e).getvalue().startswith(b"%PDF")
 
 
