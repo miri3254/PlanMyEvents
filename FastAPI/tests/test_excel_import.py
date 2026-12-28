@@ -363,3 +363,10 @@ def test_a_product_that_is_twice_in_a_recipe(client):
     # A price in the file reaches the cost of the dish, although the dish itself is not in the file.
     saved(client, book(מוצרים=[["שם המוצר", "מחיר לאריזה"], ["xl-סוכר", 20]]))
     assert items(client, "dishes", "xl-עוגה")[0]["base_price"] == pytest.approx(10)
+
+
+def test_the_lists_of_the_dish_screen_load(client):
+    """They failed after the import of the settings service was removed from the router (found 2026-12-28)."""
+    dish_id = items(client, "dishes", "xl-עוגה")[0]["id"]
+    for path in ("calculation-presets", "meat-kinds", f"{dish_id}/calculation-rules"):
+        assert client.get(f"/api/dishes/{path}").status_code == 200, path
