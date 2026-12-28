@@ -369,3 +369,31 @@ def test_the_card_fee_is_always_of_the_agreed_final_price(db):
     assert _total(db, e) == pytest.approx(10233.64)
     assert _summary(db, e).charge_requirements[0].amount == pytest.approx(233.64)
     assert calc.credit_fee_in_price(e) == pytest.approx(233.64) and calc.revenue_before_fee(e) == 9000
+
+
+def test_food_cost_follows_the_order_quantity(db):
+    """User 2026-12-28: on a sweet table a dish costs the portions that are ordered, not one for every guest."""
+    from app.services.dashboard_service import DashboardService
+    e = event(db, 250, "שולחן מתוק")
+    _dish(db, e, "אורז", base_price=10)
+    _dish(db, e, "סיגרים", base_price=2)
+    pie, _ = _dish(db, e, "פשטידת בצל", base_price=5)
+    _dish(db, e, "סלט ירוק", base_price=1)  # no rule: for every guest
+    assert _summary(db, e).production_cost == 84 * 10 + 125 * 2 + 0 + 250
+    typed = _summary(db, e, dish_order_quantities={str(pie.id): 40}).production_cost
+    assert typed == 84 * 10 + 125 * 2 + 40 * 5 + 250
+    assert DashboardService(db)._calculate_event_profitability(e)["food_cost"] == typed
+
+
+def test_food_cost_of_an_approved_event_uses_its_approved_quantities(db):
+    e = event(db, 90, "שולחן מתוק")
+    _dish(db, e, "אורז", base_price=10)
+    EventService(db).change_status(e.id, EventStatus.APPROVED.value)
+    _save(db, lambda config: next(r for r in config["sweet_dishes"] if r["key"] == "rice").update(portions_per_unit=1))
+    assert EventService(db).calculations.summarize(e).production_cost == 300
+
+
+def test_food_cost_of_a_regular_menu_stays_per_guest(db):
+    e = event(db, 100)
+    _dish(db, e, "אורז", base_price=10)
+    assert _summary(db, e).production_cost == 1000
