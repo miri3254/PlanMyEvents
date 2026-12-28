@@ -34,14 +34,16 @@ from app.services.calculation_config import (
 )
 from app.services.dessert_service import DessertService
 from app.services.drink_rules import drink_quantity
+from app.services.unit_conversion_service import UnitConversionService
 from app.services.table_setting_rules import GROUP_LABELS, group_for, item_quantity
 from app.services.table_setting_service import TableSettingService
 from app.services import tray_tablecloths
 from app.services.tablecloth_rules import calculate_tablecloths, LEGACY_PROFILES
 from app.services.roll_rules import calculate_rolls
-from app.services.workbook_rules import UNIT_SCALE, calculate_preset, clearing_fee, clearing_rate, convert_quantity, presets, vat_multiplier
+from app.services.workbook_rules import UNIT_SCALE, calculate_preset, clearing_fee, clearing_rate, presets, vat_multiplier
 from app.repositories.menu_repo import MenuRepository
 from app.models.tool import Tool
+from app.utils.errors import AppException
 from app.schemas.calculation import (
     CalculationCharge,
     CalculationRequirement,
@@ -50,6 +52,11 @@ from app.schemas.calculation import (
     FixedItemRow,
 )
 
+
+# Rows counted in a unit of their own, converted to the stock unit of their product. Drinks and crackers are
+# linked only to a product of the right unit.
+CONVERTED_SOURCES = ("workbook", "salad_garnish", "dessert", "fixed_item", "extra_product", "meat", "custom_product",
+                     "rolls", "sweet_hot", "dish_order")
 
 TABLE_SHAPE_LABELS = {"square": "מרובע", "round": "עגול", "rectangle": "מלבן"}
 
@@ -91,6 +98,7 @@ class EventCalculationService:
     def __init__(self, db: Session):
         self.db = db
         self._live_config: dict | None = None
+        self.conversions = UnitConversionService(db)
 
     # ── the numbers ───────────────────────────────────────────────────
 
@@ -102,12 +110,24 @@ class EventCalculationService:
                 EventCalculationSnapshot.event_id == event.id,
                 EventCalculationSnapshot.calculation_type.in_(("config", "formula_trace"))).all())
             if rows.get("config"):
-                return {**merged(rows["config"]), "setting_charged": rows["config"].get("setting_charged")}
+                return {**merged(rows["config"]), "setting_charged": rows["config"].get("setting_charged"),
+                        "table_setting_view": rows["config"].get("table_setting_view")}
             if rows:
                 return LEGACY  # approved before the numbers were editable
         if self._live_config is None:
             self._live_config = CalculationConfigService(self.db).get()
         return self._live_config
+
+    def convert(self, quantity: float, source_unit: str, target_unit: str) -> float | None:
+        """By the conversions of Settings; None when no conversion leads from one unit to the other."""
+        if source_unit == target_unit:
+            return quantity
+        if self.conversions.is_free_counted(source_unit, target_unit):
+            return quantity
+        try:
+            return self.conversions.convert(float(quantity), source_unit, target_unit)[0]
+        except AppException:
+            return None
 
     def typed_quantity(self, event: Event, key: str) -> float | None:
         settings = self.get_settings(event.id, create=False) if getattr(event, "id", None) else None
@@ -161,7 +181,6 @@ class EventCalculationService:
             DessertService(self.db).freeze(event_id)
 
     def replace_manual_tools(self, event_id: int, rows: list[Any]) -> None:
-        from app.utils.errors import AppException
         payloads = []
         for row in rows:
             payload = row.model_dump() if hasattr(row, "model_dump") else dict(row)
@@ -180,7 +199,6 @@ class EventCalculationService:
         self.db.flush()
 
     def replace_serving_selections(self, event_id: int, selections: list[Any]) -> None:
-        from app.utils.errors import AppException
         for selection in selections:
             payload = selection.model_dump() if hasattr(selection, "model_dump") else dict(selection)
             if payload.get("set_id") and not self.db.query(DishServingSet).filter(
@@ -418,6 +436,11 @@ class EventCalculationService:
     def snapshot_event(self, event: Event) -> None:
         config = self.config(event)  # an approved event keeps the numbers of its approval
         config = {**config, "setting_charged": self.setting_charged(event)}
+        config.pop("table_setting_view", None)  # of the approval before; the event may have changed since
+        self.db.query(EventCalculationSnapshot).filter(EventCalculationSnapshot.event_id == event.id).delete()
+        self.db.add(EventCalculationSnapshot(event_id=event.id, calculation_type="config", payload=config))
+        self.db.flush()
+        config = {**config, "table_setting_view": self._table_setting_view(event)}
         self.db.query(EventCalculationSnapshot).filter(EventCalculationSnapshot.event_id == event.id).delete()
         self.db.add(EventCalculationSnapshot(event_id=event.id, calculation_type="config", payload=config))
         self.db.flush()
@@ -533,6 +556,13 @@ class EventCalculationService:
         guests, waiters = self._waiter_rule(event)
         groups = max(1, rounded(number(max(1, event.guest_count or 0)) / number(guests), self.config(event)["rounding"]["waiters"]))
         return math.ceil(groups * number(waiters))
+
+    def set_tables(self, event: Event) -> int:
+        """Groups of one set table: the shared tools, one for each. A number of tables typed in the event counts here too."""
+        typed = self.typed_quantity(event, "tables")
+        if typed is not None:
+            return math.ceil(typed)
+        return math.ceil(self._place_setting_count(event) / number(self.config(event)["tables"]["guests_per_table"]))
 
     def waiter_formula(self, event: Event) -> str:
         if self.typed_quantity(event, "waiters") is not None:
@@ -738,6 +768,9 @@ class EventCalculationService:
             template, group_for(template.is_tray_menu, event.is_real_dishes), profile, settings.table_setting if settings else None)
 
     def _table_setting_view(self, event) -> dict[str, Any] | None:
+        frozen = self.config(event).get("table_setting_view")
+        if frozen:
+            return frozen  # approved: a set edited later in Settings did not change this event
         chosen = self.table_setting(event)
         if not chosen:
             return None
@@ -764,7 +797,9 @@ class EventCalculationService:
         source = "tray_spare" if group == "tray" else "table_setting"
         result = []
         for item in chosen["rows"]:
-            quantity, formula = item_quantity(item, places, group, float(self.config(event)["tables"]["guests_per_table"]))
+            quantity, formula = item_quantity(
+                item, places, group, float(self.config(event)["tables"]["guests_per_table"]),
+                None if group == "tray" else self.set_tables(event))
             if quantity <= 0:
                 continue
             tool = item["tool"]
@@ -916,8 +951,9 @@ class EventCalculationService:
                     if key and all(row["key"] != key for row in config["meat"]):
                         warnings.append(f"{dish.name} — {rule.name or 'בשר'}: סוג הבשר נמחק מההגדרות, ולכן הכמות לא מחושבת")
                         continue
-                    qty, unit, formula = self._calculate_meat_rule(params, guests, config)
-                    result.append(self._product_req("meat", rule.name or "בשר", qty, unit, formula, qty, rule.product_id))
+                    raw, unit, formula = self._calculate_meat_rule(params, guests, config)
+                    qty = raw if self.conversions.is_measured(unit) else rounded(number(raw), config["rounding"].get("meat", "up"))
+                    result.append(self._product_req("meat", rule.name or "בשר", qty, unit, formula, raw, rule.product_id))
                 elif rule.rule_type == "custom_product":
                     basis = params.get("basis") or "guest"
                     factor = float(params.get("factor") or 1)
@@ -1369,7 +1405,7 @@ class EventCalculationService:
         if basis == "place_setting":
             return quantity * self._place_setting_count(event)
         if basis == "serving_group":
-            return quantity * math.ceil(self._place_setting_count(event) / number(self.config(event)["tables"]["guests_per_table"]))
+            return quantity * self.set_tables(event)
         if basis == "event":
             return quantity
         if basis == "table":
@@ -1417,19 +1453,19 @@ class EventCalculationService:
         product_by_id = {p.id: p for p in all_products}
         for row in rows:
             product = product_by_id.get(row.product_id) if row.product_id else (None if row.source_type == "drink" or row.source_type.startswith("workbook") else product_by_name.get(row.name))
-            if product and row.source_type in ("workbook", "salad_garnish", "dessert", "fixed_item", "extra_product", "meat", "custom_product"):
+            if product and row.source_type in CONVERTED_SOURCES:
                 target_unit = product.unit.value if hasattr(product.unit, 'value') else str(product.unit)
-                converted = convert_quantity(row.quantity, row.unit, target_unit)
+                converted = self.convert(row.quantity, row.unit, target_unit)
                 if converted is None and row.source_type == "meat" and target_unit == UnitType.UNIT.value and row.unit not in KNOWN_UNITS:
                     converted = row.quantity  # "חצאי חזות" of Settings: the pieces that the product is counted in
                 if converted is None:
-                    row.details = {**(row.details or {}), 'unit_warning': (f'{row.name}: ' if row.source_type in ('dessert', 'fixed_item', 'extra_product', 'meat', 'custom_product') else '') + f'לא ניתן להמיר {row.unit} ל־{target_unit}; לא קוזז מלאי'}
+                    row.details = {**(row.details or {}), 'unit_warning': (f'{row.name}: ' if row.source_type not in ('workbook', 'salad_garnish') else '') + f'לא ניתן להמיר {row.unit} ל־{target_unit}; לא קוזז מלאי'}
                     row.product_id = None
                     product = None
                 else:
                     row.details = {**(row.details or {}), 'source_quantity': row.quantity, 'source_unit': row.unit}
                     row.quantity = round(converted, 6)
-                    row.raw_quantity = convert_quantity(row.raw_quantity or 0, row.unit, target_unit)
+                    row.raw_quantity = self.convert(row.raw_quantity or 0, row.unit, target_unit)
                     row.unit = target_unit
             if product:
                 row.product_id = product.id

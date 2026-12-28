@@ -18,7 +18,7 @@ describe('CalculationSettingsComponent', () => {
     crackers: { portions_per_pack: amounts(0) },
     sweet_dishes: [], garnishes: [],
     meat: [{ key: 'roulade', name: 'רולדה', portions_per_unit: 8, unit: 'ק"ג' }],
-    rounding: { rolls: 'up', tablecloths: 'up', crackers: 'up', dishes: 'up', garnishes: 'none', waiters: 'up' },
+    rounding: { rolls: 'up', tablecloths: 'up', crackers: 'up', dishes: 'up', garnishes: 'none', waiters: 'up', meat: 'up' },
     general: { upcoming_days: 30, trend_months: 6, backups_kept: 14 },
     serving_texts: { rolls_vessel: 'קערה', crackers_vessel: 'קסרול', central_rule: 'כלי לשולחן' },
     fees: { percent: 2.2, vat_percent: 18, max_installments: 3 },

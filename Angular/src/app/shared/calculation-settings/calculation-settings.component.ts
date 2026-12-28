@@ -77,12 +77,13 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     { label: 'חבילת מציות לכל כמה סועדים', hint: '0 = בלי מציות', values: c => c.crackers.portions_per_pack },
   ];
   readonly roundingRows: { key: RoundingKey; label: string; hint: string }[] = [
-    { key: 'dishes', label: 'כמויות של מנות', hint: 'יחידות של שולחן מתוק וכמויות שנקבעו בתפריט' },
-    { key: 'garnishes', label: 'תוספות, רטבים וסלטים', hint: 'בלי עיגול: חלק מקערה או מחבילה נשאר חלק, כמו בקובץ של הלקוח' },
-    { key: 'rolls', label: 'לחמניות', hint: '' },
-    { key: 'tablecloths', label: 'מפות', hint: '' },
-    { key: 'crackers', label: 'מציות', hint: '' },
-    { key: 'waiters', label: 'מלצרים', hint: '' },
+    { key: 'dishes', label: 'כמויות של מנות', hint: 'בכל סוגי התפריטים. למשל 100 סועדים ומנה שמספיקה ל־30 הם 3.33: למעלה 4, למטה 3. מנה שנבחרה תמיד נספרת לפחות פעם אחת' },
+    { key: 'garnishes', label: 'תוספות, רטבים וסלטים', hint: 'בלי עיגול: חלק מקערה או מחבילה נשאר חלק, כמו בקובץ של הלקוח. מנה שמסומן בה "עיגול למעלה" תמיד מתעגלת למעלה' },
+    { key: 'meat', label: 'בשר שנספר ביחידות', hint: 'למשל חצאי חזות. בשר שנמדד בק"ג לא מתעגל' },
+    { key: 'rolls', label: 'לחמניות', hint: 'הסך הכול לאירוע, למשל 61 סועדים × 1.5 = 91.5' },
+    { key: 'tablecloths', label: 'מפות', hint: 'המספר שלפני הספייר. מפות הספייר תמיד מתעגלות למעלה' },
+    { key: 'crackers', label: 'מציות', hint: 'חבילות שלמות לאירוע' },
+    { key: 'waiters', label: 'מלצרים', hint: 'כמה קבוצות של סועדים יש. למשל 61 סועדים בקבוצות של 50: למעלה 2 קבוצות, למטה קבוצה אחת. תמיד לפחות קבוצה אחת' },
   ];
   readonly roundingModes: { key: RoundingMode; label: string }[] = [
     { key: 'up', label: 'למעלה' }, { key: 'nearest', label: 'למספר הקרוב' }, { key: 'down', label: 'למטה' }, { key: 'none', label: 'בלי עיגול' },

@@ -167,6 +167,7 @@ app-calculation-settings { display: block; &[hidden] { display: none; } }
   margin: 0.25rem 0 0.75rem;
 }
 
+.conversions-title { margin: 1rem 0 0.4rem; font-size: 0.95rem; }
 .conversions {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));

@@ -64,14 +64,3 @@ def clearing_rate(settings, config: dict | None = None):
 def clearing_fee(amount, settings, config: dict | None = None):
     vat = getattr(settings, "credit_card_vat_multiplier", None) or vat_multiplier(config)
     return float((Decimal(str(amount or 0)) * Decimal(str(clearing_rate(settings, config))) / 100 * Decimal(str(vat))).quantize(Decimal(".01"), rounding=ROUND_HALF_UP))
-
-# Only mass↔mass and volume↔volume conversions are implicit. No density guesses.
-UNIT_SCALE = {'גרם': ('mass', 1), 'ק״ג': ('mass', 1000), 'ק"ג': ('mass', 1000),
-              'מ״ל': ('volume', 1), 'מ"ל': ('volume', 1), 'ליטר': ('volume', 1000)}
-def convert_quantity(quantity, source_unit, target_unit):
-    if source_unit == target_unit:
-        return quantity
-    source, target = UNIT_SCALE.get(source_unit), UNIT_SCALE.get(target_unit)
-    if source and target and source[0] == target[0]:
-        return quantity * source[1] / target[1]
-    return None

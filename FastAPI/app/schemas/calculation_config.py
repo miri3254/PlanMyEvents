@@ -106,6 +106,7 @@ class RoundingConfig(Strict):
     dishes: Whole
     garnishes: Literal["none", "up", "nearest", "down"]
     waiters: Whole
+    meat: Whole
 
 
 class GeneralConfig(Strict):

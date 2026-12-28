@@ -27,7 +27,8 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
   imports: [CommonModule, FormsModule, RouterLink, ButtonModule, InputTextModule, TableSettingRowsComponent],
   template: `
   <div class="ts" dir="rtl">
-    <p class="ts-intro">הכלים של כל סועד, בלי קשר למנות. כל תפריט מקבל לבד את הסט של סוג התפריט שלו. בעריכת התפריט אפשר לבחור או לערוך סט אחר, ובאירוע אפשר לשנות רק לאותו אירוע. כל שינוי נשמר אוטומטית.</p>
+    <p class="ts-intro">הכלים של כל סועד, בלי קשר למנות. כל תפריט מקבל לבד את הסט של סוג התפריט שלו. בעריכת התפריט אפשר לבחור או לערוך סט אחר, ובאירוע אפשר לשנות רק לאותו אירוע. כל שינוי נשמר אוטומטית וחל על הטיוטות; אירוע מאושר נשאר עם הסט שאושר בו.</p>
+    <p class="ts-intro">הכמות היא מספר כלים, למשל 2 מזלגות "לכל מקום ערוך": באירוע של 100 מקומות יוצאים 200. "לכל שולחן" אומר כלי אחד משותף לכל השולחן, לפי מספר השולחנות באירוע.</p>
     <p *ngIf="loaded && !tools.length" class="ts-note"><i class="pi pi-info-circle"></i>
       עדיין אין כלים במלאי. קודם מוסיפים כלים ב<a routerLink="/tools" [queryParams]="{ tab: 'inventory' }">מלאי הכלים</a>, ואז בוחרים אותם כאן.</p>
     <section class="ts-group" *ngFor="let group of loaded ? groups : []">
@@ -106,11 +107,11 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
   readonly profileLabels: Record<TableSettingProfile, string> = { sweet: 'שולחן מתוק', shabbat: 'שבת' };
   readonly groups: GroupView[] = [
     { key: 'disposable', title: 'עריכת שולחן בחד פעמי', icon: 'pi pi-users',
-      hint: 'לאירוע חד פעמי. בתפריט של שולחן מתוק עורכים לחצי ממספר הסועדים.' },
+      hint: 'לאירוע חד פעמי. בשולחן מתוק נספר רק חלק מהסועדים, לפי האחוז בנושא "שולחנות ומלצרים".' },
     { key: 'real', title: 'עריכת שולחן בכלים אמיתיים', icon: 'pi pi-users',
       hint: 'לאירוע עם כלים אמיתיים. אפשר לבחור גם כלי חד פעמי, למשל מפיות.' },
     { key: 'tray', title: 'חד פעמי ספייר לתפריט מגשים', icon: 'pi pi-box',
-      hint: 'בתפריט מגשים לא עורכים שולחן ללקוח. הכלים האלה רק עומדים בצד, והכמות היא לפי מספר הסועדים באירוע.' },
+      hint: 'בתפריט מגשים לא עורכים שולחן ללקוח. הכלים האלה רק עומדים בצד, והכמות היא לפי כל הסועדים באירוע. "לכל שולחן" נספר כאן לפי מספר הסועדים בשולחן שבהגדרות.' },
   ];
   kinds: TableSettingKind[] = [];
   tools: ApiTool[] = [];

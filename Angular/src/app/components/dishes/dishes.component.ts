@@ -635,22 +635,15 @@ export class DishesComponent implements OnInit, OnDestroy {
           this.messageService.add({ severity: 'info', summary: 'מנה הוסרה', detail: `${dish.name} הוסרה מהאירוע` });
         });
     } else {
-      const quantity = this.calculateDishQuantity(dish);
-      const dishData: EventDishCreate = { dish_id: dish.id, quantity };
+      const dishData: EventDishCreate = { dish_id: dish.id };  // the server counts, by the rounding of Settings
 
       this.eventService.addDishToEvent(this.eventId, dishData)
         .pipe(takeUntil(this.destroy$), catchError(() => EMPTY))
         .subscribe(() => {
           this.selectedDishIds.add(dish.id);
-          this.messageService.add({ severity: 'success', summary: 'מנה נוספה', detail: `${dish.name} נוספה לאירוע (${quantity} מנות)` });
+          this.messageService.add({ severity: 'success', summary: 'מנה נוספה', detail: `${dish.name} נוספה לאירוע` });
         });
     }
-  }
-
-  calculateDishQuantity(dish: Dish): number {
-    if (!this.currentEvent?.guestCount) return 1;
-    const servingSize = dish.servingSize || 1;
-    return Math.ceil(this.currentEvent.guestCount / servingSize);
   }
 
   goBackToEvents(openEventPopup: boolean = false): void {
