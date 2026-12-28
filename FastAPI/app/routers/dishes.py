@@ -52,11 +52,11 @@ def _validate_workbook_rule(data, db: Session):
     config = CalculationConfigService(db).get()
     params = data.params or {}
     if params.get('formula_key') not in presets(config):
-        raise HTTPException(422, 'יש לבחור נוסחה מהרשימה')
+        raise HTTPException(422, 'יש לבחור מהרשימה')
     try:
         calculate_preset(params['formula_key'], 1, 'regular', params, config)
     except (ValueError, TypeError, ZeroDivisionError):
-        raise HTTPException(422, 'ערכי הנוסחה אינם תקינים')
+        raise HTTPException(422, 'המספרים לא תקינים')
 
 
 # ── CRUD ──────────────────────────────────────────────────────────────
@@ -226,7 +226,7 @@ def create_serving_set(dish_id: int, data: DishServingSetCreate, db: Session = D
     from app.models.tool import Tool
     for item in data.items:
         if item.tool_id and not db.query(Tool).filter(Tool.id == item.tool_id, Tool.is_deleted == False).first():
-            raise HTTPException(422, "כלי מקושר אינו קיים במלאי")
+            raise HTTPException(422, "אחד הכלים כבר לא קיים במלאי")
     if data.is_default:
         db.query(DishServingSet).filter(
             DishServingSet.dish_id == dish_id,
@@ -271,7 +271,7 @@ def update_serving_set(dish_id: int, set_id: int, data: DishServingSetCreate, db
     from app.models.tool import Tool
     for item in data.items:
         if item.tool_id and not db.query(Tool).filter(Tool.id == item.tool_id, Tool.is_deleted == False).first():
-            raise HTTPException(422, "כלי מקושר אינו קיים במלאי")
+            raise HTTPException(422, "אחד הכלים כבר לא קיים במלאי")
     if data.is_default:
         db.query(DishServingSet).filter(
             DishServingSet.dish_id == dish_id,
@@ -327,7 +327,7 @@ def update_calculation_rule(
         DishCalculationRule.id == rule_id, DishCalculationRule.dish_id == dish_id
     ).first()
     if not rule:
-        raise HTTPException(status_code=404, detail="חוק חישוב לא נמצא")
+        raise HTTPException(status_code=404, detail="הכמות לא נמצאה. יש לרענן ולנסות שוב")
     _validate_workbook_rule(data, db)
     for key, value in data.model_dump().items():
         setattr(rule, key, value)
@@ -342,7 +342,7 @@ def delete_calculation_rule(dish_id: int, rule_id: int, db: Session = Depends(ge
         DishCalculationRule.id == rule_id, DishCalculationRule.dish_id == dish_id
     ).first()
     if not rule:
-        raise HTTPException(status_code=404, detail="חוק חישוב לא נמצא")
+        raise HTTPException(status_code=404, detail="הכמות לא נמצאה. יש לרענן ולנסות שוב")
     db.delete(rule)
     db.commit()
-    return {"success": True, "message": "חוק החישוב נמחק"}
+    return {"success": True, "message": "הכמות נמחקה"}

@@ -5,7 +5,7 @@
     </div>
     <div class="page-title">
       <h1>תפריטים</h1>
-      <p>ניהול תבניות תפריטים לאירועים</p>
+      <p>התפריטים שמציעים ללקוחות</p>
     </div>
     <div class="header-actions">
       <app-excel-import group="menus" title="תפריטים" (imported)="loadMenus()"></app-excel-import>
@@ -237,7 +237,7 @@
                       [inputStyle]="{ width: '10rem' }">
                     </p-inputNumber>
                     <label class="dish-edit-number" *ngIf="!isSweetMenu; else sweetAmount">יחידות לסועד <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].units_per_guest" placeholder="לפי קטגוריה"></label>
-                    <ng-template #sweetAmount><label class="dish-edit-number">יחידה אחת לכל כמה סועדים <input type="number" min="0" step="any" [ngModel]="guestsPerUnit(dishEditMap[$any(dish.id)].units_per_guest)" (ngModelChange)="dishEditMap[$any(dish.id)].units_per_guest = unitsPerGuest($event)" [placeholder]="cat.units_per_guest != null ? 'לפי קטגוריה' : dish.sweet_default ? dish.sweet_default.portions_per_unit + ' (מההגדרות)' : 'לא נקבע'"><small>0 = לא מחושב, מזינים באירוע</small></label></ng-template>
+                    <ng-template #sweetAmount><label class="dish-edit-number">יחידה אחת לכל כמה סועדים <input type="number" min="0" step="any" [ngModel]="guestsPerUnit(dishEditMap[$any(dish.id)].units_per_guest)" (ngModelChange)="dishEditMap[$any(dish.id)].units_per_guest = unitsPerGuest($event)" [placeholder]="cat.units_per_guest != null ? 'לפי קטגוריה' : dish.sweet_default ? dish.sweet_default.portions_per_unit + ' (מההגדרות)' : 'לא נקבע'"><small>0 = מקלידים את הכמות באירוע</small></label></ng-template>
                     <ng-container *ngIf="selectedMenu?.is_tray_menu">
                       <label class="dish-edit-number">יחידות במגש <input type="number" min="0" step="1" [(ngModel)]="dishEditMap[$any(dish.id)].tray_quantity" placeholder="לפי קטגוריה"></label>
                       <label class="dish-edit-number">מחיר למגש ₪ <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].tray_price" placeholder="לפי קטגוריה"></label>
@@ -310,7 +310,7 @@
                     [inputStyle]="{ width: '10rem' }">
                   </p-inputNumber>
                   <label class="dish-edit-number" *ngIf="!isSweetMenu; else sweetAmount">יחידות לסועד <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].units_per_guest" placeholder="לפי קטגוריה"></label>
-                    <ng-template #sweetAmount><label class="dish-edit-number">יחידה אחת לכל כמה סועדים <input type="number" min="0" step="any" [ngModel]="guestsPerUnit(dishEditMap[$any(dish.id)].units_per_guest)" (ngModelChange)="dishEditMap[$any(dish.id)].units_per_guest = unitsPerGuest($event)" [placeholder]="cat.units_per_guest != null ? 'לפי קטגוריה' : dish.sweet_default ? dish.sweet_default.portions_per_unit + ' (מההגדרות)' : 'לא נקבע'"><small>0 = לא מחושב, מזינים באירוע</small></label></ng-template>
+                    <ng-template #sweetAmount><label class="dish-edit-number">יחידה אחת לכל כמה סועדים <input type="number" min="0" step="any" [ngModel]="guestsPerUnit(dishEditMap[$any(dish.id)].units_per_guest)" (ngModelChange)="dishEditMap[$any(dish.id)].units_per_guest = unitsPerGuest($event)" [placeholder]="cat.units_per_guest != null ? 'לפי קטגוריה' : dish.sweet_default ? dish.sweet_default.portions_per_unit + ' (מההגדרות)' : 'לא נקבע'"><small>0 = מקלידים את הכמות באירוע</small></label></ng-template>
                   <ng-container *ngIf="selectedMenu?.is_tray_menu">
                     <label class="dish-edit-number">יחידות במגש <input type="number" min="0" step="1" [(ngModel)]="dishEditMap[$any(dish.id)].tray_quantity" placeholder="לפי קטגוריה"></label>
                     <label class="dish-edit-number">מחיר למגש ₪ <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].tray_price" placeholder="לפי קטגוריה"></label>
@@ -431,7 +431,7 @@
           optionValue="value"
           class="w-full">
         </p-select>
-        <small class="field-help">לפי המספרים של השורה מחושבים השתייה, הלחמניות, המפות, המציות והמלצרים. את השורות עורכים בהגדרות, בנושא "שתייה, לחמניות ומפות". אירועים מאושרים שומרים את החישוב שאושר.</small>
+        <small class="field-help">כמה שתייה, לחמניות, מפות, מציות ומלצרים יוצאים בתפריט הזה. את הכמויות קובעים בהגדרות, בנושא "שתייה, לחמניות ומפות".</small>
       </div>
       <div class="form-field">
         <label>שם התפריט *</label>
@@ -598,7 +598,7 @@
           <div class="support-field">
             <label class="support-label" for="catUnits">יחידות לסועד מכל הקטגוריה</label>
             <input id="catUnits" pInputText type="number" min="0" step="any" [(ngModel)]="categoryForm.unitsPerGuest" placeholder="לא מחושב כאן">
-            <small class="support-hint">מתחלק שווה בין המנות שנבחרו באירוע. למשל 3 יחידות לסועד ו־2 מנות: 1.5 מכל מנה. ריק: הכמות לפי המנה עצמה, ובשולחן מתוק לפי ההגדרות.</small>
+            <small class="support-hint">מתחלק שווה בין המנות שנבחרו באירוע. למשל 3 יחידות לסועד ו־2 מנות: 1.5 מכל מנה. אפשר להשאיר ריק.</small>
           </div>
           <div class="support-field">
             <label class="support-label">סדר תצוגה</label>
@@ -622,7 +622,7 @@
             <label class="support-label">עלות למגש (פנימי)</label>
             <p-inputnumber [(ngModel)]="categoryForm.trayCost" [min]="0" mode="currency" currency="ILS"
                            locale="he-IL" placeholder="לא הוגדר" styleClass="w-full"></p-inputnumber>
-            <small class="support-hint">משמשת לעלות הייצור והרווח של האירוע</small>
+            <small class="support-hint">כמה עולה לך להכין מגש אחד</small>
           </div>
           <div class="support-field">
             <label class="support-label">יחידות במגש</label>

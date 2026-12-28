@@ -62,8 +62,8 @@
           <a routerLink="/settings" fragment="desserts">עריכת הסטים והמחיר בהגדרות</a>
         </div>
         <ng-container *ngIf="desserts.enabled">
-          <p *ngIf="isApproved" class="approved-warning">האירוע מאושר: הקינוחים מחושבים לפי ההגדרות שהיו באישור. הוספה או הסרה יכולה לשנות את המחיר.</p>
-          <p class="extras-hint">הכמות מחושבת לפי האחוז שנקבע בסט ומעוגלת למעלה. אפשר להקליד כמות אחרת; שדה שמרוקנים חוזר לחישוב.</p>
+          <p *ngIf="isApproved" class="approved-warning">האירוע מאושר. הוספה או הסרה של קינוח יכולה לשנות את המחיר.</p>
+          <p class="extras-hint">אפשר להקליד כמות אחרת. אם מוחקים אותה, הכמות הרגילה חוזרת.</p>
           <div class="dessert-grid">
             <div class="dessert-row" *ngFor="let option of desserts.options" [class.on]="option.selected">
               <label class="check-line"><input type="checkbox" [ngModel]="option.selected" (ngModelChange)="toggleDessert(option, $event)" [disabled]="!editable || calcSaving"> {{ option.name }}</label>
@@ -84,12 +84,12 @@
 
     <!-- מנות וכלים נוספים -->
     <div class="extras-body" *ngIf="extrasOpen">
-      <p *ngIf="isApproved" class="approved-warning">האירוע מאושר. שינוי מנות יחשב מחדש כמויות ושריוני כלים, והמחירים יישארו כפי שאושרו.</p>
+      <p *ngIf="isApproved" class="approved-warning">האירוע מאושר. שינוי במנות יעדכן את הכמויות והכלים, והמחיר לא ישתנה.</p>
       <p *ngIf="extrasLoading">טוען תוספות...</p>
       <div class="extras-columns">
         <div>
           <h3>מנה מכל הקטלוג</h3>
-          <p class="extras-hint">גם מנה שלא בתפריט. היא מחויבת לפי המחיר לסועד שבקטלוג, ואפשר לסמן אותה כמתנה.</p>
+          <p class="extras-hint">גם מנה שלא בתפריט. היא מחויבת לפי המחיר לסועד שבכרטיס המנה, ואפשר לסמן אותה כמתנה.</p>
           <div class="extras-row">
             <input class="grow" placeholder="שם המנה" aria-label="חיפוש מנה" [(ngModel)]="extraSearch" (keyup.enter)="searchExtraDishes()">
             <p-button label="חיפוש" icon="pi pi-search" size="small" [outlined]="true" (onClick)="searchExtraDishes()"></p-button>
@@ -130,7 +130,7 @@
   <div class="empty-container" *ngIf="!initialLoading && steps.length === 0">
     <i class="pi pi-inbox" style="font-size: 3rem; color: var(--muted-foreground)"></i>
     <h3>לא נמצאו קטגוריות בתבנית התפריט</h3>
-    <p>נדרש להגדיר קטגוריות בתבנית "{{ event?.menu_type }}" לפני בחירת מנות</p>
+    <p>בתפריט "{{ event?.menu_type }}" עוד אין קטגוריות. מוסיפים אותן במסך התפריטים</p>
     <p-button label="חזרה לאירועים" icon="pi pi-arrow-right" (onClick)="goBackToEvents()"></p-button>
   </div>
 
@@ -346,7 +346,7 @@
                     <p-tag value="שדרוג" severity="warn" [rounded]="true" size="small"></p-tag>
                     <span class="dish-upgrade-charge"
                           *ngIf="dish.extra_charge"
-                          pTooltip="תוספת זו תחושב אוטומטית לפי מספר הסועדים באירוע"
+                          pTooltip="התוספת היא לכל סועד"
                           tooltipPosition="top">
                       (+₪{{ dish.extra_charge }} לסועד)
                     </span>

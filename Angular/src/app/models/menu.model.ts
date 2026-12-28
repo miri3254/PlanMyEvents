@@ -2,9 +2,8 @@ export type TableSettingGroup = 'disposable' | 'real' | 'tray';
 export interface TableSettingItem { name: string; tool_id: number | null; quantity: number; quantity_basis: 'place_setting' | 'serving_group'; }
 /** A set of per-guest tools (GET /table-settings). A menu without a choice uses the default of the group. */
 export interface TableSettingKind { id: number; name: string; group: TableSettingGroup; is_default: boolean; items: TableSettingItem[]; menu_names: string[];
-  /** Kinds of menu that get this set by themselves. */
-  default_profiles: TableSettingProfile[]; }
-export type TableSettingProfile = 'sweet' | 'shabbat';
+  /** Keys of the calculation rows whose menus get this set by themselves. */
+  default_profiles: string[]; }
 import { KosherType } from '../core/models/enums';
 
 // ============================================

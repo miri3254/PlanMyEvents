@@ -63,11 +63,11 @@ export class SettingsComponent implements OnInit, OnDestroy {
     { label: 'חישובים לאירוע', sections: [
       { key: 'waiters', label: 'שולחנות ומלצרים', icon: 'pi pi-users', hint: 'כמה סועדים בשולחן וכמה מלצרים באירוע',
         topics: ['סועדים לשולחן', 'מקומות ערוכים בשולחן מתוק', 'מספר מלצרים', 'מלצרים בשבת'] },
-      { key: 'portions', label: 'מנות לאדם', icon: 'pi pi-user-plus', hint: 'כמה מנות מחושבות לכל אדם בשולחן מתוק ובמגשים',
+      { key: 'portions', label: 'מנות לאדם', icon: 'pi pi-user-plus', hint: 'כמה מנות יוצאות לכל אדם בשולחן מתוק ובמגשים',
         topics: ['מנות לאדם בשולחן מתוק', 'מנות לאדם בתפריט מגשים'] },
       { key: 'drinks', label: 'שתייה, לחמניות ומפות', icon: 'pi pi-shopping-bag', hint: 'כמה סועדים מספיק להם בקבוק, וכמה לחמניות, מפות ומציות יוצאות',
-        topics: ['שתייה, בקבוק לכמה סועדים', 'לחמניות לסועד', 'מפות', 'ספייר למפות', 'מפות באירוע מגשים', 'מציות', 'הכפלה בשבת', 'הכלי של הלחמניות בדף המלצר'] },
-      { key: 'sweet', label: 'שולחן מתוק', icon: 'pi pi-heart', hint: 'כמות אוטומטית לכל סוג מנה בשולחן מתוק',
+        topics: ['שתייה, בקבוק לכמה סועדים', 'לחמניות לסועד', 'מפות', 'ספייר למפות', 'מפות באירוע מגשים', 'מציות', 'הכפלה בשבת'] },
+      { key: 'sweet', label: 'שולחן מתוק', icon: 'pi pi-heart', hint: 'כמה יחידות מכינים מכל סוג מנה',
         topics: ['יחידה לכל כמה סועדים', `פשטידות, בלינצ'ס, קוגל וסיגרים`] },
       { key: 'garnish', label: 'תוספות, סלטים ובשר', icon: 'pi pi-list', hint: 'כמה מכינים מכל תוספת, רוטב, סלט ובשר',
         topics: ['תוספות ורטבים', 'סלטים חיים', 'סלט לשליחה', 'בשר, רולדה וחזה עוף'] },
@@ -98,7 +98,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     ] },
     { label: 'דפים להדפסה', sections: [
       { key: 'waiter', label: 'מלצר וסיכום אירוע', icon: 'pi pi-user', hint: 'הוראות העריכה, נהלי העבודה למלצר והשאלות בדף סיכום האירוע',
-        topics: ['הוראות עריכה', 'נהלי עבודה למלצר', 'שאלות בסיכום האירוע'] },
+        topics: ['הוראות עריכה', 'נהלי עבודה למלצר', 'הגשת לחמניות ומציות', 'שאלות בסיכום האירוע'] },
       { key: 'delivery', label: 'משלוח ומוביל', icon: 'pi pi-truck', hint: 'הערות מוכנות, הוראות למוביל ופריטים שחוזרים',
         topics: ['הערות משלוח', 'הוראות למוביל', 'פריטים שחוזרים לקייטרינג'] },
     ] },
@@ -232,7 +232,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   private loadGuestWarning(): void {
     this.apiEventService.getGuestWarning().pipe(takeUntil(this.destroy$)).subscribe({
       next: ({ limit }) => { this.guestWarningLimit = this.savedGuestWarning = limit; this.cdr.markForCheck(); },
-      error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את סף האורחים.'),
+      error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את מספר האורחים לאזהרה.'),
     });
   }
 
@@ -280,7 +280,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   private loadStockWarning(): void {
     this.saveCheckService.getStockWarning().pipe(takeUntil(this.destroy$)).subscribe({
       next: ({ limit }) => { this.stockWarningLimit = this.savedStockWarning = limit; this.cdr.markForCheck(); },
-      error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את סף המלאי.'),
+      error: () => this.notify('error', 'שגיאה', 'לא ניתן לטעון את הכמות לאזהרה.'),
     });
   }
 
@@ -410,9 +410,9 @@ export class SettingsComponent implements OnInit, OnDestroy {
   /** Editable lines of the documents (backend lookup lists). */
   readonly driverSections = [
     { key: 'driver_return_fixed', group: 'driver', title: 'פריטים שאמורים לחזור לקייטרינג', item: 'פריט',
-      hint: 'השורות הקבועות בטבלת דף החזור, עם עמודה לסימון מה חזר בפועל.' },
+      hint: 'מודפסים בדף החזור, והמוביל מסמן מה חזר.' },
     { key: 'product_categories', group: 'stock', title: 'קטגוריות מוצרים', item: 'קטגוריה',
-      hint: 'הכותרות ברשימת הקניות, לפי הסדר כאן. שינוי שם משנה אותו גם במוצרים. קטגוריה שיש בה מוצרים לא נמחקת.' },
+      hint: 'רשימת הקניות מחולקת לפי הקטגוריות, בסדר שמופיע כאן. שינוי שם משנה אותו גם במוצרים. קטגוריה שיש בה מוצרים לא נמחקת.' },
     { key: 'dish_types', group: 'dish-types', title: 'רשימת סוגי המנות', item: 'סוג מנה',
       hint: 'הסוגים שבוחרים בכרטיס המנה. שינוי שם משנה אותו גם במנות. סוג שיש בו מנות לא נמחק.' },
     { key: 'event_summary_questions', group: 'waiter', title: 'שאלות בדף סיכום האירוע', item: 'שאלה',

@@ -56,8 +56,8 @@ type EventFormState = {
       <div class="banner-content" *ngIf="!status.isConnected && showConnectionBanner">
         <i class="pi pi-exclamation-triangle"></i>
         <span class="banner-message">
-          <strong>התוכנה לא מגיבה.</strong> 
-          יש לסגור את התוכנה ולפתוח אותה שוב. הנתונים שנשמרו לא נפגעו.
+          <strong>המערכת לא מגיבה.</strong> 
+          יש לסגור את המערכת ולפתוח אותה שוב. הנתונים שנשמרו לא נפגעו.
           <br>
           <small>אין צורך באינטרנט כדי לעבוד. אם זה חוזר, יש לפנות לתמיכה.</small>
         </span>

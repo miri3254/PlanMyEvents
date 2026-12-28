@@ -48,6 +48,7 @@ from app.schemas.event import (
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
 from app.services.event_calculation_service import EventCalculationService, tray_value
+from app.services.table_setting_service import TableSettingService
 from app.services.document_text_service import DocumentTextService
 from app.services.calculation_config import DEFAULTS, CalculationConfigService, number, rounded
 from app.services.settings_links import LinkResolver
@@ -1702,6 +1703,7 @@ class EventService:
                 row["dish_ids"] = [dish_id for dish_id in row["dish_ids"] if dish_id in alive]
         config = service.save(payload) if payload is not None else service.reset()
         service.link_menus(menu_links or {})
+        TableSettingService(self.db).drop_missing_rows()
         self.calculations = EventCalculationService(self.db)
         new_vat = vat_multiplier(config)
         drafts = self.db.query(Event).filter(Event.is_deleted == False, Event.status == EventStatus.DRAFT).all()  # noqa: E712

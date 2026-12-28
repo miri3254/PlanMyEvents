@@ -3,6 +3,6 @@
 export function apiErrorMessage(error: any, fallback: string): string {
   const detail = error?.error?.detail;
   if (typeof detail === 'string' && detail.trim()) return detail;
-  if (error?.status === 0) return 'התוכנה לא מגיבה. יש לסגור אותה, לפתוח שוב ולנסות שוב.';
+  if (error?.status === 0) return 'המערכת לא מגיבה. כדאי לסגור אותה, לפתוח שוב ולנסות.';
   return fallback;
 }

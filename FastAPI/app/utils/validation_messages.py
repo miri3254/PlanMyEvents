@@ -114,7 +114,7 @@ STATUS_MESSAGES = {
 def hebrew_http_detail(status_code: int, detail: Any) -> Any:
     if not isinstance(detail, str) or has_hebrew(detail):
         return detail
-    return STATUS_MESSAGES.get(status_code, "אירעה שגיאה בשרת. יש לנסות שוב." if status_code >= 500 else "הפעולה נכשלה")
+    return STATUS_MESSAGES.get(status_code, "אירעה תקלה. אפשר לנסות שוב." if status_code >= 500 else "הפעולה נכשלה")
 
 
 def with_reason(message: str, error: Exception) -> str:

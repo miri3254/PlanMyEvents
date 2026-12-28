@@ -71,7 +71,7 @@ _MENU = C("שם התפריט", "menu", required=True, example="תפריט בשר
 _MEAL = C("סעודה", "sub_meal", example="", hint="רק בתפריט עם כמה סעודות, למשל שבת. בתפריט רגיל משאירים ריק")
 
 SHEETS: tuple[Sheet, ...] = (
-    Sheet("products", "מוצרים", "products", "product", "מוצרי המלאי. השם הוא המזהה.", (
+    Sheet("products", "מוצרים", "products", "product", "מוצרי המלאי. מוצר עם שם שכבר קיים מתעדכן, ושם אחר נוסף כחדש.", (
         C("שם המוצר", "name", required=True, example="קמח לבן"),
         C("קטגוריה", "category", "choice", "פסטה וקמחים", choices={}, open_list=True, hint="ריק במוצר חדש = מוצרים יבשים"),
         C("כשרות", "kosher_type", "choice", "פרווה", choices=KOSHER, hint="ריק במוצר חדש = פרווה"),
@@ -108,7 +108,7 @@ SHEETS: tuple[Sheet, ...] = (
         C("לפי מה סופרים", "quantity_basis", "choice", "אוטומטי לפי צורת ההגשה", choices=KIT_BASES),
     )),
     Sheet("dish_type_kits", "ערכה לפי סוג מנה", "table_settings", "dish_type_kit",
-          "ערכת ברירת המחדל של כל סוג מנה, למנות שלא נבחרה להן ערכה.", (
+          "הכלים של כל סוג מנה, כשלא נבחרו כלים אחרים למנה עצמה.", (
         C("סוג המנה", "dish_type", "choice", "תוספת", required=True, choices={t: t for t in DISH_TYPES}, open_list=True),
         C("ערכה להגשה אישית", "personal", example=""),
         C("ערכה להגשה מרכזית", "central", example="קערה גדולה וכף הגשה"),

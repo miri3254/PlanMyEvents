@@ -276,7 +276,7 @@
                 <h3 class="group-title"><i class="pi pi-star"></i> כשרות ומידות</h3>
 
                 <div class="form-field">
-                  <label for="dishType" class="field-label">סוג מנה <i class="pi pi-question-circle field-help" [pTooltip]="'מנה שלא נבחרה לה ערכת הגשה מקבלת את ברירת המחדל של הסוג (מסך כלים ← ברירות מחדל לפי סוג מנה).'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
+                  <label for="dishType" class="field-label">סוג מנה <i class="pi pi-question-circle field-help" [pTooltip]="'לפי הסוג נבחרים כלי ההגשה, אם לא בחרת כלים אחרים למנה עצמה.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <p-select id="dishType" [options]="dishTypes" [(ngModel)]="editingDish.dishType" [showClear]="true"
                     placeholder="לא נבחר" appendTo="body" styleClass="field-select w-full"></p-select>
                 </div>
@@ -292,12 +292,12 @@
                 </div>
 
                 <div class="form-field">
-                  <label for="servingSize" class="field-label">מספיק ל- (מספר סועדים) <i class="pi pi-question-circle field-help" [pTooltip]="'לכמה סועדים מספיקה מנה אחת (מתכון אחד). לפי המספר הזה המערכת מחשבת כמה מנות להכין לאירוע (מספר האורחים חלקי המספר הזה, מעוגל למעלה) ומה העלות לסועד. אם השדה ריק, כל מנה נחשבת כמנה לסועד אחד.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
+                  <label for="servingSize" class="field-label">מספיק ל- (מספר סועדים) <i class="pi pi-question-circle field-help" [pTooltip]="'לכמה סועדים מספיקה מנה אחת (מתכון אחד). למשל 10: לאירוע של 100 סועדים מכינים 10. אם השדה ריק, מנה אחת לכל סועד.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <p-inputNumber id="servingSize" [(ngModel)]="editingDish.servingSize" [min]="0" [maxFractionDigits]="2" placeholder="לא הוגדר" styleClass="field-input w-full"></p-inputNumber>
                 </div>
 
                 <div class="form-field">
-                  <label for="yieldQuantity" class="field-label">תפוקה <i class="pi pi-question-circle field-help" [pTooltip]="'למידע בלבד: כך המטבח סופר את המתכון (למשל 2 גסטרונומים). השדה לא משפיע על שום חישוב. הכמויות לאירוע מחושבות רק לפי שדה מספיק ל- (מספר סועדים).'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
+                  <label for="yieldQuantity" class="field-label">תפוקה <i class="pi pi-question-circle field-help" [pTooltip]="'כמה יוצא מהמתכון, למשל 2 גסטרונומים. לידיעה בלבד.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <div class="flex gap-2">
                     <p-inputNumber id="yieldQuantity" [(ngModel)]="editingDish.yieldQuantity" [min]="0" [maxFractionDigits]="2" placeholder="כמות" styleClass="field-input" [style]="{'width': '40%'}"></p-inputNumber>
                     <p-select [options]="yieldUnits" [(ngModel)]="editingDish.yieldUnit" [editable]="true" [showClear]="true"
@@ -308,7 +308,7 @@
                 <div class="form-field">
                   <div class="checkbox-field">
                     <p-checkbox inputId="dishIsActive" [(ngModel)]="editingDish.isActive" [binary]="true"></p-checkbox>
-                    <label for="dishIsActive" class="field-label checkbox-label">מנה פעילה <i class="pi pi-question-circle field-help" [pTooltip]="'מנה פעילה מוצעת לבחירה באירועים ובשיוך לתפריטים. מנה לא פעילה נשמרת במערכת, אבל לא מוצעת לבחירה, וחוקי החישוב שלה לא מופעלים.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
+                    <label for="dishIsActive" class="field-label checkbox-label">מנה פעילה <i class="pi pi-question-circle field-help" [pTooltip]="'מנה פעילה מוצעת לבחירה באירועים ובשיוך לתפריטים. מנה לא פעילה נשמרת במערכת, אבל לא מוצעת לבחירה.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   </div>
                 </div>
               </div>
@@ -318,7 +318,7 @@
                 <h3 class="group-title"><i class="pi pi-dollar"></i> מחירים</h3>
 
                 <div class="form-field estimated-price-display">
-                  <label class="field-label">מחיר עלות לסועד (₪) <i class="pi pi-question-circle field-help" [pTooltip]="'מחושב אוטומטית: סכום מחירי המרכיבים חלקי מספר הסועדים שהמנה מספיקה להם. משמש לחישוב עלות הייצור והרווחיות של האירוע, וננעל כשהאירוע מאושר.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
+                  <label class="field-label">מחיר עלות לסועד (₪) <i class="pi pi-question-circle field-help" [pTooltip]="'כמה עולה לך להכין את המנה לסועד אחד, לפי מחירי המרכיבים.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <div class="cost-display-box">
                     <i class="pi pi-calculator"></i>
                     <span class="cost-value">{{ getCalculatedBasePriceLabel() }}</span>
@@ -326,7 +326,7 @@
                 </div>
 
                 <div class="form-field">
-                  <label for="clientPrice" class="field-label">מחיר ללקוח (₪) <i class="pi pi-question-circle field-help" [pTooltip]="'המחיר הזה לא משפיע על מחיר מנה שנבחרה מתוך התפריט, כי מחיר כזה נקבע לפי המחיר לסועד בתפריט ולפי תוספות השדרוג. הוא משמש רק כשמוסיפים את המנה לאירוע כתוספת מחוץ לתפריט, ואז הוא נחשב כתוספת לכל סועד.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
+                  <label for="clientPrice" class="field-label">מחיר ללקוח (₪) <i class="pi pi-question-circle field-help" [pTooltip]="'המחיר לסועד כשמוסיפים את המנה לאירוע מעבר לתפריט. מנה מתוך התפריט כבר כלולה במחיר התפריט.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <p-inputNumber id="clientPrice" [(ngModel)]="editingDish.clientPrice"
                     mode="decimal" [minFractionDigits]="0" [maxFractionDigits]="2"
                     styleClass="field-input w-full"></p-inputNumber>
@@ -353,13 +353,13 @@
                   </div>
 
                   <div class="form-field full-width">
-                    <label for="dishNotes" class="field-label">הערות למנה (פנימי) <i class="pi pi-eye field-help" [pTooltip]="'לשימוש פנימי בלבד: מוצג רק במסך הזה ולא מופיע באף מסמך או אצל הלקוח.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
+                    <label for="dishNotes" class="field-label">הערות למנה (פנימי) <i class="pi pi-eye field-help" [pTooltip]="'לשימוש פנימי. לא מודפס באף דף.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
                     <textarea pTextarea id="dishNotes" [(ngModel)]="editingDish.notes"
                       rows="3" class="field-textarea w-full" placeholder="למשל: חסר מידע על כמויות..."></textarea>
                   </div>
 
                   <div class="form-field full-width">
-                    <label for="description" class="field-label">תיאור כללי <i class="pi pi-eye field-help" [pTooltip]="'מוצג מתחת לשם המנה באשף בחירת המנות לאירוע. אם אין תיאור הגשה, הוא מוצג גם בדף המלצרים.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
+                    <label for="description" class="field-label">תיאור כללי <i class="pi pi-eye field-help" [pTooltip]="'מוצג מתחת לשם המנה כשבוחרים מנות לאירוע. אם אין תיאור הגשה, הוא מוצג גם בדף המלצרים.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
                     <textarea pTextarea id="description" [(ngModel)]="editingDish.description"
                       rows="2" class="field-textarea w-full" placeholder="תיאור המנה..."></textarea>
                   </div>
@@ -478,7 +478,7 @@
         <p-tabpanel value="3">
           <div *ngIf="allCategoriesGrouped.length === 0" class="empty-tab-message">
             <i class="pi pi-info-circle"></i>
-            <span>אין תבניות תפריט. יש ליצור תפריטים תחילה מדף ניהול התפריטים.</span>
+            <span>אין עדיין תפריטים. מוסיפים אותם במסך התפריטים.</span>
           </div>
 
           <div *ngIf="allCategoriesGrouped.length > 0" class="menu-mappings-container">
@@ -558,8 +558,7 @@
         <p-tabpanel value="4">
           <div class="calculation-admin" *ngIf="editingDish.id; else saveDishFirst">
             <h3>כלי הגשה למנה</h3>
-            <p class="serving-intro">בוחרים ערכת הגשה לכל צורת הגשה. הערכה כוללת חד פעמי וכלים אמיתיים, והאירוע לוקח את מה שמתאים לו.
-              הכמות מחושבת לבד: הגשה אישית – כלי לכל מקום ערוך; הגשה מרכזית – כלי לכל שולחן.
+            <p class="serving-intro">באילו כלים מגישים את המנה. בהגשה אישית יוצא כלי לכל מקום ערוך, ובהגשה מרכזית כלי לכל שולחן.
               <a routerLink="/tools" [queryParams]="{ tab: 'templates' }" class="settings-link">ניהול הערכות במסך כלים</a></p>
             <app-undo-bar #servingUndo></app-undo-bar>
 
@@ -585,7 +584,7 @@
                 <ng-container *ngIf="modeSummary(mode) as summary; else noTools">
                   <span [class.muted]="!modeTemplateId(mode)">{{ summary }}</span>
                 </ng-container>
-                <ng-template #noTools><span class="muted">לא נקבעו כלים. אם התפריט או האירוע יבקשו הגשה {{ mode === 'personal' ? 'אישית' : 'מרכזית' }}, תופיע אזהרה בחישוב.</span></ng-template>
+                <ng-template #noTools><span class="muted">עוד לא נבחרו כלים להגשה {{ mode === 'personal' ? 'אישית' : 'מרכזית' }}.</span></ng-template>
               </div>
 
               <!-- Own tools for this mode: edited in place, every change saved at once -->
@@ -650,12 +649,11 @@
         <p-tabpanel value="5">
           <div class="calculation-admin" *ngIf="editingDish.id; else saveDishFirstRules">
             <h3>כמויות תוספות וסלטים</h3>
-            <p class="serving-intro">כמה מכינים מכל תוספת, רוטב או סלט לפי מספר הסועדים. בוחרים רק את החישובים ששייכים למנה הזאת.
-              בסלטים חיים היחידות כבר מוגדרות וניתנות לשינוי. בשולחן מתוק מחושב חצי אוטומטית. כל שינוי נשמר אוטומטית.</p>
+            <p class="serving-intro">התוספות, הרטבים והבשר שיוצאים עם המנה הזאת, לפי מספר הסועדים. השינויים נשמרים מיד.</p>
             <div class="calculation-admin-row">
-              <select [(ngModel)]="workbookPresetKey" aria-label="חישוב מוכן"><option value="">בחירת חישוב מוכן</option><option *ngFor="let preset of workbookPresets" [value]="preset.key">{{ preset.group }} — {{ preset.name }}</option></select>
+              <select [(ngModel)]="workbookPresetKey" aria-label="בחירת תוספת"><option value="">בחירה מהרשימה</option><option *ngFor="let preset of workbookPresets" [value]="preset.key">{{ preset.group }} — {{ preset.name }}</option></select>
               <p-button label="הוספה" icon="pi pi-plus" size="small" (onClick)="addWorkbookRule()" [disabled]="!workbookPresetKey"></p-button>
-              <p-button label="חישוב מותאם אישית" icon="pi pi-plus" [outlined]="true" size="small" (onClick)="addDishCalculationRule()"></p-button>
+              <p-button label="תוספת אחרת" icon="pi pi-plus" [outlined]="true" size="small" (onClick)="addDishCalculationRule()"></p-button>
               <span class="rule-saved" *ngIf="ruleSavedNote" aria-live="polite"><i class="pi pi-check"></i> {{ ruleSavedNote }}</span>
             </div>
             <div *ngIf="!dishCalculationRules.length" class="empty-tab-message">אין חישובי כמויות למנה הזאת.</div>
@@ -672,10 +670,10 @@
               <div *ngIf="rule.rule_type === 'workbook' && rule.params as params" class="calculation-admin-row">
                 <label>כמות בסיס <input type="number" min="0" step="any" [(ngModel)]="params['factor']" [placeholder]="presetOf(params)?.factor ?? ''" (ngModelChange)="autosaveRule(rule)"></label>
                 <label>חלקי כמה מנות <input type="number" min="0.001" step="any" [(ngModel)]="params['divisor']" [placeholder]="presetOf(params)?.divisor ?? ''" (ngModelChange)="autosaveRule(rule)"></label>
-                <label>יחידה <select [(ngModel)]="params['unit']" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">לפי ההגדרות ({{ presetOf(params)?.unit || 'ללא יחידה' }})</option><option value="">טרם הוגדרה — החישוב לא יופעל</option><option *ngFor="let unit of units" [value]="unit">{{ unit }}</option><option value="מ״ל">מ״ל</option></select></label>
+                <label>יחידה <select [(ngModel)]="params['unit']" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">לפי ההגדרות ({{ presetOf(params)?.unit || 'ללא יחידה' }})</option><option value="">לא נבחרה</option><option *ngFor="let unit of units" [value]="unit">{{ unit }}</option><option value="מ״ל">מ״ל</option></select></label>
                 <label>חלק מהקהל (1 = כולם, 0.5 = חצי) <input type="number" min="0" max="1" step="0.01" [(ngModel)]="params['audience_fraction']" [placeholder]="presetOf(params)?.audience_fraction ?? ''" (ngModelChange)="autosaveRule(rule)"></label>
                 <label><input type="checkbox" [(ngModel)]="params['round_up']" (ngModelChange)="autosaveRule(rule)"> עיגול הכמות הסופית למעלה</label>
-                <small class="support-hint">שדה ריק: המספר נלקח מההגדרות, בנושא "תוספות, סלטים ובשר".</small>
+                <small class="support-hint">שדה ריק: לפי ההגדרות, בנושא "תוספות, סלטים ובשר".</small>
               </div>
               <div *ngIf="rule.rule_type === 'meat'" class="calculation-admin-row">
                 <label>סוג הבשר <select [(ngModel)]="rule.params['formula']" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">בחירה</option><option *ngFor="let kind of meatKinds" [value]="kind.key">{{ kind.name }} (1 {{ kind.unit }} ל־{{ kind.portions_per_unit }} סועדים)</option></select></label>

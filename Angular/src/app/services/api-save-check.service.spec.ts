@@ -50,6 +50,6 @@ describe('ApiSaveCheckService', () => {
   it('shows the server text, never the browser message', () => {
     expect(apiErrorMessage({ error: { detail: 'יש למלא שם.' } }, 'נכשל')).toBe('יש למלא שם.');
     expect(apiErrorMessage({ status: 500, message: 'Http failure response for x' }, 'נכשל')).toBe('נכשל');
-    expect(apiErrorMessage({ status: 0, message: 'Unknown Error' }, 'נכשל')).toContain('התוכנה לא מגיבה');
+    expect(apiErrorMessage({ status: 0, message: 'Unknown Error' }, 'נכשל')).toContain('המערכת לא מגיבה');
   });
 });

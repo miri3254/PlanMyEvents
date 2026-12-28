@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, Input, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -9,9 +9,11 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MessageService } from 'primeng/api';
 import { ApiTableSettingService } from '../../services/api-table-setting.service';
 import { ApiToolService } from '../../services/api-tool.service';
-import { ApiTool } from '../../core/models/api.models';
+import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
+import { ApiTool, MenuCalculationRow } from '../../core/models/api.models';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
-import { TableSettingGroup, TableSettingKind, TableSettingProfile } from '../../models/menu.model';
+import { TableSettingGroup, TableSettingKind } from '../../models/menu.model';
+import { inheritedSetting } from './default-setting.util';
 import { TableSettingRowsComponent, rowsToSave } from './table-setting-rows.component';
 
 interface GroupView { key: TableSettingGroup; title: string; hint: string; icon: string }
@@ -27,8 +29,8 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
   imports: [CommonModule, FormsModule, RouterLink, ButtonModule, InputTextModule, TableSettingRowsComponent],
   template: `
   <div class="ts" dir="rtl">
-    <p class="ts-intro">הכלים של כל סועד, בלי קשר למנות. כל תפריט מקבל לבד את הסט של סוג התפריט שלו. בעריכת התפריט אפשר לבחור או לערוך סט אחר, ובאירוע אפשר לשנות רק לאותו אירוע. כל שינוי נשמר אוטומטית וחל על הטיוטות; אירוע מאושר נשאר עם הסט שאושר בו.</p>
-    <p class="ts-intro">הכמות היא מספר כלים, למשל 2 מזלגות "לכל מקום ערוך": באירוע של 100 מקומות יוצאים 200. "לכל שולחן" אומר כלי אחד משותף לכל השולחן, לפי מספר השולחנות באירוע.</p>
+    <p class="ts-intro">הכלים שעורכים לכל סועד, לפי סוג התפריט. אפשר לבחור סט אחר בתפריט מסוים או באירוע מסוים. השינויים נשמרים מיד, ואירועים מאושרים לא משתנים.</p>
+    <p class="ts-intro">הכמות היא מספר כלים, למשל 2 מזלגות "לכל מקום ערוך": באירוע של 100 מקומות יוצאים 200. "לכל שולחן" הוא כלי שמשותף לכל השולחן.</p>
     <p *ngIf="loaded && !tools.length" class="ts-note"><i class="pi pi-info-circle"></i>
       עדיין אין כלים במלאי. קודם מוסיפים כלים ב<a routerLink="/tools" [queryParams]="{ tab: 'inventory' }">מלאי הכלים</a>, ואז בוחרים אותם כאן.</p>
     <section class="ts-group" *ngFor="let group of loaded ? groups : []">
@@ -41,18 +43,23 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
       </header>
       <div class="ts-defaults" *ngIf="group.key !== 'tray'">
         <strong>איזה סט יוצא בכל סוג תפריט</strong>
-        <label *ngFor="let profile of profiles">{{ profile.label }}
-          <select [ngModel]="defaultOf(group.key, profile.key)?.id ?? null" (ngModelChange)="setDefault(group.key, profile.key, $event)"
-            [attr.aria-label]="group.title + ', ' + profile.label">
-            <option *ngIf="profile.key" [ngValue]="null">כמו ברגיל</option>
+        <label><span>ברירת מחדל</span>
+          <select [ngModel]="defaultOf(group.key, null)?.id ?? null" (ngModelChange)="setDefault(group.key, null, $event)"
+            [attr.aria-label]="group.title + ', ברירת מחדל'">
             <option *ngFor="let kind of kindsOf(group.key)" [ngValue]="kind.id">{{ kind.name }}</option></select></label>
+        <label *ngFor="let row of rows; trackBy: byKey"><span>{{ row.name }}</span>
+          <select [ngModel]="defaultOf(group.key, row)?.id ?? null" (ngModelChange)="setDefault(group.key, row, $event)"
+            [attr.aria-label]="group.title + ', ' + row.name">
+            <option [ngValue]="null">{{ inherited(group.key, row) }}</option>
+            <option *ngFor="let kind of kindsOf(group.key)" [ngValue]="kind.id">{{ kind.name }}</option></select></label>
+        <small>הרשימה מתעדכנת לבד לפי השורות שבנושא <a routerLink="/settings" fragment="drinks">"שתייה, לחמניות ומפות"</a>. סוג שלא נבחר לו סט מקבל את ברירת המחדל שכתובה אצלו.</small>
       </div>
       <div class="ts-card" *ngFor="let kind of kindsOf(group.key); trackBy: byId">
         <div class="ts-head">
           <input pInputText [(ngModel)]="kind.name" (ngModelChange)="autosave(kind)" class="ts-title" aria-label="שם הסט">
           <span class="ts-chip ts-main" *ngIf="kind.is_default">ברירת מחדל</span>
-          <span class="ts-chip ts-main" *ngFor="let profile of kind.default_profiles">ברירת מחדל ל{{ profileLabels[profile] }}</span>
-          <span class="ts-chip ts-warn" *ngIf="missing(kind)">{{ missing(kind) }} שורות בלי כלי מהמלאי</span>
+          <span class="ts-chip ts-main" *ngFor="let row of rowsOf(kind)">{{ row.name }}</span>
+          <span class="ts-chip ts-warn" *ngIf="missing(kind)">{{ missing(kind) }} שורות שלא נבחר בהן כלי</span>
           <span class="ts-muted" *ngIf="kind.menu_names.length">נבחר בתפריטים: {{ kind.menu_names.join(', ') }}</span>
           <span class="ts-saved" aria-live="polite">
             <ng-container *ngIf="saving === kind"><i class="pi pi-spin pi-spinner"></i> שומר…</ng-container>
@@ -60,7 +67,7 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
           </span>
         </div>
         <app-table-setting-rows [items]="kind.items" [group]="group.key" [tools]="tools" (changed)="autosave(kind, $event)"></app-table-setting-rows>
-        <p class="ts-muted ts-empty" *ngIf="!kind.items.length">עדיין לא נבחרו כלים{{ kind.is_default ? ', ולכן הם לא נספרים באירועים' : '' }}.</p>
+        <p class="ts-muted ts-empty" *ngIf="!kind.items.length">עדיין לא נבחרו כלים{{ kind.is_default ? '' : '' }}.</p>
         <div class="ts-actions" *ngIf="!kind.is_default">
             <p-button label="לקבוע כברירת מחדל" icon="pi pi-star" size="small" [text]="true" severity="secondary" (onClick)="makeDefault(kind)"></p-button>
             <p-button *ngIf="confirmDelete !== kind" label="מחיקה" icon="pi pi-trash" size="small" [text]="true" severity="danger" (onClick)="confirmDelete = kind"></p-button>
@@ -91,27 +98,26 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
     .ts-chip.ts-warn { background: var(--warning-tint, #fff3cd); color: var(--warning-dark, #8a6d00); }
     .ts-muted { font-size: .85rem; color: var(--muted-foreground); }
     .ts-saved { font-size: .85rem; color: var(--success-dark, #1f7a3a); margin-inline-start: auto; }
-    .ts-defaults { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; padding: .7rem .9rem; margin-bottom: .6rem; border-radius: var(--radius-md); background: var(--primary-tint); }
-    .ts-defaults strong { flex-basis: 100%; }
-    .ts-defaults label { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; font-size: .9rem; }
-    .ts-defaults select { min-width: 12rem; }
+    .ts-defaults { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .6rem 1rem; padding: .7rem .9rem; margin-bottom: .6rem; border-radius: var(--radius-md); background: var(--primary-tint); }
+    .ts-defaults strong, .ts-defaults small { grid-column: 1 / -1; }
+    .ts-defaults small a { color: var(--primary-text); text-decoration: underline; }
+    .ts-defaults label { display: flex; flex-direction: column; gap: .25rem; font-weight: 600; font-size: .9rem; }
+    .ts-defaults select { width: 100%; }
     .ts-empty { margin: .6rem 0 0; }
     .ts-actions { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; margin-top: .35rem; }
     .ts-confirm { display: inline-flex; flex-wrap: wrap; gap: .35rem; align-items: center; font-size: .9rem; color: var(--danger-dark); }
   `]
 })
 export class TableSettingsEditorComponent implements OnInit, OnDestroy {
-  /** A menu of these kinds gets its set by itself; every other menu gets the default of the group. */
-  readonly profiles: { key: TableSettingProfile | null; label: string }[] = [
-    { key: null, label: 'רגיל' }, { key: 'sweet', label: 'שולחן מתוק' }, { key: 'shabbat', label: 'שבת' }];
-  readonly profileLabels: Record<TableSettingProfile, string> = { sweet: 'שולחן מתוק', shabbat: 'שבת' };
+  /** The calculation rows of Settings: a menu gets the set of the row it is linked to. */
+  rows: MenuCalculationRow[] = [];
   readonly groups: GroupView[] = [
     { key: 'disposable', title: 'עריכת שולחן בחד פעמי', icon: 'pi pi-users',
-      hint: 'לאירוע חד פעמי. בשולחן מתוק נספר רק חלק מהסועדים, לפי האחוז בנושא "שולחנות ומלצרים".' },
+      hint: 'לאירוע חד פעמי. בשולחן מתוק עורכים רק לחלק מהסועדים, לפי האחוז בנושא "שולחנות ומלצרים".' },
     { key: 'real', title: 'עריכת שולחן בכלים אמיתיים', icon: 'pi pi-users',
       hint: 'לאירוע עם כלים אמיתיים. אפשר לבחור גם כלי חד פעמי, למשל מפיות.' },
     { key: 'tray', title: 'חד פעמי ספייר לתפריט מגשים', icon: 'pi pi-box',
-      hint: 'בתפריט מגשים לא עורכים שולחן ללקוח. הכלים האלה רק עומדים בצד, והכמות היא לפי כל הסועדים באירוע. "לכל שולחן" נספר כאן לפי מספר הסועדים בשולחן שבהגדרות.' },
+      hint: 'בתפריט מגשים לא עורכים שולחן ללקוח. הכלים האלה רק עומדים בצד, לפי מספר הסועדים באירוע.' },
   ];
   kinds: TableSettingKind[] = [];
   tools: ApiTool[] = [];
@@ -126,16 +132,26 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
   constructor(
     private readonly api: ApiTableSettingService,
     private readonly toolService: ApiToolService,
+    private readonly calculations: ApiCalculationSettingsService,
     private readonly messages: MessageService,
     private readonly cdr: ChangeDetectorRef,
   ) {}
 
+  /** Settings keeps a subject that was opened, so rows added in another subject are read when coming back. */
+  @Input() set visible(visible: boolean) {
+    if (visible && this.loaded) this.calculations.load().pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ config }) => { this.setRows(config.menu_rows); this.cdr.markForCheck(); },
+      error: () => this.messages.add({ severity: 'warn', summary: 'סוגי התפריטים לא התעדכנו' }),
+    });
+  }
+
   ngOnInit(): void {
-    forkJoin({ kinds: this.api.list(), tools: this.toolService.getAllTools() })
+    forkJoin({ kinds: this.api.list(), tools: this.toolService.getAllTools(), calculations: this.calculations.load() })
       .pipe(takeUntil(this.destroy$))
       .subscribe({
-        next: ({ kinds, tools }) => {
+        next: ({ kinds, tools, calculations }) => {
           this.kinds = kinds;
+          this.setRows(calculations.config.menu_rows);
           this.tools = tools;
           this.loaded = true;
           this.cdr.markForCheck();
@@ -158,23 +174,43 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
     return this.kinds.filter(k => k.group === group);
   }
 
-  // ── which set each kind of menu gets ──
-  defaultOf(group: TableSettingGroup, profile: TableSettingProfile | null): TableSettingKind | undefined {
-    return this.kindsOf(group).find(kind => profile ? kind.default_profiles.includes(profile) : kind.is_default);
+  // ── which set each calculation row gets ──
+  readonly byKey = (_: number, row: MenuCalculationRow) => row.key;
+
+  /** A row that was deleted is no longer anybody's; the server forgot it too. */
+  private setRows(rows: MenuCalculationRow[]): void {
+    this.rows = rows;
+    const known = new Set(['sweet', 'shabbat', ...rows.map(row => row.key)]);
+    this.kinds.forEach(kind => kind.default_profiles = kind.default_profiles.filter(key => known.has(key)));
   }
 
-  setDefault(group: TableSettingGroup, profile: TableSettingProfile | null, id: number | null): void {
-    const present = this.defaultOf(group, profile);
+  rowsOf(kind: TableSettingKind): MenuCalculationRow[] {
+    return this.rows.filter(row => kind.default_profiles.includes(row.key));
+  }
+
+  /** What a row without a choice gets. */
+  inherited(group: TableSettingGroup, row: MenuCalculationRow): string {
+    if (this.rows.some(other => other.split_to === row.key)) return 'כמו בשבת שלא פוצלה';
+    return `ברירת המחדל: ${inheritedSetting(this.kindsOf(group), row)?.name ?? ''}`;
+  }
+
+  /** row null = the default of the group. */
+  defaultOf(group: TableSettingGroup, row: MenuCalculationRow | null): TableSettingKind | undefined {
+    return this.kindsOf(group).find(kind => row ? kind.default_profiles.includes(row.key) : kind.is_default);
+  }
+
+  setDefault(group: TableSettingGroup, row: MenuCalculationRow | null, id: number | null): void {
+    const present = this.defaultOf(group, row);
     const kind = this.kinds.find(row => row.id === id);
     if (present?.id === id || (!kind && !present)) return;
-    if (!profile) { this.makeDefault(kind!); return; }
+    if (!row) { this.makeDefault(kind!); return; }
     const target = kind || present!;
-    const profiles = kind ? [...kind.default_profiles, profile] : present!.default_profiles.filter(key => key !== profile);
+    const profiles = kind ? [...kind.default_profiles, row.key] : present!.default_profiles.filter(key => key !== row.key);
     this.api.update(target.id, { default_profiles: profiles }).pipe(takeUntil(this.destroy$)).subscribe({
       next: () => {
-        this.kindsOf(group).forEach(row => row.default_profiles = row.default_profiles.filter(key => key !== profile));
+        this.kindsOf(group).forEach(set => set.default_profiles = set.default_profiles.filter(key => key !== row.key));
         if (kind) kind.default_profiles = profiles;
-        this.messages.add({ severity: 'success', summary: `ברירת המחדל ל${this.profileLabels[profile]}: ${kind?.name || 'כמו ברגיל'}` });
+        this.messages.add({ severity: 'success', summary: `${row.name}: ${kind?.name || this.inherited(group, row)}` });
         this.cdr.markForCheck();
       },
       error: err => this.failed(err, 'ברירת המחדל לא השתנתה'),

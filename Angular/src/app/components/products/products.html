@@ -304,12 +304,12 @@
                     </div>
 
                     <div class="form-field">
-                        <label for="drinkType" class="field-label">סוג שתייה לחישוב אירועים</label>
+                        <label for="drinkType" class="field-label">סוג שתייה</label>
                         <p-select inputId="drinkType" [options]="drinkTypes" optionLabel="label" optionValue="value"
                             [(ngModel)]="product.drinkType" (ngModelChange)="onDrinkTypeChange()"
                             appendTo="body" styleClass="field-select w-full"></p-select>
                     </div>
-                    <small *ngIf="product.drinkType" class="field-hint full-width">מוצר אחד לכל סוג. הכמות במלאי היא מספר בקבוקים; מיץ כולל את כל הטעמים יחד. להוספת מלאי יש לעדכן את המוצר הקיים.</small>
+                    <small *ngIf="product.drinkType" class="field-hint full-width">הכמות במלאי היא מספר הבקבוקים. מיץ כולל את כל הטעמים יחד.</small>
 
                     <div class="form-field">
                         <label for="brand" class="field-label">מותג</label>

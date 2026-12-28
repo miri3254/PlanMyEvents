@@ -78,7 +78,7 @@ class BackupService:
     def create_backup(self) -> dict:
         db_path = self._get_db_path()
         if not db_path.exists():
-            return {"success": False, "message": "קובץ מסד נתונים לא נמצא"}
+            return {"success": False, "message": "קובץ הנתונים לא נמצא"}
 
         # Create backup directory
         backup_dir = db_path.parent / "backups"
@@ -220,7 +220,7 @@ class BackupService:
         db_path = self._get_db_path()
         if not db_path.exists():
             from fastapi import HTTPException
-            raise HTTPException(status_code=404, detail="קובץ מסד נתונים לא נמצא")
+            raise HTTPException(status_code=404, detail="קובץ הנתונים לא נמצא")
 
         # A finished copy is sent and not the live file: a change that is saved during the download, or that
         # still waits in the -wal file, would otherwise make a damaged or incomplete backup.

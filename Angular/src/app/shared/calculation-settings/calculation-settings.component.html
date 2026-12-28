@@ -9,13 +9,12 @@
         <h3>שולחנות</h3>
         <div class="cs-sentence">שולחן אחד לכל <input type="number" min="1" step="any" [(ngModel)]="c.tables.guests_per_table" (ngModelChange)="changed()" aria-label="סועדים לשולחן"> סועדים.
           בשולחן מתוק עורכים מקומות לסועדים: <input type="number" min="1" max="100" step="any" [ngModel]="percent(c.tables.sweet_share)" (ngModelChange)="c.tables.sweet_share = share($event); changed()" aria-label="אחוז הערוכים בשולחן מתוק">% מהם.</div>
-        <p class="cs-hint">לפי המספר הזה נספרים גם כלי ההגשה המרכזיים (כלי אחד לכל שולחן) והקערות של התוספות לסלט.</p>
+        <p class="cs-hint">לפי מספר השולחנות יוצאים גם כלי ההגשה למרכז השולחן והקערות של התוספות לסלט.</p>
       </section>
 
       <section class="cs-card">
         <h3>מלצרים</h3>
-        <p class="cs-hint">כמה מלצרים לכל קבוצת סועדים. למשל 2 מלצרים לכל 50 סועדים: ל־120 סועדים יוצאות 3 קבוצות, ולכן 6 מלצרים. קבוצה חלקית מתעגלת לפי הנושא "עיגולים".
-          כל שורה חלה על התפריטים שמקושרים אליה. תפריט בלי קישור מחושב לפי שורת ברירת המחדל. באירוע עצמו אפשר להקליד מספר אחר.</p>
+        <p class="cs-hint">כמה מלצרים לכל קבוצת סועדים. למשל 2 מלצרים לכל 50 סועדים: ל־120 סועדים יוצאות 3 קבוצות, ולכן 6 מלצרים. באירוע עצמו אפשר להקליד מספר אחר.</p>
         <div class="cs-table waiters">
           <div class="cs-row cs-head"><span>שורת חישוב והתפריטים שלה</span><span>קבוצה של כמה סועדים</span><span>מלצרים לקבוצה, חד פעמי</span><span>מלצרים לקבוצה, כלים אמיתיים</span></div>
           <div class="cs-row" *ngFor="let row of c.menu_rows; trackBy: trackByItem">
@@ -26,7 +25,7 @@
             <input type="number" min="0" step="any" [(ngModel)]="c.waiters[row.key].real" (ngModelChange)="changed()" [attr.aria-label]="'מלצרים בכלים אמיתיים, ' + row.name">
           </div>
         </div>
-        <p class="cs-hint">שורה חדשה מוסיפים בנושא "שתייה, לחמניות ומפות".</p>
+        <p class="cs-hint">להוספת שורה לתפריטים אחרים: בנושא "שתייה, לחמניות ומפות".</p>
       </section>
     </ng-container>
 
@@ -35,12 +34,12 @@
       <section class="cs-card">
         <h3>שולחן מתוק</h3>
         <div class="cs-sentence">לחשב לכל אדם <input type="number" min="0.1" max="50" step="any" [(ngModel)]="c.portions.sweet" (ngModelChange)="changed()" aria-label="מנות לאדם בשולחן מתוק"> מנות.</div>
-        <p class="cs-hint">הכמויות ברשימה של "שולחן מתוק" בנויות ל־3 מנות לאדם: אחת ראשונה ושתיים אחרונות. מספר אחר כאן מגדיל או מקטין את כולן באותו יחס, וגם את העלות. כמות שנקבעה בתפריט או הוזנה באירוע לא משתנה.</p>
+        <p class="cs-hint">הרגיל הוא 3 מנות לאדם: אחת ראשונה ושתיים אחרונות. מספר גדול יותר מגדיל את הכמויות של כל המנות באירוע, ומספר קטן יותר מקטין אותן.</p>
       </section>
       <section class="cs-card">
         <h3>תפריט מגשים</h3>
         <div class="cs-sentence">לחשב לכל אדם <input type="number" min="0" max="50" step="any" [(ngModel)]="c.portions.tray" (ngModelChange)="changed()" aria-label="מנות לאדם בתפריט מגשים"> מנות. 0 אומר בלי חישוב.</div>
-        <p class="cs-hint">המנות מתחלקות שווה בין כל המנות שנבחרו באירוע. מנה היא יחידה אחת מתוך המגש, וכשמוגדר בתפריט כמה יחידות יש במגש, מוצע גם מספר המגשים. אחרי שבוחרים באירוע מספר מגשים למנה, הכמות שלה היא לפי המגשים שנבחרו.</p>
+        <p class="cs-hint">מנה היא יחידה אחת מתוך המגש. הכמות מתחלקת שווה בין המנות שנבחרו לאירוע, ובאירוע אפשר לבחור כמה מגשים יוצאים מכל מנה.</p>
       </section>
       <p class="cs-hint">בכל אירוע אפשר לשנות את המספר רק לאותו אירוע, בלשונית "חישובי כמויות" או בבחירת המנות.</p>
     </ng-container>
@@ -49,8 +48,8 @@
     <ng-container *ngIf="tab === 'rounding'">
       <section class="cs-card">
         <h3>מה עושים כשיוצא חלק של יחידה</h3>
-        <p class="cs-hint">למשל 12.4 לחמניות: למעלה זה 13, למספר הקרוב זה 12. העיגול של כל משקה נקבע בשורה שלו, בנושא "שתייה, לחמניות ומפות". </p>
-        <p class="cs-hint">תמיד למעלה, בלי אפשרות לשנות: שולחנות, מקומות ערוכים, כלים, קינוחים, ציוד קבוע וחבילות לקנייה, כדי שלא יחסר. כמות שהוזנה ביד באירוע לא מתעגלת.</p>
+        <p class="cs-hint">למשל 12.4 לחמניות: למעלה זה 13, למספר הקרוב זה 12. את העיגול של השתייה קובעים ליד כל משקה, בנושא "שתייה, לחמניות ומפות".</p>
+        <p class="cs-hint">שולחנות, כלים, קינוחים, ציוד קבוע וחבילות לקנייה מתעגלים תמיד למעלה, כדי שלא יחסר.</p>
         <div class="cs-table rounding">
           <div class="cs-row cs-head"><span>מה מעגלים</span><span>איך</span></div>
           <div class="cs-row" *ngFor="let row of roundingRows">
@@ -87,7 +86,7 @@
       <section class="cs-card">
         <h3>שינוי מספר הסועדים</h3>
         <div class="cs-sentence">להזהיר כשמשנים את מספר הסועדים <input type="number" min="0" max="365" step="1" [(ngModel)]="c.events.guest_change_days" (ngModelChange)="changed()" aria-label="ימים לפני האירוע"> ימים או פחות לפני האירוע.</div>
-        <p class="cs-hint">מספר ימים שלם. האזהרה מופיעה אחרי ששומרים אירוע עם מספר סועדים אחר, והיא לא חוסמת את השינוי. 0 מבטל אותה.</p>
+        <p class="cs-hint">זו תזכורת בלבד, ואפשר לשנות בכל זאת. 0 אומר בלי אזהרה.</p>
       </section>
     </ng-container>
 
@@ -96,7 +95,7 @@
       <section class="cs-card">
         <h3>רשימת קניות</h3>
         <div class="cs-sentence">להוסיף לכל כמות ברשימת הקניות רזרבה של <input type="number" min="0" max="500" step="any" [(ngModel)]="c.shopping.reserve_percent" (ngModelChange)="changed()" aria-label="אחוז רזרבה">%.</div>
-        <p class="cs-hint">באחוזים מהכמות שהאירוע צריך. למשל 10% על 200 לחמניות: לקנות 220, פחות מה שכבר יש במלאי. 0 אומר בלי רזרבה, כמו בקובץ של הלקוח. הרזרבה משפיעה רק על כמה לקנות, לא על מה שיורד מהמלאי.</p>
+        <p class="cs-hint">כמה לקנות מעבר למה שהאירוע צריך, באחוזים. למשל 10%: במקום 200 לחמניות קונים 220, פחות מה שכבר יש במלאי. 0 אומר בלי רזרבה.</p>
       </section>
     </ng-container>
 
@@ -106,7 +105,7 @@
         <h3>מסך הבית</h3>
         <div class="cs-sentence">אירועים קרובים: <input type="number" min="1" max="365" step="1" [(ngModel)]="c.general.upcoming_days" (ngModelChange)="changed()" aria-label="ימים קדימה במסך הבית"> הימים הבאים.</div>
         <div class="cs-sentence">גרף ההכנסות: <input type="number" min="1" max="24" step="1" [(ngModel)]="c.general.trend_months" (ngModelChange)="changed()" aria-label="חודשים בגרף ההכנסות"> החודשים האחרונים.</div>
-        <p class="cs-hint">מספרים שלמים, של ימים ושל חודשים. הם משנים רק מה מוצג במסך הבית ובדוחות, ולא את האירועים.</p>
+        <p class="cs-hint">כמה ימים קדימה וכמה חודשים אחורה מוצגים במסך הבית.</p>
       </section>
 
       <section class="cs-card">
@@ -119,12 +118,9 @@
     <!-- שתייה, לחמניות ומפות -->
     <ng-container *ngIf="tab === 'drinks'">
       <section class="cs-card">
-        <h3>איך זה עובד</h3>
-        <p class="cs-hint">כל שורת חישוב מקושרת לתפריטים שבוחרים בה. אירוע עם תפריט כזה מחושב לפי המספרים של השורה: שתייה, לחמניות, מפות, מציות ומלצרים.
-          שורה אחת היא ברירת המחדל, וכל תפריט שלא קושר לשום שורה, גם תפריט חדש, מחושב לפיה. תפריט מקושר לשורה אחת בלבד, ואפשר לבחור אותה גם במסך התפריטים.</p>
-        <p class="cs-hint">"סוג האירוע" קובע מה שלא מופיע כאן במספרים: בשולחן מתוק נערכים מקומות רק לחלק מהסועדים והמנות מחושבות לפי הנושא "שולחן מתוק", ולפי הסוג נבחרים גם סט העריכה והפריטים הקבועים.
-          בתפריט מגשים מספר המפות קבוע, והשאר מחושב לפי השורה.</p>
-        <p class="cs-hint" *ngIf="unlinkedMenus.length">כרגע לפי ברירת המחדל, "{{ defaultRowName }}": {{ unlinkedMenus }}.</p>
+        <h3>כמויות לפי תפריט</h3>
+        <p class="cs-hint">לכל שורה בוחרים תפריטים, וקובעים כמה שתייה, לחמניות, מפות ומציות יוצאות בהם. תפריט שלא נבחר בשום שורה מקבל את הכמויות של שורת ברירת המחדל.</p>
+        <p class="cs-hint" *ngIf="unlinkedMenus.length">תפריטים שמקבלים עכשיו את הכמויות של "{{ defaultRowName }}": {{ unlinkedMenus }}.</p>
       </section>
 
       <section class="cs-card" *ngFor="let row of c.menu_rows; trackBy: trackByItem">
@@ -139,7 +135,7 @@
         </div>
         <ng-container *ngTemplateOutlet="linkBox; context: { $implicit: row }"></ng-container>
 
-        <h4>שתייה <small>כמה סועדים מספיק להם בקבוק אחד. למשל 9 אומר בקבוק לכל 9 סועדים. 0 אומר שהמשקה לא מחושב.</small></h4>
+        <h4>שתייה <small>לכמה סועדים מספיק בקבוק אחד. למשל 9: בקבוק לכל 9 סועדים. 0: המשקה לא יוצא.</small></h4>
         <div class="cs-fields">
           <label *ngFor="let item of c.drinks.items; trackBy: trackByItem"><span>{{ item.name || 'משקה בלי שם' }}</span>
             <input type="number" min="0" step="any" [(ngModel)]="item.portions_per_bottle[row.key]" (ngModelChange)="changed()" [attr.aria-label]="item.name + ', ' + row.name"><small>סועדים לבקבוק</small></label>
@@ -157,20 +153,20 @@
 
       <section class="cs-card">
         <h3>המשקאות והמוצרים במלאי</h3>
-        <p class="cs-hint">הרשימה הזו משותפת לכל השורות. המוצר שבוחרים הוא זה שיורד מהמלאי ונכנס לרשימת הקניות. משקה ולחמניות צריכים מוצר שנספר ביחידות, ומציות מוצר שנספר בחבילות.
-          "עיגול" קובע מה עושים עם חלק של בקבוק: 12.4 למעלה זה 13, למטה זה 12.</p>
+        <p class="cs-hint">בוחרים איזה מוצר יורד מהמלאי ונכנס לרשימת הקניות. שתייה ולחמניות נספרות ביחידות, ומציות בחבילות.
+          עיגול של חלק מבקבוק: 12.4 למעלה זה 13, למטה זה 12.</p>
         <div class="cs-table drinks">
           <div class="cs-row cs-head"><span>משקה</span><span>עיגול</span><span>מוצר במלאי</span><span></span></div>
           <div class="cs-row" *ngFor="let item of c.drinks.items; let i = index">
             <input type="text" maxlength="100" [(ngModel)]="item.name" (ngModelChange)="changed()" aria-label="שם המשקה">
             <select [(ngModel)]="item.round" (ngModelChange)="changed()" [attr.aria-label]="'עיגול ' + item.name"><option value="up">למעלה</option><option value="down">למטה</option></select>
-            <select [(ngModel)]="item.product_id" (ngModelChange)="changed()" [attr.aria-label]="'מוצר במלאי ' + item.name"><option [ngValue]="null">לא נבחר: לפי סוג השתייה של המוצר, או מוצר באותו שם</option>
+            <select [(ngModel)]="item.product_id" (ngModelChange)="changed()" [attr.aria-label]="'מוצר במלאי ' + item.name"><option [ngValue]="null">אוטומטי, לפי השם</option>
               <option *ngFor="let product of products" [ngValue]="product.id">{{ product.name }}</option></select>
             <button type="button" class="cs-remove" (click)="remove(c.drinks.items, i)" [attr.aria-label]="'מחיקת ' + item.name"><i class="pi pi-trash"></i></button>
           </div>
           <div class="cs-row" *ngFor="let bread of breads">
             <strong>{{ bread.label }}</strong><small>בנושא "עיגולים"</small>
-            <select [(ngModel)]="bread.rule(c).product_id" (ngModelChange)="changed()" [attr.aria-label]="'מוצר במלאי ' + bread.label"><option [ngValue]="null">לא נבחר: מוצר בשם "{{ bread.label }}"</option>
+            <select [(ngModel)]="bread.rule(c).product_id" (ngModelChange)="changed()" [attr.aria-label]="'מוצר במלאי ' + bread.label"><option [ngValue]="null">אוטומטי, לפי השם</option>
               <option *ngFor="let product of products" [ngValue]="product.id">{{ product.name }}</option></select><span></span>
           </div>
         </div>
@@ -180,15 +176,19 @@
       <section class="cs-card">
         <h3>ספייר למפות</h3>
         <div class="cs-sentence">מפה אחת נוספת לכל <input type="number" min="0" step="any" [(ngModel)]="c.tablecloths.spare_per" (ngModelChange)="changed()" aria-label="ספייר למפות"> מפות, בכל השורות. 0 אומר בלי ספייר.</div>
-        <p class="cs-hint">למשל 6: ל־13 מפות מתווספות 3. חלק של מפה תמיד מתעגל למעלה. באירוע מגשים אין ספייר, ומספר המפות קבוע ונקבע למטה.</p>
+        <p class="cs-hint">למשל 6: ל־13 מפות מתווספות 3. לאירוע מגשים לא מתווסף ספייר.</p>
       </section>
+    </ng-container>
+
+    <!-- דף המלצר -->
+    <ng-container *ngIf="tab === 'waiter'">
       <section class="cs-card">
-        <h3>לחמניות, מציות וכלים מרכזיים בדף המלצר</h3>
-        <p class="cs-hint">הכלים וההוראות של כל מנה נקבעים במנה עצמה, במסך המנות.</p>
+        <h3>הגשת לחמניות ומציות</h3>
+        <p class="cs-hint">מה שכתוב כאן מודפס בדף המלצר של כל אירוע.</p>
         <div class="cs-item cs-item-main">
-          <label class="wide"><span>הכלי של הלחמניות</span><input type="text" maxlength="300" [(ngModel)]="c.serving_texts.rolls_vessel" (ngModelChange)="changed()"></label>
-          <label class="wide"><span>הכלי של המציות</span><input type="text" maxlength="300" [(ngModel)]="c.serving_texts.crackers_vessel" (ngModelChange)="changed()"></label>
-          <label class="wide"><span>ההסבר על כלים מרכזיים</span><input type="text" maxlength="300" [(ngModel)]="c.serving_texts.central_rule" (ngModelChange)="changed()"></label>
+          <label class="wide"><span>לחמניות מגישים ב</span><input type="text" maxlength="300" [(ngModel)]="c.serving_texts.rolls_vessel" (ngModelChange)="changed()"></label>
+          <label class="wide"><span>מציות מגישים ב</span><input type="text" maxlength="300" [(ngModel)]="c.serving_texts.crackers_vessel" (ngModelChange)="changed()"></label>
+          <label class="wide"><span>הנחיה למלצר על כלי ההגשה במרכז השולחן</span><input type="text" maxlength="300" [(ngModel)]="c.serving_texts.central_rule" (ngModelChange)="changed()"></label>
         </div>
       </section>
     </ng-container>
@@ -196,20 +196,17 @@
     <!-- שולחן מתוק -->
     <ng-container *ngIf="tab === 'sweet'">
       <section class="cs-card">
-        <h3>איך מחושבת הכמות בשולחן מתוק</h3>
-        <p class="cs-hint">באירוע של שולחן מתוק לא כל סועד מקבל מכל מנה. כאן קובעים כמה יחידות להזמין מכל סוג: יחידה אחת לכל כמה סועדים.
-          למשל, 3 ב־120 סועדים הם 120 חלקי 3, כלומר 40 יחידות. 0 אומר שהכמות לא מחושבת, ומזינים אותה באירוע.</p>
+        <h3>כמה מכינים לשולחן מתוק</h3>
+        <p class="cs-hint">לכל סוג מנה קובעים יחידה אחת לכל כמה סועדים. למשל 3: באירוע של 120 סועדים יוצאות 40 יחידות. 0 אומר שמקלידים את הכמות בכל אירוע.</p>
         <ul class="cs-list">
-          <li><strong>מה קובע:</strong> כמות שהוזנה באירוע. אם אין, הכמות שנקבעה בתפריט, למנה או לקטגוריה. אם גם זו אין, המספר שכאן.</li>
-          <li><strong>שתי מנות מאותו סוג באותו אירוע</strong> מתחלקות בכמות: ב־120 סועדים, שני סוגי צ'ולנט הם 20 ו־20.</li>
-          <li><strong>המספרים בנויים ל־3 מנות לאדם.</strong> מספר אחר, בנושא "מנות לאדם" או באירוע עצמו, מגדיל או מקטין את כולם באותו יחס.</li>
-          <li><strong>לתפריט מסוים</strong> קובעים כמות אחרת במסך התפריטים, בעריכה של המנה בתפריט.</li>
+          <li><strong>שתי מנות מאותו סוג</strong> מתחלקות בכמות: ב־120 סועדים, שני סוגי צ'ולנט הם 20 ו־20.</li>
+          <li><strong>כמות אחרת</strong> לתפריט מסוים קובעים במסך התפריטים, ולאירוע מסוים באירוע עצמו.</li>
         </ul>
       </section>
 
       <section class="cs-card">
         <h3>סוגי המנות והכמות לכל סוג</h3>
-        <p class="cs-hint">בכל סוג בוחרים את המנות שלו מרשימת המנות. מנה יכולה להיות בסוג אחד בלבד. מנה חדשה ששמה מתאים לאחד הסוגים המקוריים מצטרפת אליו לבד, ואפשר להוציא אותה.</p>
+        <p class="cs-hint">לכל סוג בוחרים את המנות שלו. כל מנה שייכת לסוג אחד.</p>
         <p class="cs-warn" *ngIf="usageFailed" role="alert">רשימת המנות לא נטענה. <button type="button" class="cs-link" (click)="load()">לנסות שוב</button></p>
         <div class="cs-item" *ngFor="let item of c.sweet_dishes; let i = index">
           <div class="cs-item-main">
@@ -224,17 +221,11 @@
               placeholder="הוספת מנה" emptyMessage="כל המנות כבר בסוגים" emptyFilterMessage="אין מנה פנויה בשם הזה" [ariaLabel]="'הוספת מנה ל' + item.name"
               (onChange)="addDishTo(item, $event.value); picker.clear()"></p-select>
           </div>
-          <small *ngIf="!item.dish_ids.length">לא נבחרו מנות, ולכן השורה לא משפיעה על שום אירוע.</small>
-          <small *ngIf="item.portions_per_unit === 0 && item.dish_ids.length">0: הכמות לא מחושבת, ומזינים אותה בכל אירוע.</small>
-          <small *ngIf="menuAmounts(item) as own">בתפריט נקבעה כמות אחרת, והיא הקובעת: {{ own }}.</small>
+          <small *ngIf="!item.dish_ids.length">עוד לא נבחרו מנות לסוג הזה.</small>
+          <small *ngIf="item.portions_per_unit === 0 && item.dish_ids.length">את הכמות מקלידים בכל אירוע.</small>
+          <small *ngIf="menuAmounts(item) as own">כמות אחרת בתפריט: {{ own }}.</small>
         </div>
         <p-button label="הוספת סוג מנה" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addSweetDish()"></p-button>
-      </section>
-
-      <section class="cs-card" *ngIf="sweetWithoutRow.length">
-        <h3>מנות בתפריטי שולחן מתוק שלא בשום סוג</h3>
-        <p class="cs-hint">הכמות שלהן היא מספר הסועדים חלקי "לכמה סועדים מספיקה" שבכרטיס המנה, אלא אם נקבעה כמות בתפריט או באירוע. כך נכון לסלטים. אם אחת מהן מוזמנת ביחידות, מוסיפים אותה לסוג למעלה.</p>
-        <div class="cs-dishes"><span class="cs-chip" *ngFor="let dish of sweetWithoutRow">{{ dish.name }}</span></div>
       </section>
     </ng-container>
 
@@ -242,16 +233,16 @@
     <ng-container *ngIf="tab === 'garnish'">
       <section class="cs-card">
         <h3>תוספות, רטבים וסלטים</h3>
-        <p class="cs-hint">כל שורה היא חישוב: כמה מכינים, ולכל כמה סועדים. למשל 60 גרם לכל 8 סועדים, באירוע של 80 סועדים, זה 600 גרם.
-          החישוב נכנס לאירוע דרך המנה: בכרטיס המנה, בלשונית "כמויות תוספות וסלטים", בוחרים אותו מהרשימה. מספר או מוצר ששינו במנה עצמה נשארים שלה.</p>
-        <p class="cs-hint">"מוצר במלאי" הוא מה שיורד מהמלאי ונכנס לרשימת הקניות. "אחוז מהסועדים": 100 אומר לכולם, 50 אומר לחצי מהם. בשולחן מתוק מחושב רק החלק שעורכים לו מקום.</p>
-        <p class="cs-unlinked" *ngIf="unlinkedGarnishes as count"><i class="pi pi-link" aria-hidden="true"></i> {{ count === 1 ? 'חישוב אחד עוד לא מקושר' : count + ' חישובים עוד לא מקושרים' }} למוצר. הם יורדים מהמלאי רק במנות שנבחר בהן מוצר.</p>
+        <p class="cs-hint">כמה מכינים מכל תוספת, ולכל כמה סועדים. למשל 60 גרם לכל 8 סועדים: באירוע של 80 סועדים יוצאים 600 גרם.
+          את התוספת מצרפים למנה בכרטיס המנה, בלשונית "כמויות תוספות וסלטים".</p>
+        <p class="cs-hint">"מוצר במלאי" הוא המוצר שיורד מהמלאי ונכנס לרשימת הקניות. "אחוז מהסועדים": 100 אומר לכולם, 50 אומר לחצי מהם.</p>
+        <p class="cs-unlinked" *ngIf="unlinkedGarnishes as count"><i class="pi pi-link" aria-hidden="true"></i> {{ count === 1 ? 'לתוספת אחת עוד לא נבחר מוצר' : 'ל־' + count + ' תוספות עוד לא נבחר מוצר' }} מהמלאי. בלי מוצר הכמות לא יורדת מהמלאי.</p>
         <div class="cs-table garnish">
-          <div class="cs-row cs-head"><span>שם החישוב</span><span>מוצר במלאי</span><span>כמות</span><span>יחידה</span><span>לכל כמה סועדים</span><span>קבוצה</span><span>אחוז מהסועדים</span><span></span></div>
+          <div class="cs-row cs-head"><span>שם התוספת</span><span>מוצר במלאי</span><span>כמות</span><span>יחידה</span><span>לכל כמה סועדים</span><span>קבוצה</span><span>אחוז מהסועדים</span><span></span></div>
           <div class="cs-row" *ngFor="let item of c.garnishes; let i = index">
             <input type="text" maxlength="150" [(ngModel)]="item.name" (ngModelChange)="changed()" aria-label="שם התוספת">
             <span class="cs-pick"><p-select [options]="products" optionLabel="name" optionValue="id" [(ngModel)]="item.product_id" (ngModelChange)="garnishLinked(item)"
-              [filter]="true" filterBy="name" [showClear]="true" placeholder="לא מקושר" emptyFilterMessage="לא נמצא מוצר" emptyMessage="אין עדיין מוצרים" appendTo="body" [ariaLabel]="'מוצר במלאי ' + item.name"></p-select>
+              [filter]="true" filterBy="name" [showClear]="true" placeholder="בחירת מוצר" emptyFilterMessage="לא נמצא מוצר" emptyMessage="אין עדיין מוצרים" appendTo="body" [ariaLabel]="'מוצר במלאי ' + item.name"></p-select>
               <small class="cs-warn" *ngIf="unitProblem(item) as problem">{{ problem }}</small></span>
             <input type="number" min="0" step="any" [(ngModel)]="item.factor" (ngModelChange)="changed()" [attr.aria-label]="'כמות ' + item.name">
             <input type="text" maxlength="30" [(ngModel)]="item.unit" (ngModelChange)="changed()" [attr.aria-label]="'יחידה ' + item.name" list="cs-units">
@@ -265,15 +256,15 @@
       </section>
       <section class="cs-card">
         <h3>בשר</h3>
-        <p class="cs-hint">לכמה סועדים מספיקה יחידה אחת של בשר. למשל 20 בבשר לצ'ולנט: ב־90 סועדים, 90 חלקי 20 הם 4.5 ק"ג. ק"ג נשאר עם שבר, ויחידות שסופרים (חצאי חזות) מתעגלות לשלמות.</p>
-        <p class="cs-hint">הסוג משפיע רק על מנה שבחרו בה אותו: בכרטיס המנה, בלשונית "כמויות תוספות וסלטים", מוסיפים חישוב מסוג "בשר" ובוחרים סוג בשר ומוצר מהמלאי. באירוע עם המנה הזאת הכמות נכנסת לחישוב, לרשימת הקניות ולמלאי. ברשימה כאן רואים אילו מנות משתמשות בכל סוג.</p>
+        <p class="cs-hint">לכמה סועדים מספיק ק"ג אחד, או יחידה אחת. למשל 20 בבשר לצ'ולנט: ל־90 סועדים צריך 4.5 ק"ג.</p>
+        <p class="cs-hint">את סוג הבשר בוחרים בכרטיס המנה, בלשונית "כמויות תוספות וסלטים".</p>
         <div class="cs-table meat">
           <div class="cs-row cs-head"><span>סוג הבשר</span><span>יחידה אחת לכל כמה סועדים</span><span>היחידה</span><span>המנות שמשתמשות בו</span><span></span></div>
           <div class="cs-row" *ngFor="let row of c.meat; let i = index">
             <input type="text" maxlength="150" [(ngModel)]="row.name" (ngModelChange)="changed()" aria-label="סוג הבשר">
             <input type="number" min="0" step="any" [(ngModel)]="row.portions_per_unit" (ngModelChange)="changed()" [attr.aria-label]="'סועדים ליחידה, ' + row.name">
             <input type="text" maxlength="30" [(ngModel)]="row.unit" (ngModelChange)="changed()" [attr.aria-label]="'יחידה ' + row.name" list="cs-units">
-            <span class="cs-used">{{ usageFailed ? 'הרשימה לא נטענה' : meatDishes(row.key) || 'אף מנה. לא משפיע כרגע' }}</span>
+            <span class="cs-used">{{ usageFailed ? 'הרשימה לא נטענה' : meatDishes(row.key) || 'עוד לא נבחר באף מנה' }}</span>
             <button type="button" class="cs-remove" (click)="remove(c.meat, i)" [attr.aria-label]="'מחיקת ' + row.name"><i class="pi pi-trash"></i></button>
           </div>
         </div>
@@ -286,8 +277,8 @@
       <section class="cs-card" *ngFor="let group of fixedGroups">
         <h3>{{ group.label }}</h3>
         <p class="cs-hint">{{ group.hint }}</p>
-        <p class="cs-unlinked" *ngIf="unlinkedOf(group.key) as count"><i class="pi pi-link" aria-hidden="true"></i> {{ count === 1 ? 'פריט אחד עוד לא מקושר' : count + ' פריטים עוד לא מקושרים' }}
-          למלאי. הכמות מופיעה בדפים, אבל לא יורדת מהמלאי. אפשר לבחור מהרשימה, או להוסיף למלאי בלחיצה.</p>
+        <p class="cs-unlinked" *ngIf="unlinkedOf(group.key) as count"><i class="pi pi-link" aria-hidden="true"></i> {{ count === 1 ? 'לפריט אחד עוד לא נבחר מוצר או כלי' : 'ל־' + count + ' פריטים עוד לא נבחר מוצר או כלי' }} מהמלאי.
+          הכמות מופיעה בדפים, אבל לא יורדת מהמלאי. אפשר לבחור מהרשימה, או להוסיף למלאי בלחיצה.</p>
         <div class="cs-item" *ngFor="let item of itemsOf(group.key); trackBy: trackByItem">
           <div class="cs-item-main">
             <label class="wide cs-pick"><span>מוצר או כלי מהמלאי</span>
@@ -301,7 +292,7 @@
             <button type="button" class="cs-remove" (click)="removeFixed(item)" [attr.aria-label]="'מחיקת ' + item.name"><i class="pi pi-trash"></i></button>
           </div>
           <p class="cs-item-note">
-            <ng-container *ngIf="!linkOf(item) && item.name"><strong>{{ item.name }}</strong> <span class="cs-warn">לא מקושר למלאי</span>
+            <ng-container *ngIf="!linkOf(item) && item.name"><strong>{{ item.name }}</strong> <span class="cs-warn">עוד לא נבחר מהמלאי</span>
               <button type="button" class="cs-link" [disabled]="creating" (click)="createInStock(item)">הוספה {{ item.group === 'extras' ? 'למוצרים' : 'לכלים' }}</button> · </ng-container>
             {{ describe(item) }}<span class="cs-warn" *ngIf="unitProblem(item) as problem"> · {{ problem }}</span></p>
           <div class="cs-item-more" *ngIf="open.has(item)">
@@ -314,7 +305,7 @@
               <p-multiselect [options]="dishes" optionLabel="name" optionValue="id" [(ngModel)]="item.dish_ids" (ngModelChange)="changed()" [filter]="true" filterBy="name"
                 [placeholder]="item.keywords ? 'אפשר לבחור מנות' : 'בכל אירוע'" emptyMessage="אין עדיין מנות" emptyFilterMessage="לא נמצאה מנה" [maxSelectedLabels]="2" selectedItemsLabel="{0} מנות" appendTo="body" ariaLabel="רק כשמגישים אחת מהמנות"></p-multiselect></label>
             <p class="cs-words" *ngIf="item.keywords">יוצא גם עם כל מנה ששמה כולל: <strong>{{ item.keywords }}</strong>
-              <button type="button" class="cs-link" (click)="item.keywords = ''; changed()">ביטול הזיהוי לפי שם</button></p>
+              <button type="button" class="cs-link" (click)="item.keywords = ''; changed()">ביטול</button></p>
             <label class="wide"><span>הערה בדפים</span><input type="text" maxlength="300" [(ngModel)]="item.notes" (ngModelChange)="changed()"></label>
           </div>
         </div>
@@ -328,13 +319,13 @@
     <!-- the menus of one calculation row -->
     <ng-template #linkBox let-row>
       <div class="cs-links">
-        <span class="cs-links-title">תפריטים מקושרים:</span>
+        <span class="cs-links-title">תפריטים:</span>
         <span class="cs-chip" *ngFor="let menu of menusOf(row)">{{ menu.name }}
           <button type="button" (click)="link(menu, '')" [attr.aria-label]="'ביטול הקישור של ' + menu.name + ' לשורה ' + row.name"><i class="pi pi-times"></i></button></span>
-        <span class="cs-muted" *ngIf="row.key === c.default_row">{{ menusOf(row).length ? 'וגם' : '' }} כל תפריט שלא קושר לשורה אחרת</span>
+        <span class="cs-muted" *ngIf="row.key === c.default_row">{{ menusOf(row).length ? 'וגם' : '' }} כל תפריט שלא נבחר בשורה אחרת</span>
         <span class="cs-muted" *ngIf="row.key !== c.default_row && !menusOf(row).length">{{ emptyNote(row) }}</span>
         <select #picker (change)="pick(picker, row)" [attr.aria-label]="'קישור תפריט לשורה ' + row.name">
-          <option value="">+ קישור תפריט</option>
+          <option value="">+ הוספת תפריט</option>
           <option *ngFor="let menu of menusOutside(row)" [value]="menu.id">{{ menu.name }}{{ placeOf(menu) }}</option></select>
       </div>
     </ng-template>
@@ -343,13 +334,13 @@
     <datalist id="cs-groups"><option *ngFor="let name of garnishGroups" [value]="name"></option></datalist>
 
     <div class="cs-save" *ngIf="dirty; else saved">
-      <span class="cs-dirty">יש שינויים שלא נשמרו. השמירה תעדכן את כל הטיוטות. אירוע מאושר נשאר עם המספרים שאושרו בו.</span>
+      <span class="cs-dirty">יש שינויים שלא נשמרו. השמירה מעדכנת את הטיוטות. אירועים מאושרים לא משתנים.</span>
       <p-button label="שמירה" icon="pi pi-save" [loading]="saving" (onClick)="save()"></p-button>
       <p-button label="ביטול השינויים" severity="secondary" [text]="true" [disabled]="saving" (onClick)="load()"></p-button>
     </div>
     <ng-template #saved>
-      <div class="cs-reset"><button type="button" class="cs-link" (click)="restoreDefaults()">מילוי הערכים המקוריים בנושא הזה</button>
-        <span>הערכים שהמערכת הגיעה איתם. אפשר לבדוק לפני ששומרים.</span></div>
+      <div class="cs-reset"><button type="button" class="cs-link" (click)="restoreDefaults()">חזרה למספרים ההתחלתיים</button>
+        <span>אפשר לבדוק אותם לפני ששומרים.</span></div>
     </ng-template>
   </ng-container>
 </div>

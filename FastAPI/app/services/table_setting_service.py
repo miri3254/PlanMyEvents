@@ -7,8 +7,8 @@ from app.models.calculation import EventCalculationSettings
 from app.models.menu import MenuTemplate
 from app.models.table_setting import TableSettingKind
 from app.models.tool import Tool
-from app.services.calculation_config import CalculationConfigService, menu_row
-from app.services.table_setting_rules import DEFAULT_NAMES, GROUPS, MENU_FIELDS, default_profile
+from app.services.calculation_config import CalculationConfigService
+from app.services.table_setting_rules import DEFAULT_NAMES, GROUPS, MENU_FIELDS, SHARED_PROFILES
 from app.utils.errors import AppException
 
 
@@ -39,23 +39,23 @@ class TableSettingService:
     def _of_group(self, kind_id: int | None, group: str) -> TableSettingKind | None:
         return self._active().filter(TableSettingKind.id == kind_id, TableSettingKind.group == group).first() if kind_id else None
 
-    def for_menu(self, template: MenuTemplate, group: str, profile: str | None = None) -> tuple[TableSettingKind | None, str]:
+    def for_menu(self, template: MenuTemplate, group: str, profiles: list[str]) -> tuple[TableSettingKind | None, str]:
         """(the set, where it comes from): what the menu chose, else (nothing chosen, or it was deleted) the
-        default of its kind of menu, else the default of the group."""
+        default of its calculation row (profile_keys), else the default of the group."""
         kind = self._of_group(getattr(template, MENU_FIELDS[group]), group)
         if kind:
             return kind, "menu"
-        wanted = default_profile(profile or menu_row(CalculationConfigService(self.db).get(), template.tablecloth_profile)["kind"]) if group != "tray" else None
-        if wanted:
-            kind = next((k for k in self._active().filter(TableSettingKind.group == group) if wanted in (k.default_profiles or [])), None)
+        if group != "tray":
+            owners = {key: k for k in self._active().filter(TableSettingKind.group == group) for key in k.default_profiles or []}
+            kind = next((owners[key] for key in profiles if key in owners), None)
             if kind:
                 return kind, "profile"
         return self.find_default(group), "default"
 
-    def for_event(self, template: MenuTemplate, group: str, profile: str, own: dict | None) -> dict:
+    def for_event(self, template: MenuTemplate, group: str, profiles: list[str], own: dict | None) -> dict:
         """What one event uses: {"group", "source", "kind", "name", "rows"}. Source "event" = chosen or
         edited in the event; a choice for the other kind of dishware does not count."""
-        kind, source = self.for_menu(template, group, profile)
+        kind, source = self.for_menu(template, group, profiles)
         result = {"group": group, "source": source, "kind": kind, "name": kind.name if kind else "", "menu_name": kind.name if kind else "",
                   "rows": self.rows(kind) if kind else [], "edited": False}
         if not own or own.get("group") != group:
@@ -165,11 +165,22 @@ class TableSettingService:
         """A kind of menu has one default set in each group, so another set gives it up."""
         if profiles and kind.group == "tray":
             raise AppException(422, "בתפריט מגשים יש ברירת מחדל אחת")
+        rows = {row["key"] for row in CalculationConfigService(self.db).get()["menu_rows"]}
+        if set(profiles) - rows - set(kind.default_profiles or []) - set(SHARED_PROFILES):
+            raise AppException(422, "סוג התפריט כבר לא קיים בהגדרות")
         for other in self._active().filter(TableSettingKind.group == kind.group, TableSettingKind.id != kind.id):
             left = [p for p in other.default_profiles or [] if p not in profiles]
             if left != (other.default_profiles or []):
                 other.default_profiles = left
         kind.default_profiles = list(dict.fromkeys(profiles))
+
+    def drop_missing_rows(self) -> None:
+        """A calculation row was deleted: no set stays its default."""
+        rows = {row["key"] for row in CalculationConfigService(self.db).get()["menu_rows"]} | set(SHARED_PROFILES)
+        for kind in self._active():
+            left = [key for key in kind.default_profiles or [] if key in rows]
+            if left != (kind.default_profiles or []):
+                kind.default_profiles = left
 
     def delete(self, kind_id: int) -> None:
         kind = self.get(kind_id)

@@ -348,7 +348,7 @@ class MenuService:
 
     def _check_row(self, key: str) -> None:
         if key and all(row["key"] != key for row in self._calculation_config()["menu_rows"]):
-            raise AppException(422, "שורת החישוב שנבחרה לא קיימת בהגדרות")
+            raise AppException(422, "השורה שנבחרה כבר לא קיימת בהגדרות. יש לבחור שוב")
 
     def create_template(self, data: dict) -> dict:
         TableSettingService(self.db).validate_menu(data)

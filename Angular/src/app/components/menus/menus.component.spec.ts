@@ -54,7 +54,7 @@ describe('MenusComponent', () => {
       { id: 5, name: 'מתוק', group: 'disposable', is_default: false, items: [plate], menu_names: [], default_profiles: ['sweet'] },
     ]));
     settings.create.and.callFake((set: object) => of({ ...set, id: 9, menu_names: [], default_profiles: [] }));
-    settings.update.and.callFake((id: number, set: object) => of({ ...set, id, name: 'חגיגי', group: 'disposable', menu_names: ['תפריט בשרי'] }));
+    settings.update.and.callFake((id: number, set: object) => of({ ...set, id, name: 'חגיגי', group: 'disposable', menu_names: ['תפריט בשרי'], default_profiles: [] }));
     settings.create.calls.reset();
     settings.update.calls.reset();
 
