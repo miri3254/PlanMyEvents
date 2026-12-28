@@ -194,7 +194,9 @@ class EventCalculationService:
     def summarize(self, event: Event, use_snapshot: bool = True) -> EventCalculationSummary:
         settings = self.get_settings(event.id, create=True)
         snapshots = self._snapshots(event.id)
-        operational_summary = self._operational_summary(event, settings)
+        frozen = use_snapshot and self._is_approved_or_later(event) and snapshots
+        order_rows = [CalculationRequirement(**row) for row in snapshots.get("product_requirements", [])] if frozen else self._calculate_dish_orders(event, settings, [])
+        operational_summary = self._operational_summary(event, settings, self.orders_in(event, order_rows))
         if use_snapshot and self._is_approved_or_later(event) and snapshots:
             status = event.status.value if hasattr(event.status, "value") else str(event.status)
             live = status == EventStatus.APPROVED.value
@@ -307,10 +309,10 @@ class EventCalculationService:
         summary["disposable_tools_cost"] = cost
         cls._add_to_production_cost(summary, cost)
 
-    def _operational_summary(self, event: Event, settings: EventCalculationSettings | None) -> dict[str, Any]:
+    def _operational_summary(self, event: Event, settings: EventCalculationSettings | None, orders: dict[int, dict[str, Any]]) -> dict[str, Any]:
         waiter_count = self.waiter_count(event)
         table_count = self.table_count(event)
-        production_cost = self._calculate_production_cost(event)
+        production_cost = self._calculate_production_cost(event, orders)
         revenue = self.revenue_before_fee(event, settings)
         estimated_profit = round(revenue - production_cost, 2) if production_cost is not None and revenue else None
         config = self.config(event)
@@ -329,12 +331,14 @@ class EventCalculationService:
             "table_formula_label": self.table_formula(event),
         }
 
-    def _calculate_production_cost(self, event: Event) -> float | None:
+    def _calculate_production_cost(self, event: Event, orders: dict[int, dict[str, Any]] | None = None) -> float | None:
         total = 0.0
         has_cost = False
 
         # Dish cost is PER PERSON (user decision Q008) → cost × guests. Gifts are not
         # charged to the client but are still produced, so they count as cost (Q009).
+        # A dish whose order quantity was decided (the sweet table, the menu, or typed) costs only the
+        # portions that are really prepared, like its stock (user 2026-12-28).
         guests = event.guest_count or 0
         on_trays = self.dishes_costed_by_tray(event)
         for event_dish in event.dishes:
@@ -346,7 +350,7 @@ class EventCalculationService:
                 base_price = dish.base_price
             if base_price is None:
                 continue
-            total += float(base_price) * guests
+            total += float(base_price) * self.portions(event_dish, guests, orders)
             has_cost = True
 
         for tray in event.tray_selections:
@@ -357,6 +361,11 @@ class EventCalculationService:
             has_cost = True
 
         return round(total, 2) if has_cost else None
+
+    @staticmethod
+    def portions(event_dish, guests: int, orders: dict[int, dict[str, Any]] | None) -> float:
+        order = (orders or {}).get(event_dish.id)
+        return order["quantity"] if order else guests
 
     @staticmethod
     def tray_cost(tray: EventTraySelection) -> float | None:
@@ -1008,11 +1017,15 @@ class EventCalculationService:
 
     def dish_orders(self, event: Event) -> dict[int, dict[str, Any]]:
         """{event dish id: {"quantity", "product_id"}} of the dishes whose order quantity was decided."""
+        return self.orders_in(event, self.summarize(event).product_requirements)
+
+    @staticmethod
+    def orders_in(event: Event, rows) -> dict[int, dict[str, Any]]:
         orders: dict[int, dict[str, Any]] = {}
         by_dish = defaultdict(list)
         for ed in event.dishes:
             by_dish[ed.dish_id].append(ed.id)
-        for row in self.summarize(event).product_requirements:
+        for row in rows:
             details = row.details or {}
             if not details.get("order_quantity"):
                 continue
