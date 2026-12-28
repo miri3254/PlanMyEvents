@@ -10,7 +10,8 @@ export class ApiCalculationSettingsService extends BaseApiService {
     return this.get<CalculationConfigResponse>('/app-settings/calculations');
   }
 
-  save(config: CalculationConfig): Observable<CalculationConfigResponse> {
-    return this.put<CalculationConfigResponse>('/app-settings/calculations', config);
+  /** menuLinks: only the menus whose calculation row was changed. */
+  save(config: CalculationConfig, menuLinks: Record<number, string> = {}): Observable<CalculationConfigResponse> {
+    return this.put<CalculationConfigResponse>('/app-settings/calculations', { ...config, menu_links: menuLinks });
   }
 }

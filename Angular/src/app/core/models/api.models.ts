@@ -837,9 +837,13 @@ export interface CalculationRequirement {
 
 /** Settings → חישובים. The server's defaults are the client's workbook. */
 export type CalculationProfile = 'regular' | 'sweet' | 'shabbat' | 'shabbat_split';
-export type ProfileAmounts = Record<CalculationProfile, number | null>;
+/** One number for every calculation row, by the key of the row. */
+export type RowAmounts = Record<string, number | null>;
+/** A calculation row: the menus linked to it are counted by its numbers. split_to = the row of a split morning meal. */
+export interface MenuCalculationRow { key: string; name: string; kind: CalculationProfile; split_to: string; }
+export interface MenuLink { id: number; name: string; row: string; is_tray_menu: boolean; }
 export interface WaiterRule { guests: number | null; disposable: number | null; real: number | null; }
-export interface DrinkRule { key: string; name: string; round: 'up' | 'down'; portions_per_bottle: ProfileAmounts; product_id: number | null; }
+export interface DrinkRule { key: string; name: string; round: 'up' | 'down'; portions_per_bottle: RowAmounts; product_id: number | null; }
 export interface SweetDishRule { key: string; name: string; keywords: string; portions_per_unit: number | null; }
 export interface GarnishRule {
   key: string; name: string; factor: number | null; divisor: number | null; unit: string; group: string; audience_fraction: number | null;
@@ -856,13 +860,15 @@ export type RoundingMode = 'up' | 'nearest' | 'down' | 'none';
 export type RoundingKey = 'rolls' | 'tablecloths' | 'crackers' | 'dishes' | 'garnishes' | 'waiters';
 export interface SettingPrice { price: number | null; per: number | null; }
 export interface CalculationConfig {
+  menu_rows: MenuCalculationRow[];
+  default_row: string;
   tables: { guests_per_table: number | null; sweet_share: number | null };
   portions: { sweet: number | null; tray: number | null };   // מנות לאדם; במגשים 0 = לא מחושב
-  waiters: { regular: WaiterRule; shabbat: WaiterRule };
-  drinks: { items: DrinkRule[]; multipliers: ProfileAmounts };
-  tablecloths: { portions_per_cloth: ProfileAmounts; multipliers: ProfileAmounts; spare_per: number | null };
-  rolls: { per_portion: ProfileAmounts };
-  crackers: { portions_per_pack: ProfileAmounts };
+  waiters: Record<string, WaiterRule>;
+  drinks: { items: DrinkRule[]; multipliers: RowAmounts };
+  tablecloths: { portions_per_cloth: RowAmounts; multipliers: RowAmounts; spare_per: number | null };
+  rolls: { per_portion: RowAmounts; product_id: number | null };
+  crackers: { portions_per_pack: RowAmounts; product_id: number | null };
   sweet_dishes: SweetDishRule[];
   garnishes: GarnishRule[];
   meat: MeatKind[];
@@ -875,7 +881,7 @@ export interface CalculationConfig {
   serving_texts: { rolls_vessel: string; crackers_vessel: string; central_rule: string };
   fixed_items: FixedItemRule[];
 }
-export interface CalculationConfigResponse { config: CalculationConfig; defaults: CalculationConfig; updated_drafts: number; }
+export interface CalculationConfigResponse { config: CalculationConfig; defaults: CalculationConfig; menus: MenuLink[]; updated_drafts: number; }
 
 /** Settings → קינוחים */
 export type DessertPricingMode = 'included' | 'per_guest' | 'per_unit' | 'per_event';
@@ -964,6 +970,7 @@ export interface EventCalculationSummary {
   revenue?: number | null;
   table_formula_label?: string | null;
   waiter_formula_label?: string | null;
+  menu_row?: { key: string; name: string; linked: boolean } | null;  // the calculation row that counts this event
   computed_waiter_count?: number;      // before a number typed in the event
   computed_table_count?: number;
   max_installments?: number;

@@ -20,4 +20,4 @@ def drink_quantity(item: dict, profile: str, guests: int, config: dict | None = 
     formula = f"מנות / {text(portions)}" + (f" * {text(multiplier)}" if multiplier != 1 else "")
     column = _SHEET_COLUMNS.get(item["key"])
     rounding = "למעלה" if item["round"] == "up" else "למטה"
-    return raw, f"{formula}; עיגול {rounding}", f"{column}{_SHEET_ROWS[profile]}" if column else None
+    return raw, f"{formula}; עיגול {rounding}", f"{column}{_SHEET_ROWS[profile]}" if column and profile in _SHEET_ROWS else None

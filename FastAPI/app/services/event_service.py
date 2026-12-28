@@ -1680,17 +1680,19 @@ class EventService:
 
     # ── the numbers of the calculations (user 2026-12-27) ─────────────
 
-    def save_calculation_config(self, payload: dict | None) -> dict:
+    def save_calculation_config(self, payload: dict | None, menu_links: dict[int, str] | None = None) -> dict:
         """Settings: the new numbers reach every draft; approved events keep the numbers of their approval.
         payload None = back to the defaults."""
         service = CalculationConfigService(self.db)
         old_vat = vat_multiplier(service.get())
-        for row in [*(payload or {}).get("fixed_items", []), *((payload or {}).get("drinks") or {}).get("items", [])]:
+        for row in [*(payload or {}).get("fixed_items", []), *((payload or {}).get("drinks") or {}).get("items", []),
+                    *({"name": name, **((payload or {}).get(section) or {})} for section, name in (("rolls", "לחמניות"), ("crackers", "מציות")))]:
             if row.get("product_id"):
                 product = self.db.get(Product, row["product_id"])
                 if not product or product.is_deleted:
                     raise AppException(422, f"המוצר שמקושר ל'{row['name']}' כבר לא קיים במלאי")
         config = service.save(payload) if payload is not None else service.reset()
+        service.link_menus(menu_links or {})
         self.calculations = EventCalculationService(self.db)
         new_vat = vat_multiplier(config)
         drafts = self.db.query(Event).filter(Event.is_deleted == False, Event.status == EventStatus.DRAFT).all()  # noqa: E712
@@ -1700,7 +1702,7 @@ class EventService:
                 settings.credit_card_vat_multiplier = new_vat  # a rate typed in one event stays
             self._recalc_total(event)
         self.db.commit()
-        return {"config": config, "defaults": DEFAULTS, "updated_drafts": len(drafts)}
+        return {"config": config, "defaults": DEFAULTS, "menus": service.menu_links(), "updated_drafts": len(drafts)}
 
     # ── shopping list ─────────────────────────────────────────────────
 

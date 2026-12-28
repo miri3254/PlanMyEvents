@@ -1,6 +1,8 @@
+import { MenuCalculationRow } from '../../core/models/api.models';
+import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
 import { RouterLink } from '@angular/router';
 import { ApiTableSettingService } from '../../services/api-table-setting.service';
-import { TableSettingGroup, TableSettingItem, TableSettingKind, TableclothProfile } from '../../models/menu.model';
+import { TableSettingGroup, TableSettingItem, TableSettingKind } from '../../models/menu.model';
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
 import { CommonModule } from '@angular/common';
@@ -54,7 +56,7 @@ interface MenuFormModel {
   settingSurcharge: boolean | null;  // null = only when it is a tray menu
   trayTablecloths: number | null;  // tray menu; null = the Settings default
   kosherType: string;  // בשרי/חלבי/פרווה
-  calcProfile: TableclothProfile;
+  calcProfile: string;  // key of a calculation row in Settings; '' = the default row
 }
 
 @Component({
@@ -125,12 +127,9 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   // Kosher type options for menu form
   // How drinks, rolls and tablecloths are calculated for events on this menu
-  calcProfileOptions: { label: string; value: TableclothProfile }[] = [
-    { label: 'אירוע רגיל', value: 'regular' },
-    { label: 'שבת', value: 'shabbat' },
-    { label: 'שבת מפוצלת (שתי סעודות)', value: 'shabbat_split' },
-    { label: 'שולחן מתוק', value: 'sweet' }
-  ];
+  calcProfileOptions: { label: string; value: string }[] = [{ label: 'ברירת המחדל מההגדרות', value: '' }];
+  private calcRows: MenuCalculationRow[] = [];
+  private defaultCalcRow = '';
 
   kosherTypeOptions = [
     { label: 'בשרי', value: 'בשרי' },
@@ -173,13 +172,30 @@ export class MenusComponent implements OnInit, OnDestroy {
     private readonly menuService: ApiMenuService,
     private readonly dishService: ApiDishService,
     private readonly messageService: MessageService,
-    private readonly confirmationService: ConfirmationService
+    private readonly confirmationService: ConfirmationService,
+    private readonly calculationSettings: ApiCalculationSettingsService
   ) {
     this.menuForm = this.getEmptyForm();
   }
 
   ngOnInit(): void {
     this.loadMenus();
+    this.loadCalculationRows();
+  }
+
+  /** The calculation rows of Settings: how drinks, rolls, tablecloths, matzot and waiters are counted. */
+  private loadCalculationRows(): void {
+    this.calculationSettings.load().pipe(takeUntil(this.destroy$)).subscribe({
+      next: ({ config }) => {
+        this.calcRows = config.menu_rows;
+        this.defaultCalcRow = config.default_row;
+        const name = this.calcRows.find(row => row.key === config.default_row)?.name || '';
+        this.calcProfileOptions = [{ label: `ברירת המחדל (${name})`, value: '' },
+          ...this.calcRows.map(row => ({ label: row.name, value: row.key }))];
+        this.buildSettingOptions();
+      },
+      error: () => this.messageService.add({ severity: 'warn', summary: 'שורות החישוב מההגדרות לא נטענו' })
+    });
   }
 
   ngOnDestroy(): void {
@@ -254,7 +270,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       settingSurcharge: menu.setting_surcharge ?? null,
       trayTablecloths: menu.tray_tablecloths ?? null,
       kosherType: menu.kosher_type || 'פרווה',
-      calcProfile: menu.tablecloth_profile || 'regular'
+      calcProfile: menu.tablecloth_profile || ''
     };
     this.menuFormVisible = true;
     this.loadSettingOptions();
@@ -279,7 +295,8 @@ export class MenusComponent implements OnInit, OnDestroy {
 
   private defaultSetting(group: TableSettingGroup): TableSettingKind | undefined {
     const kinds = this.settingKinds.filter(k => k.group === group);
-    const profile = this.menuForm.calcProfile;
+    const row = this.calcRows.find(r => r.key === this.menuForm.calcProfile) || this.calcRows.find(r => r.key === this.defaultCalcRow);
+    const profile = row?.kind || 'regular';
     const kindOfMenu = group === 'tray' ? null : profile === 'sweet' ? 'sweet' : profile.startsWith('shabbat') ? 'shabbat' : null;
     return kinds.find(k => kindOfMenu && k.default_profiles?.includes(kindOfMenu)) || kinds.find(k => k.is_default);
   }
@@ -889,7 +906,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       settingSurcharge: null,
       trayTablecloths: null,
       kosherType: 'פרווה',
-      calcProfile: 'regular'
+      calcProfile: ''
     };
   }
 
