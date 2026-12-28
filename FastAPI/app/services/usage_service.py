@@ -78,9 +78,11 @@ class UsageService:
         def names(rows) -> list[str]:
             return [row["name"] for row in rows if row.get(field) == value or value in (row.get(field + "s") or [])]
 
+        breads = [{"name": name, **config[section]} for section, name in (("rolls", "לחמניות"), ("crackers", "מציות"))]
         return [self._part(names(config["fixed_items"]), "פריט קבוע בהגדרות", "פריטים קבועים בהגדרות"),
                 self._part(names(config["garnishes"]), "תוספת בהגדרות", "תוספות וסלטים בהגדרות"),
-                self._part(names(config["drinks"]["items"]), "משקה בהגדרות", "משקאות בהגדרות")]
+                self._part(names(config["drinks"]["items"]), "משקה בהגדרות", "משקאות בהגדרות"),
+                self._part(names(breads), "שורה בהגדרות", "שורות בהגדרות")]
 
     def dish(self, dish_id: int) -> list[str]:
         events = self._open_events().filter(or_(

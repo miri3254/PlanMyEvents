@@ -30,7 +30,7 @@ from app.services.cost_rules import product_unit_price
 from app.services import dessert_rules
 from app.services.calculation_config import (
     CalculationConfigService, FIXED_BASIS_LABELS, LEGACY, ROUND_LABELS, SWEET_LIST_PORTIONS, fixed_quantity,
-    matches, merged, number, per_guest, rounded, sweet_row, text,
+    matches, menu_row, merged, number, per_guest, rounded, sweet_row, text,
 )
 from app.services.dessert_service import DessertService
 from app.services.drink_rules import drink_quantity
@@ -97,6 +97,15 @@ class EventCalculationService:
         self.db = db
         self._live_config: dict | None = None
         self.conversions = UnitConversionService(db)
+        self._templates: dict[str, Any] | None = None  # the menus already read, while one event is summarized
+
+    def _template(self, event: Event):
+        """The event's menu. One summary asks for it dozens of times, so it is read once."""
+        if self._templates is None:
+            return MenuRepository(self.db).get_template_by_type(event.menu_type)
+        if event.menu_type not in self._templates:
+            self._templates[event.menu_type] = MenuRepository(self.db).get_template_by_type(event.menu_type)
+        return self._templates[event.menu_type]
 
     # ── the numbers ───────────────────────────────────────────────────
 
@@ -109,9 +118,10 @@ class EventCalculationService:
                 EventCalculationSnapshot.calculation_type.in_(("config", "formula_trace"))).all())
             if rows.get("config"):
                 return {**merged(rows["config"]), "setting_charged": rows["config"].get("setting_charged"),
-                        "table_setting_view": rows["config"].get("table_setting_view")}
-            if rows:
-                return LEGACY  # approved before the numbers were editable
+                        "table_setting_view": rows["config"].get("table_setting_view"),
+                        "menu_link": rows["config"].get("menu_link") or self._traced_link(rows.get("formula_trace"))}
+            if rows:  # approved before the numbers were editable
+                return {**LEGACY, "menu_link": self._traced_link(rows.get("formula_trace"))}
         if self._live_config is None:
             self._live_config = CalculationConfigService(self.db).get()
         return self._live_config
@@ -126,6 +136,13 @@ class EventCalculationService:
             return self.conversions.convert(float(quantity), source_unit, target_unit)[0]
         except AppException:
             return None
+
+    @staticmethod
+    def _traced_link(trace) -> dict | None:
+        """The row an event was approved with, for approvals that did not keep it: from the saved formulas."""
+        row = next((row for row in trace or [] if row.get("profile") and row.get("menu_template_id")), None)
+        # A split Shabbat was reached from the Shabbat row, so its own key does not say what the menu was linked to.
+        return {"menu_id": row["menu_template_id"], "row": row["profile"]} if row and row["profile"] != "shabbat_split" else None
 
     def typed_quantity(self, event: Event, key: str) -> float | None:
         settings = self.get_settings(event.id, create=False) if getattr(event, "id", None) else None
@@ -211,6 +228,13 @@ class EventCalculationService:
         self.db.flush()
 
     def summarize(self, event: Event, use_snapshot: bool = True) -> EventCalculationSummary:
+        outer, self._templates = self._templates, {} if self._templates is None else self._templates
+        try:
+            return self._summarize(event, use_snapshot)
+        finally:
+            self._templates = outer
+
+    def _summarize(self, event: Event, use_snapshot: bool) -> EventCalculationSummary:
         settings = self.get_settings(event.id, create=True)
         snapshots = self._snapshots(event.id)
         frozen = use_snapshot and self._is_approved_or_later(event) and snapshots
@@ -337,6 +361,7 @@ class EventCalculationService:
         estimated_profit = round(revenue - production_cost, 2) if production_cost is not None and revenue else None
         config = self.config(event)
         return {
+            "menu_row": self.menu_row_view(event),
             "waiter_count": waiter_count,
             "table_count": table_count,
             "computed_waiter_count": self.waiter_count(event, typed=False),
@@ -434,7 +459,7 @@ class EventCalculationService:
 
     def snapshot_event(self, event: Event) -> None:
         config = self.config(event)  # an approved event keeps the numbers of its approval
-        config = {**config, "setting_charged": self.setting_charged(event)}
+        config = {**config, "setting_charged": self.setting_charged(event), "menu_link": self._menu_link(event)}
         config.pop("table_setting_view", None)  # of the approval before; the event may have changed since
         self.db.query(EventCalculationSnapshot).filter(EventCalculationSnapshot.event_id == event.id).delete()
         self.db.add(EventCalculationSnapshot(event_id=event.id, calculation_type="config", payload=config))
@@ -546,8 +571,7 @@ class EventCalculationService:
         return part
 
     def _waiter_rule(self, event: Event) -> tuple[float, float]:
-        kind = "shabbat" if self._menu_calculation_profile(event)[0].startswith("shabbat") else "regular"
-        rule = self.config(event)["waiters"][kind]
+        rule = self.config(event)["waiters"][self.menu_row(event)[0]["key"]]
         return rule["guests"], rule["real" if event.is_real_dishes else "disposable"]
 
     def waiter_count(self, event: Event, typed: bool = True) -> int:
@@ -601,7 +625,7 @@ class EventCalculationService:
         guests = max(0, event.guest_count or 0)
         requirements: list[CalculationRequirement] = []
         # Menu profile from MenuTemplate (not name text), same as rolls/tablecloths.
-        profile = self._menu_calculation_profile(event)[0]
+        profile = self.menu_row(event)[0]["key"]
         products = self.db.query(Product).filter(Product.is_deleted == False).all()  # noqa: E712
 
         typed = (settings.quantity_overrides if settings else None) or {}
@@ -627,7 +651,8 @@ class EventCalculationService:
     def _calculate_rolls(self, event, settings, trace, warnings) -> list[CalculationRequirement]:
         if settings and settings.rolls_enabled is False:
             return []  # item 23 (2026-12-10): "לכלול לחמניות" is off for this event
-        profile, template = self._menu_calculation_profile(event)
+        row, template = self.menu_row(event)
+        profile = row["key"]
         raw, total, cell, formula = calculate_rolls(event.guest_count, profile, self.config(event))
         details = {'profile': profile, 'source_sheet': 'חישוב לחמניות', 'source_cell': cell,
                    'rule_version': 'settings', 'menu_template_id': template.id if template else None}
@@ -635,7 +660,11 @@ class EventCalculationService:
         splits = settings.roll_splits if settings and settings.roll_splits else None
         if not splits:
             trace.append({"type": "rolls", "formula": formula, "total": total, **details})
-            req = self._product_req("rolls", "לחמניות", total, "יחידות", formula, float(raw))
+            product_id = self.config(event)["rolls"].get("product_id")
+            product = self._linked_product(product_id, UnitType.UNIT)
+            if product_id and not product:
+                warnings.append("לחמניות: המוצר שמקושר בהגדרות נמחק או שאינו נספר ביחידות; המלאי לא קוזז")
+            req = self._product_req("rolls", product.name if product else "לחמניות", total, "יחידות", formula, float(raw), product.id if product else None)
             req.details = details
             return [req]
 
@@ -658,6 +687,11 @@ class EventCalculationService:
             requirements.append(req)
         return requirements
 
+    def _linked_product(self, product_id: int | None, unit: UnitType) -> Product | None:
+        """The product chosen in Settings, when it still exists and is counted in this unit."""
+        product = self.db.get(Product, product_id) if product_id else None
+        return product if product and not product.is_deleted and product.unit == unit else None
+
     def _allocate_by_percent(self, total: int, rows: list[dict[str, Any]]) -> list[tuple[dict[str, Any], int]]:
         raw = [(row, total * (float(row.get("percent") or 0) / 100.0)) for row in rows]
         floors = [(row, int(math.floor(value)), value - math.floor(value)) for row, value in raw]
@@ -670,21 +704,45 @@ class EventCalculationService:
         return result
 
     def _menu_calculation_profile(self, event):
-        # Reuse the stable internal menu classification for workbook rules.
-        # The persisted column keeps its original name for DB compatibility.
-        template = MenuRepository(self.db).get_template_by_type(event.menu_type)
-        profile = template.tablecloth_profile if template else LEGACY_PROFILES.get(event.menu_type, 'regular')
-        # Preserve the meaning of already-saved split Shabbat events only.
-        if profile == 'shabbat' and event.is_morning_split:
-            profile = 'shabbat_split'
-        return profile, template
+        """(kind of menu, menu). The kind comes from the calculation row, never from the name of the menu."""
+        row, template = self.menu_row(event)
+        return row["kind"], template
+
+    def _menu_link(self, event, config: dict | None = None) -> dict | None:
+        """Which calculation row the menu is linked to. An approved event keeps the link of its approval, as
+        long as its menu was not replaced."""
+        template = self._template(event)
+        if not template:
+            return None
+        frozen = (config or self.config(event)).get("menu_link")
+        if frozen and frozen["menu_id"] == template.id:
+            return frozen
+        return {"menu_id": template.id, "row": template.tablecloth_profile or ""}
+
+    def menu_row(self, event) -> tuple[dict, Any]:
+        """(calculation row of Settings, menu): the row the menu is linked to, else the default row."""
+        config = self.config(event)
+        template = self._template(event)
+        link = self._menu_link(event, config)
+        row = menu_row(config, link["row"] if link else LEGACY_PROFILES.get(event.menu_type))
+        if row.get("split_to") and event.is_morning_split:
+            row = menu_row(config, row["split_to"])
+        return row, template
+
+    def menu_row_view(self, event) -> dict[str, Any]:
+        """Shown in the event: the row its drinks, rolls, tablecloths, matzot and waiters are counted by."""
+        row, template = self.menu_row(event)
+        config, link = self.config(event), self._menu_link(event)
+        linked = bool(link and any(item["key"] == link["row"] for item in config["menu_rows"]))
+        return {"key": row["key"], "name": row["name"], "linked": linked}
 
     def _calculate_tablecloths(self, event, settings, trace, warnings) -> list[CalculationRequirement]:
         if not settings:
             return []
         shape = settings.table_shape or "rectangle"
         shape_label = TABLE_SHAPE_LABELS.get(shape, shape)
-        profile, template = self._menu_calculation_profile(event)
+        row, template = self.menu_row(event)
+        profile = row["key"]
         is_tray = bool(template and template.is_tray_menu)
         if is_tray:
             # User 2026-12-28: the event's own number, else the number of the menu, else the Settings default.
@@ -886,14 +944,17 @@ class EventCalculationService:
         return rows
 
     def _calculate_crackers(self, event, warnings):
-        portions = number(self.config(event)["crackers"]["portions_per_pack"].get(self._menu_calculation_profile(event)[0]))
+        portions = number(self.config(event)["crackers"]["portions_per_pack"].get(self.menu_row(event)[0]["key"]))
         if portions <= 0:
             return []
         raw = max(0, event.guest_count or 0) / portions
+        product_id = self.config(event)["crackers"].get("product_id")
         product = self.db.query(Product).filter(Product.name == 'מציות', Product.is_deleted == False).all()
-        linked = product[0] if len(product) == 1 and product[0].unit == UnitType.BUNDLE else None
+        linked = self._linked_product(product_id, UnitType.BUNDLE) if product_id else (
+            product[0] if len(product) == 1 and product[0].unit == UnitType.BUNDLE else None)
         if not linked:
-            warnings.append('מציות: יש לקשר מוצר יחיד בשם מציות ביחידת חבילה')
+            warnings.append('מציות: המוצר שמקושר בהגדרות נמחק או שאינו נספר בחבילות; המלאי לא קוזז' if product_id
+                            else 'מציות: יש לקשר בהגדרות מוצר שנספר בחבילות; המלאי לא קוזז')
         how = self.config(event)["rounding"]["crackers"]
         row = self._product_req('workbook_crackers', 'מציות', rounded(raw, how), 'חבילה',
             f'{event.guest_count} / {text(portions)}, {ROUND_LABELS[how]}', raw, linked.id if linked else None)
@@ -953,9 +1014,8 @@ class EventCalculationService:
                     if key and all(row["key"] != key for row in config["meat"]):
                         warnings.append(f"{dish.name} — {rule.name or 'בשר'}: סוג הבשר נמחק מההגדרות, ולכן הכמות לא מחושבת")
                         continue
-                    raw, unit, formula = self._calculate_meat_rule(params, guests, config)
-                    qty = raw if self.conversions.is_measured(unit) else rounded(number(raw), config["rounding"].get("meat", "up"))
-                    result.append(self._product_req("meat", rule.name or "בשר", qty, unit, formula, raw, rule.product_id))
+                    qty, unit, formula = self._calculate_meat_rule(params, guests, config)
+                    result.append(self._product_req("meat", rule.name or "בשר", qty, unit, formula, qty, rule.product_id))
                 elif rule.rule_type == "custom_product":
                     basis = params.get("basis") or "guest"
                     factor = float(params.get("factor") or 1)
@@ -990,7 +1050,7 @@ class EventCalculationService:
         from sqlalchemy import or_
         if not ed or not ed.category_id:
             return None
-        template = MenuRepository(self.db).get_template_by_type(event.menu_type)
+        template = self._template(event)
         if not template:
             return None
         return self.db.query(DishMenuMapping).join(MenuCategory).outerjoin(

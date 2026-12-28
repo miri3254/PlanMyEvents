@@ -19,7 +19,7 @@ class MenuTemplate(BaseModel):
     # Changed from ENUM to String(100) for dynamic menu types
     menu_type = Column(String(100), unique=True, nullable=False, index=True)
     name = Column(String(255), nullable=False)          # Hebrew display name
-    tablecloth_profile = Column(String(30), nullable=False, default="regular", server_default="regular")
+    tablecloth_profile = Column(String(30), nullable=False, default="regular", server_default="regular")  # key of a calculation row in Settings; "" = the default row
     # Per-guest tool sets (table_setting_kinds.id); empty = the default set of the group.
     disposable_setting_id = Column(Integer, nullable=True)
     real_setting_id = Column(Integer, nullable=True)

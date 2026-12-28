@@ -4,6 +4,7 @@ from typing import Annotated, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.names import RequiredName
+from app.services.calculation_config import row_tables
 
 Amount = Annotated[float, Field(ge=0, le=1_000_000)]
 Positive = Annotated[float, Field(gt=0, le=1_000_000)]
@@ -15,12 +16,16 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class ProfileAmounts(Strict):
-    """One number per kind of menu; 0 = not calculated in that kind."""
-    regular: Amount
-    sweet: Amount
-    shabbat: Amount
-    shabbat_split: Amount
+RowKey = Annotated[str, Field(pattern=r"^[a-z0-9_]{1,30}$")]
+RowAmounts = dict[RowKey, Amount]  # one number per calculation row; 0 = not calculated in that row
+
+
+class MenuRow(Strict):
+    """One calculation row: the menus linked to it are counted by its numbers."""
+    key: RowKey
+    name: RequiredName = Field(max_length=60)
+    kind: Literal["regular", "sweet", "shabbat", "shabbat_split"] = "regular"
+    split_to: str = Field("", max_length=30)  # the row of an event with a split morning meal
 
 
 class TablesConfig(Strict):
@@ -39,36 +44,33 @@ class WaiterGroup(Strict):
     real: Amount
 
 
-class WaitersConfig(Strict):
-    regular: WaiterGroup
-    shabbat: WaiterGroup
-
-
 class DrinkItem(Strict):
     key: Key = ""  # empty for a new drink
     name: RequiredName = Field(max_length=100)
     round: Literal["up", "down"] = "up"
-    portions_per_bottle: ProfileAmounts
+    portions_per_bottle: RowAmounts
     product_id: Optional[int] = None
 
 
 class DrinksConfig(Strict):
     items: list[DrinkItem] = Field(max_length=50)
-    multipliers: ProfileAmounts
+    multipliers: RowAmounts
 
 
 class TableclothsConfig(Strict):
-    portions_per_cloth: ProfileAmounts
-    multipliers: ProfileAmounts
+    portions_per_cloth: RowAmounts
+    multipliers: RowAmounts
     spare_per: Amount
 
 
 class RollsConfig(Strict):
-    per_portion: ProfileAmounts
+    per_portion: RowAmounts
+    product_id: Optional[int] = None
 
 
 class CrackersConfig(Strict):
-    portions_per_pack: ProfileAmounts
+    portions_per_pack: RowAmounts
+    product_id: Optional[int] = None
 
 
 class SweetDish(Strict):
@@ -180,8 +182,10 @@ class FixedItem(Strict):
 
 
 class CalculationConfigPayload(Strict):
+    menu_rows: list[MenuRow] = Field(min_length=1, max_length=40)
+    default_row: RowKey
     tables: TablesConfig
-    waiters: WaitersConfig
+    waiters: dict[RowKey, WaiterGroup]
     drinks: DrinksConfig
     tablecloths: TableclothsConfig
     rolls: RollsConfig
@@ -201,7 +205,7 @@ class CalculationConfigPayload(Strict):
 
     @model_validator(mode="after")
     def _unique_names(self):
-        lists = (("משקאות", self.drinks.items), ("מנות של שולחן מתוק", self.sweet_dishes), ("תוספות וסלטים", self.garnishes),
+        lists = (("שורות החישוב", self.menu_rows), ("משקאות", self.drinks.items), ("מנות של שולחן מתוק", self.sweet_dishes), ("תוספות וסלטים", self.garnishes),
                  ("בשר", self.meat))
         for title, rows in lists:
             names = [row.name for row in rows]
@@ -217,9 +221,26 @@ class CalculationConfigPayload(Strict):
                 rows_of[dish_id] = row.name
         return self
 
+    @model_validator(mode="after")
+    def _rows_fit(self):
+        rows = {row.key: row for row in self.menu_rows}
+        if len(rows) != len(self.menu_rows):
+            raise ValueError("שתי שורות חישוב נשמרו עם אותו מזהה. יש לרענן את הדף ולנסות שוב")
+        if self.default_row not in rows:
+            raise ValueError("יש לבחור איזו שורה היא ברירת המחדל")
+        for row in self.menu_rows:
+            if row.split_to and (row.split_to not in rows or row.split_to == row.key):
+                raise ValueError(f"בשורה '{row.name}' צריך לבחור מחדש לפי מה מחשבים סעודת בוקר מפוצלת")
+        for table in row_tables(self.model_dump()):
+            missing = next((row.name for key, row in rows.items() if key not in table), None)
+            if missing:
+                raise ValueError(f"חסרים מספרים בשורה '{missing}'")
+        return self
+
     def with_keys(self) -> dict:
         """Rows added in the screen get a key of their own; it is never reused for another row."""
         payload = self.model_dump()
+        payload.pop("menu_links", None)
         for rows in (payload["drinks"]["items"], payload["sweet_dishes"], payload["garnishes"], payload["fixed_items"],
                      payload["meat"]):
             used: set[str] = set()
@@ -232,7 +253,20 @@ class CalculationConfigPayload(Strict):
         return payload
 
 
+class MenuLink(BaseModel):
+    """A menu and the calculation row it is linked to; "" = not linked, so the default row counts."""
+    id: int
+    name: str
+    row: str
+    is_tray_menu: bool = False
+
+
+class CalculationConfigUpdate(CalculationConfigPayload):
+    menu_links: dict[int, str] = {}  # only the menus whose link was changed
+
+
 class CalculationConfigResponse(BaseModel):
     config: dict
     defaults: dict
+    menus: list[MenuLink] = []
     updated_drafts: int = 0

@@ -30,7 +30,7 @@ def world(db):
     """One event of every kind, with a dish for every rule of Settings."""
     events = {}
     for name, profile, tray, real in (("regular", "regular", False, False), ("real", "regular", False, True),
-                                      ("sweet", "sweet", False, False), ("sweet_full", "sweet", False, False),
+                                      ("sweet", "sweet", False, False), ("sweet_full", "sweet", False, False), ("sweet_real", "sweet", False, True), ("split_real", "shabbat", False, True),
                                       ("shabbat", "shabbat", False, False), ("shabbat_real", "shabbat", False, True),
                                       ("split", "shabbat", False, False), ("tray", "regular", True, False),
                                       ("rules", "regular", False, False)):
@@ -40,7 +40,7 @@ def world(db):
         category = MenuCategory(template_id=menu.id, name="all", name_hebrew="הכול")
         db.add(category)
         e = event(db, GUESTS, name)
-        e.is_real_dishes, e.is_morning_split = real, name == "split"
+        e.is_real_dishes, e.is_morning_split = real, name.startswith("split")
         db.commit()
         EventService(db).calculations.update_settings(e.id, EventCalculationSettingsUpdate(
             credit_card_enabled=True, credit_card_amount=100_000, full_setting=name == "sweet_full"))

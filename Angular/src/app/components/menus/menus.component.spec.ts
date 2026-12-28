@@ -1,3 +1,4 @@
+import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
@@ -65,6 +66,7 @@ describe('MenusComponent', () => {
       providers: [
         provideHttpClient(), provideHttpClientTesting(),
         { provide: ApiTableSettingService, useValue: settings },
+        { provide: ApiCalculationSettingsService, useValue: { load: () => of({ config: { default_row: 'regular', menu_rows: ['regular', 'sweet', 'shabbat'].map(key => ({ key, name: key, kind: key, split_to: '' })) } }) } },
         { provide: ApiMenuService, useValue: mockMenuService },
         { provide: ApiDishService, useValue: mockDishService },
         MessageService,

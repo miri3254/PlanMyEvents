@@ -10,4 +10,4 @@ def calculate_rolls(guests, profile, config: dict | None = None):
     how = config["rounding"]["rolls"]
     factor = number(config["rolls"]["per_portion"].get(profile))
     raw = max(0, guests or 0) * factor
-    return raw, rounded(raw, how), _CELLS[profile], f"{ROUND_LABELS[how]}(מנות * {text(factor)})"
+    return raw, rounded(raw, how), _CELLS.get(profile), f"{ROUND_LABELS[how]}(מנות * {text(factor)})"

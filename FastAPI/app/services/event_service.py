@@ -1685,7 +1685,7 @@ class EventService:
 
     # ── the numbers of the calculations (user 2026-12-27) ─────────────
 
-    def save_calculation_config(self, payload: dict | None) -> dict:
+    def save_calculation_config(self, payload: dict | None, menu_links: dict[int, str] | None = None) -> dict:
         """Settings: the new numbers reach every draft; approved events keep the numbers of their approval.
         payload None = back to the defaults."""
         service = CalculationConfigService(self.db)
@@ -1693,13 +1693,15 @@ class EventService:
         old_vat = vat_multiplier(before)
         links = LinkResolver(self.db)
         for row in [*(payload or {}).get("fixed_items", []), *(payload or {}).get("garnishes", []),
-                    *((payload or {}).get("drinks") or {}).get("items", [])]:
+                    *((payload or {}).get("drinks") or {}).get("items", []),
+                    *({"name": name, **((payload or {}).get(section) or {})} for section, name in (("rolls", "לחמניות"), ("crackers", "מציות")))]:
             links.check(row)
         if payload is not None:
             alive = {row.id for row in self.db.query(Dish.id).filter(Dish.is_deleted == False)}  # noqa: E712
             for row in payload["sweet_dishes"]:
                 row["dish_ids"] = [dish_id for dish_id in row["dish_ids"] if dish_id in alive]
         config = service.save(payload) if payload is not None else service.reset()
+        service.link_menus(menu_links or {})
         self.calculations = EventCalculationService(self.db)
         new_vat = vat_multiplier(config)
         drafts = self.db.query(Event).filter(Event.is_deleted == False, Event.status == EventStatus.DRAFT).all()  # noqa: E712

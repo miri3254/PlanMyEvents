@@ -3,7 +3,7 @@ from copy import deepcopy
 
 import pytest
 
-from app.core.enums import EventStatus, ToolCategory, ToolSubCategory, UnitType
+from app.core.enums import EventStatus, ProductCategory, ToolCategory, ToolSubCategory, UnitType
 from app.models.calculation import DishCalculationRule
 from app.models.calculation_config import CalculationConfig
 from app.models.dessert import DessertConfig
@@ -19,6 +19,7 @@ from app.services.event_documents_service import EventDocumentsService
 from app.services.event_service import EventService
 from app.services.product_service import ProductService
 from app.services.tool_service import ToolService
+from app.services.usage_service import UsageService
 from app.utils.errors import AppException, ConflictError
 from tests.test_calculation_config import _dish, _row, _save, _summary
 from tests.test_event_calculations import db, event  # noqa: F401 - fixture reuse
@@ -215,3 +216,13 @@ def test_an_approved_event_keeps_its_items(db):
     db.refresh(e)
     assert _row(EventService(db).calculations.summarize(e), "אשפתונים").quantity == 1
     assert e.stock_plan["products"][str(bags.id)] == 1
+
+
+def test_the_product_of_the_rolls_row_cannot_be_deleted(db):
+    product = Product(name="לחמניה מקושרת", unit=UnitType.UNIT, category=ProductCategory.DRY, quantity_in_stock=0)
+    db.add(product)
+    db.flush()
+    config = CalculationConfigService(db).get()
+    config["rolls"]["product_id"] = product.id
+    CalculationConfigService(db).save(config)
+    assert UsageService(db).product(product.id) == ["שורה בהגדרות (לחמניות)"]

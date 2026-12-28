@@ -52,9 +52,9 @@ def test_template_rule_survives_rename_and_category_does_not_control_it(db):
     assert quantity() == 6
 
 
-@pytest.mark.parametrize('name,profile,total', [('שולחן מתוק','sweet',6), ('שבת','shabbat',21), ('אירוע בשרי','regular',11)])
-def test_menu_creation_automatically_links_tablecloths(db, name, profile, total):
-    created = MenuService(db).create_template({'name': name})
+@pytest.mark.parametrize('name,profile,total', [('שולחן מתוק','sweet',6), ('שבת','shabbat',21), ('אירוע בשרי','',11), ('שבת','',11)])
+def test_menu_creation_links_tablecloths_by_its_row_not_by_its_name(db, name, profile, total):
+    created = MenuService(db).create_template({'name': name, 'tablecloth_profile': profile})
     assert created['tablecloth_profile'] == profile
     row = event(db, guests=70, category='תיאור בלבד')
     row.menu_type = created['menu_type']
