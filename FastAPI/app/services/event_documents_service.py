@@ -68,7 +68,7 @@ class EventDocumentsService:
         try:
             from app.utils import word_doc
         except ImportError:
-            raise AppException(503, "חסר רכיב ליצירת קבצי Word. יש להריץ התקנה: pip install -r requirements.txt")
+            raise AppException(503, "כרגע אי אפשר ליצור קובצי Word. כדאי לפנות לתמיכה")
         return word_doc
 
     @staticmethod
@@ -637,7 +637,7 @@ class EventDocumentsService:
             from openpyxl import Workbook
             from openpyxl.styles import Font, PatternFill
         except ImportError:
-            raise AppException(503, "חסר רכיב ליצירת קבצי אקסל. יש להריץ התקנה: pip install -r requirements.txt")
+            raise AppException(503, "כרגע אי אפשר ליצור קובצי אקסל. כדאי לפנות לתמיכה")
         book = Workbook()
         sheet = book.active
         sheet.title = "רשימת קניות"

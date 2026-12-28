@@ -171,7 +171,7 @@ class UnitConversionService:
             raise AppException(404, "המרה לא נמצאה")
         
         if conversion.is_system:
-            raise AppException(400, "לא ניתן לערוך המרות מערכתיות")
+            raise AppException(400, "את ההמרות הקבועות אי אפשר לשנות")
         
         if data.factor is not None:
             conversion.factor = data.factor
@@ -196,7 +196,7 @@ class UnitConversionService:
             raise AppException(404, "המרה לא נמצאה")
         
         if conversion.is_system:
-            raise AppException(400, "לא ניתן למחוק המרות מערכתיות")
+            raise AppException(400, "את ההמרות הקבועות אי אפשר למחוק")
         
         conversion.is_deleted = True
         reverse = self.get_conversion(conversion.to_unit, conversion.from_unit)
@@ -255,7 +255,7 @@ class UnitConversionService:
         to_cat = UNIT_CATEGORY_MAP.get(parsed_to)
         
         if from_cat is None or to_cat is None:
-            raise AppException(400, f"יחידת מידה לא מוגדרת בקטגוריה: {parsed_from.value} או {parsed_to.value}")
+            raise AppException(400, f"אין המרה בין {parsed_from.value} ל־{parsed_to.value}")
         
         if from_cat != to_cat:
             return self._convert_via_path(value, parsed_from, parsed_to)

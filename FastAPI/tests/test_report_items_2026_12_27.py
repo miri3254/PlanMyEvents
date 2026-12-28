@@ -218,7 +218,7 @@ def test_a_failed_upgrade_keeps_the_data_and_says_so(tmp_path, monkeypatch, clie
     upgrade.prepare(f"sqlite:///{path}")
     assert _names(path) == ["קמח"] and upgrade.revisions(path) == [OLD]
     answer = client.get("/api/events")
-    assert answer.status_code == 503 and "מסד הנתונים" in answer.json()["detail"]
+    assert answer.status_code == 503 and "עדכון המערכת לא הושלם" in answer.json()["detail"]
     assert client.get("/api/health").status_code == 200
 
 

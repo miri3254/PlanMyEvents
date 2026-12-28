@@ -37,7 +37,7 @@ import { apiErrorMessage } from '../../core/utils/api-error.util';
         <div class="backup-info" *ngIf="backupInfo && backupInfo.exists">
           <div class="info-row">
             <i class="pi pi-database"></i>
-            <span><strong>גודל מסד הנתונים:</strong> {{ backupInfo.size_mb }} MB</span>
+            <span><strong>גודל הנתונים:</strong> {{ backupInfo.size_mb }} MB</span>
           </div>
           <div class="info-row" *ngIf="backupInfo.last_modified">
             <i class="pi pi-clock"></i>
@@ -74,7 +74,7 @@ import { apiErrorMessage } from '../../core/utils/api-error.util';
             <i class="pi pi-info-circle"></i>
             <p>
               הגיבוי כולל את כל הנתונים במערכת: אירועים, מנות, מוצרים וכלים.
-              בכל יום שבו המערכת פועלת נשמר גיבוי אוטומטי במחשב הזה, והוא מופיע ברשימה שלמטה. כמה גיבויים אוטומטיים נשמרים קובעים בהגדרות.
+              בכל יום שעובדים במערכת נשמר גיבוי אוטומטי במחשב הזה, והוא מופיע ברשימה שלמטה. כמה גיבויים אוטומטיים נשמרים קובעים בהגדרות.
               מומלץ להוריד מדי פעם גיבוי ולשמור אותו גם מחוץ למחשב.
             </p>
           </div>

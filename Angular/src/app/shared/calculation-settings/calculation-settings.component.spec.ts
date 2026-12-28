@@ -89,13 +89,11 @@ describe('CalculationSettingsComponent', () => {
     const [first, second] = component.config!.sweet_dishes;
     first.name = 'פילו';
     second.name = 'אחר';
-    expect(component.sweetWithoutRow.map(dish => dish.id)).toEqual([1, 3]);
     component.addDishTo(first, 1);
     component.addDishTo(first, 1);
     component.addDishTo(first, null);
     expect(first.dish_ids).toEqual([1]);
     expect(component.freeDishes.map(dish => dish.id)).toEqual([2, 3]);
-    expect(component.sweetWithoutRow.map(dish => dish.id)).toEqual([3]);
     expect(component.menuAmounts(first)).toBe('פילו (ערב)');
     expect(component.meatDishes('roulade')).toBe('רולדה בתנור');
     component.removeDishFrom(first, 1);

@@ -226,7 +226,7 @@ export class DishesComponent implements OnInit, OnDestroy {
     this.loadCategoriesGrouped();
     this.loadUnitConversions();
     this.dishService.getMeatKinds().pipe(takeUntil(this.destroy$)).subscribe({ next: kinds => this.meatKinds = kinds, error: () => undefined });
-    this.dishService.getWorkbookPresets().pipe(takeUntil(this.destroy$)).subscribe({next: presets => this.workbookPresets = presets, error: () => this.messageService.add({severity: 'error', summary: 'לא ניתן לטעון את החישובים המוכנים'})});
+    this.dishService.getWorkbookPresets().pipe(takeUntil(this.destroy$)).subscribe({next: presets => this.workbookPresets = presets, error: () => this.messageService.add({severity: 'error', summary: 'רשימת התוספות לא נטענה'})});
 
     this.products$.pipe(takeUntil(this.destroy$)).subscribe(products => {
       this.products = products;
@@ -818,7 +818,7 @@ export class DishesComponent implements OnInit, OnDestroy {
     const linked = id ? this.servingTemplates.find(t => t.id === id) : null;
     if (linked) return this.kitSummary(linked);
     const fallback = this.typeDefaultTemplate(mode);
-    return fallback ? `לפי ברירת המחדל של הסוג — ${this.kitSummary(fallback)}` : null;
+    return fallback ? `לפי סוג המנה: ${this.kitSummary(fallback)}` : null;
   }
 
   private replaceModeSets(mode: ServingMode, sets: DishServingSet[]): void {
@@ -937,9 +937,9 @@ export class DishesComponent implements OnInit, OnDestroy {
       next: created => {
         this.dishServingSets = [...this.dishServingSets, ...created];
         this.templateToApply = null;
-        this.messageService.add({ severity: 'success', summary: 'צירוף הכלים נוסף למנה' });
+        this.messageService.add({ severity: 'success', summary: 'הכלים נוספו למנה' });
       },
-      error: error => this.messageService.add({ severity: 'error', summary: 'הצירוף לא נוסף', detail: typeof error.error?.detail === 'string' ? error.error.detail : '' })
+      error: error => this.messageService.add({ severity: 'error', summary: 'הכלים לא נוספו', detail: typeof error.error?.detail === 'string' ? error.error.detail : '' })
     });
   }
 
@@ -1045,7 +1045,7 @@ export class DishesComponent implements OnInit, OnDestroy {
       this.ruleSavedTimer = setTimeout(() => this.ruleSavedNote = '', 2500);
     }, error: err => {
       rule._saving = false;
-      this.messageService.add({severity: 'error', summary: 'החישוב לא נשמר', detail: typeof err?.error?.detail === 'string' ? err.error.detail : 'בדקו שהכמות והמחלק תקינים'});
+      this.messageService.add({severity: 'error', summary: 'הכמות לא נשמרה', detail: typeof err?.error?.detail === 'string' ? err.error.detail : 'כדאי לבדוק את המספרים ולנסות שוב'});
     }});
   }
 

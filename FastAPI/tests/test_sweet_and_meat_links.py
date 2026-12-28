@@ -137,7 +137,7 @@ def test_pieces_of_meat_are_whole_and_never_guessed_as_weight(db):
     rule.product_id = weight.id
     db.commit()
     s = _summary(db, e)
-    assert _row(s, "חזה").product_id is None and any("לא ניתן להמיר" in w for w in s.warnings)
+    assert _row(s, "חזה").product_id is None and any("אין המרה" in w for w in s.warnings)
 
 
 @pytest.mark.parametrize("saved", [True, False])

@@ -134,7 +134,7 @@ def test_a_custom_conversion_reaches_the_calculated_quantities(db, units):
                                params={"formula_key": "citrus_sauce"}, is_active=True))
     db.commit()
     s = _summary(db, e)
-    assert any("לא ניתן להמיר" in w for w in s.warnings) and _row(s, "רוטב").product_id is None
+    assert any("אין המרה" in w for w in s.warnings) and _row(s, "רוטב").product_id is None
     units.create(UnitConversionCreate(from_unit="חבילה", to_unit='מ"ל', factor=350))
     row = _row(_summary(db, e), "רוטב הדרים")
     assert (row.quantity, row.unit) == (2, "חבילה")  # 10 bowls × 70 ml

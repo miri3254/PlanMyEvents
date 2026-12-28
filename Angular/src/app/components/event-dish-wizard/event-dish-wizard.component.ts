@@ -401,7 +401,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
         }
       },
       error: () => {
-        this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: 'לא נמצא תבנית תפריט מתאימה' });
+        this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: 'התפריט של האירוע לא נמצא' });
         this.initialLoading = false;
       }
     });

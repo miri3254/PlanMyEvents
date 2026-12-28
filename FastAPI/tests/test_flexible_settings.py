@@ -252,7 +252,7 @@ def test_table_setting_by_kind_of_menu_then_menu_then_event(client):
     # The event moves to real dishes: its own disposable set does not fit any more, and the screen says so.
     assert_ok(client.put(f"/api/events/{e['id']}", json={"is_real_dishes": True, "dishware_type": "כלים אמיתיים"}), 200)
     rows, _, warnings = _setting(client, e["id"])
-    assert "fs-own" not in rows and any("סוג כלים אחר" in w for w in warnings)
+    assert "fs-own" not in rows and any("סוג הכלים באירוע השתנה" in w for w in warnings)
     assert_ok(client.put(f"/api/events/{e['id']}", json={"is_real_dishes": False, "dishware_type": "חד פעמי"}), 200)
 
     assert client.get(f"/api/events/{e['id']}/documents/waiter").status_code == 200
