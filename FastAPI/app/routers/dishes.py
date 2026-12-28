@@ -9,8 +9,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from app.db.session import get_db
-from app.services.calculation_config import CalculationConfigService, guide_row
-from app.services.dish_service import DishService
+from app.services.dish_service import DishService, assembly_text
 from app.schemas.dish import (
     DishCreate, DishUpdate, DishActiveUpdate, DishListResponse, DishResponse,
     DishIngredientCreate, DishIngredientUpdate,
@@ -75,10 +74,9 @@ def get_dishes(
 
 
 @router.get("/assembly-text")
-def get_assembly_text(name: str, db: Session = Depends(get_db)) -> dict[str, str | None]:
+def get_assembly_text(name: str) -> dict[str, str | None]:
     """The caterer's own wording for putting this dish together, offered in the dish form."""
-    row = guide_row(CalculationConfigService(db).get()["assembly_texts"], name)
-    return {"text": row["text"] if row else None}
+    return {"text": assembly_text(name)}
 
 
 @router.get("/{dish_id}", response_model=DishResponse)

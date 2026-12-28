@@ -6,7 +6,7 @@ import pytest
 from docx import Document
 from openpyxl import load_workbook
 
-from app.services.calculation_config import DEFAULTS, guide_row
+from app.services.dish_service import assembly_text
 from app.models.event import Event
 from app.services.event_documents_service import EVENT_DOCUMENTS
 from tests.test_retest_findings_2026_12_26 import TestingSession, client, event_with_stock  # noqa: F401
@@ -76,8 +76,7 @@ def test_shopping_excel_is_one_flat_list(client):
 
 def test_assembly_text_is_offered_only_for_known_dishes(client):
     assert client.get("/api/dishes/assembly-text", params={"name": "סלט כרוב"}).json()["text"].startswith("לשים בקערת גלאס")
-    texts = DEFAULTS["assembly_texts"]
-    assert guide_row(texts, "צ'ולנט") and guide_row(texts, "מרק עגבניות") is None and guide_row(texts, "עוף בשרי") is None
+    assert assembly_text("צ'ולנט") and assembly_text("מרק עגבניות") is None and assembly_text("עוף בשרי") is None
 
 
 def test_two_menus_in_one_event_share_every_document(client):

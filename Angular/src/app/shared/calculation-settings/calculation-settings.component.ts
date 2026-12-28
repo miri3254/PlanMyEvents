@@ -6,18 +6,18 @@ import { ButtonModule } from 'primeng/button';
 import { MessageService } from 'primeng/api';
 import {
   CalculationConfig, CalculationConfigResponse, CalculationProfile, FixedItemGroup, FixedItemRule, ProfileAmounts,
-  RoundingKey, RoundingMode, ServingGuideRow,
+  RoundingKey, RoundingMode,
 } from '../../core/models/api.models';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
 import { ApiProductService } from '../../services/api-product.service';
 
-export type CalculationTab = 'waiters' | 'portions' | 'drinks' | 'sweet' | 'garnish' | 'fixed' | 'rounding' | 'prices' | 'events' | 'stock' | 'serving' | 'display';
+export type CalculationTab = 'waiters' | 'portions' | 'drinks' | 'sweet' | 'garnish' | 'fixed' | 'rounding' | 'prices' | 'events' | 'stock' | 'display';
 /** The parts of the numbers in each tab: what "original numbers" restores, and what counts as a change in it. */
 const TAB_SECTIONS: Record<CalculationTab, (keyof CalculationConfig)[]> = {
   waiters: ['tables', 'waiters'],
   portions: ['portions'],
-  drinks: ['drinks', 'rolls', 'tablecloths', 'crackers'],
+  drinks: ['drinks', 'rolls', 'tablecloths', 'crackers', 'serving_texts'],
   sweet: ['sweet_dishes'],
   garnish: ['garnishes', 'meat'],
   fixed: ['fixed_items'],
@@ -25,7 +25,6 @@ const TAB_SECTIONS: Record<CalculationTab, (keyof CalculationConfig)[]> = {
   prices: ['setting_prices', 'fees'],
   events: ['events'],
   stock: ['shopping'],
-  serving: ['serving_guide', 'assembly_texts', 'serving_texts'],
   display: ['general'],
 };
 export const CALCULATION_TABS = Object.keys(TAB_SECTIONS) as CalculationTab[];
@@ -55,8 +54,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   products: { id: number; name: string }[] = [];
   /** Fixed items whose extra details are shown. */
   readonly open = new Set<FixedItemRule>();
-
-  readonly openGuide = new Set<ServingGuideRow>();
 
   readonly profiles: { key: CalculationProfile; label: string }[] = [
     { key: 'regular', label: 'אירוע רגיל' }, { key: 'sweet', label: 'שולחן מתוק' },
@@ -126,7 +123,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     this.defaults = response.defaults;
     this.saved = JSON.stringify(response.config);
     this.open.clear();
-    this.openGuide.clear();
     this.changed();
     this.cdr.markForCheck();
   }
@@ -146,29 +142,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
 
   addMeat(): void {
     this.config!.meat.push({ key: '', name: '', portions_per_unit: 0, unit: 'ק"ג' });
-    this.changed();
-  }
-
-  // ── the waiter sheet ──
-  addGuide(): void {
-    const row: ServingGuideRow = { key: '', keywords: '', contents: '', central: '', personal: '', central_real: '', personal_real: '' };
-    this.config!.serving_guide.unshift(row);  // the first row that fits wins, so a new row is usually the exception
-    this.openGuide.add(row);
-    this.changed();
-  }
-
-  toggleGuide(row: ServingGuideRow): void {
-    if (!this.openGuide.delete(row)) this.openGuide.add(row);
-  }
-
-  moveGuide(index: number, step: number): void {
-    const rows = this.config!.serving_guide;
-    [rows[index], rows[index + step]] = [rows[index + step], rows[index]];
-    this.changed();
-  }
-
-  addAssembly(): void {
-    this.config!.assembly_texts.push({ key: '', keywords: '', text: '' });
     this.changed();
   }
 
@@ -262,8 +235,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     const named = [...c.drinks.items, ...c.sweet_dishes, ...c.garnishes, ...c.meat, ...c.fixed_items];
     if (named.some(row => !row.name.trim())) return 'יש שורה בלי שם';
     if (c.sweet_dishes.some(row => !row.keywords.trim())) return 'יש מנה בשולחן מתוק בלי מילים לזיהוי';
-    if (c.serving_guide.some(row => !row.keywords.trim())) return 'יש שורה בלי מילים לזיהוי בטבלת כלי ההגשה';
-    if (c.assembly_texts.some(row => !row.keywords.trim() || !row.text.trim())) return 'יש נוסח הרכבה בלי מילים לזיהוי או בלי טקסט';
     const empty = (value: unknown): boolean => value !== null && typeof value === 'object'
       ? Object.entries(value as object).some(([key, inner]) => key !== 'product_id' && empty(inner)) : value === null;
     return empty(c) ? 'יש מספר שנשאר ריק' : null;

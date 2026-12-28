@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.repositories.dish_repo import DishRepository
 from app.repositories.audit_repo import AuditRepository
+from app.core.waiter_instructions import ASSEMBLY_TEXTS
 from app.models.dish import Dish, DishIngredient, ServingDish
 from app.core.enums import AuditAction
 from app.schemas.dish import (
@@ -16,11 +17,18 @@ from app.schemas.dish import (
     ServingDishCreate, ServingDishUpdate,
 )
 from app.services import dish_type_list
+from app.services.calculation_config import normalize
 from app.services.usage_service import UsageService, ensure_unused
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
 from app.services.cost_rules import dish_cost_per_guest
 from app.services.unit_conversion_service import UnitConversionService
+
+
+def assembly_text(name: str) -> str | None:
+    """The caterer's wording for a known dish. By the start of a word, so "שרי" does not match "בשרי"."""
+    words = normalize(name or "").split()
+    return next((text for starts, text in ASSEMBLY_TEXTS if any(word.startswith(starts) for word in words)), None)
 
 
 class DishService:
