@@ -29,8 +29,8 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
   imports: [CommonModule, FormsModule, RouterLink, ButtonModule, InputTextModule, TableSettingRowsComponent],
   template: `
   <div class="ts" dir="rtl">
-    <p class="ts-intro">הכלים של כל סועד, בלי קשר למנות. כל תפריט מקבל לבד את הסט של סוג התפריט שלו. בעריכת התפריט אפשר לבחור או לערוך סט אחר, ובאירוע אפשר לשנות רק לאותו אירוע. כל שינוי נשמר אוטומטית וחל על הטיוטות; אירוע מאושר נשאר עם הסט שאושר בו.</p>
-    <p class="ts-intro">הכמות היא מספר כלים, למשל 2 מזלגות "לכל מקום ערוך": באירוע של 100 מקומות יוצאים 200. "לכל שולחן" אומר כלי אחד משותף לכל השולחן, לפי מספר השולחנות באירוע.</p>
+    <p class="ts-intro">הכלים שעורכים לכל סועד, לפי סוג התפריט. אפשר לבחור סט אחר בתפריט מסוים או באירוע מסוים. השינויים נשמרים מיד, ואירועים מאושרים לא משתנים.</p>
+    <p class="ts-intro">הכמות היא מספר כלים, למשל 2 מזלגות "לכל מקום ערוך": באירוע של 100 מקומות יוצאים 200. "לכל שולחן" הוא כלי שמשותף לכל השולחן.</p>
     <p *ngIf="loaded && !tools.length" class="ts-note"><i class="pi pi-info-circle"></i>
       עדיין אין כלים במלאי. קודם מוסיפים כלים ב<a routerLink="/tools" [queryParams]="{ tab: 'inventory' }">מלאי הכלים</a>, ואז בוחרים אותם כאן.</p>
     <section class="ts-group" *ngFor="let group of loaded ? groups : []">
@@ -59,7 +59,7 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
           <input pInputText [(ngModel)]="kind.name" (ngModelChange)="autosave(kind)" class="ts-title" aria-label="שם הסט">
           <span class="ts-chip ts-main" *ngIf="kind.is_default">ברירת מחדל</span>
           <span class="ts-chip ts-main" *ngFor="let row of rowsOf(kind)">{{ row.name }}</span>
-          <span class="ts-chip ts-warn" *ngIf="missing(kind)">{{ missing(kind) }} שורות בלי כלי מהמלאי</span>
+          <span class="ts-chip ts-warn" *ngIf="missing(kind)">{{ missing(kind) }} שורות שלא נבחר בהן כלי</span>
           <span class="ts-muted" *ngIf="kind.menu_names.length">נבחר בתפריטים: {{ kind.menu_names.join(', ') }}</span>
           <span class="ts-saved" aria-live="polite">
             <ng-container *ngIf="saving === kind"><i class="pi pi-spin pi-spinner"></i> שומר…</ng-container>
@@ -67,7 +67,7 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
           </span>
         </div>
         <app-table-setting-rows [items]="kind.items" [group]="group.key" [tools]="tools" (changed)="autosave(kind, $event)"></app-table-setting-rows>
-        <p class="ts-muted ts-empty" *ngIf="!kind.items.length">עדיין לא נבחרו כלים{{ kind.is_default ? ', ולכן הם לא נספרים באירועים' : '' }}.</p>
+        <p class="ts-muted ts-empty" *ngIf="!kind.items.length">עדיין לא נבחרו כלים{{ kind.is_default ? '' : '' }}.</p>
         <div class="ts-actions" *ngIf="!kind.is_default">
             <p-button label="לקבוע כברירת מחדל" icon="pi pi-star" size="small" [text]="true" severity="secondary" (onClick)="makeDefault(kind)"></p-button>
             <p-button *ngIf="confirmDelete !== kind" label="מחיקה" icon="pi pi-trash" size="small" [text]="true" severity="danger" (onClick)="confirmDelete = kind"></p-button>
@@ -113,11 +113,11 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
   rows: MenuCalculationRow[] = [];
   readonly groups: GroupView[] = [
     { key: 'disposable', title: 'עריכת שולחן בחד פעמי', icon: 'pi pi-users',
-      hint: 'לאירוע חד פעמי. בשולחן מתוק נספר רק חלק מהסועדים, לפי האחוז בנושא "שולחנות ומלצרים".' },
+      hint: 'לאירוע חד פעמי. בשולחן מתוק עורכים רק לחלק מהסועדים, לפי האחוז בנושא "שולחנות ומלצרים".' },
     { key: 'real', title: 'עריכת שולחן בכלים אמיתיים', icon: 'pi pi-users',
       hint: 'לאירוע עם כלים אמיתיים. אפשר לבחור גם כלי חד פעמי, למשל מפיות.' },
     { key: 'tray', title: 'חד פעמי ספייר לתפריט מגשים', icon: 'pi pi-box',
-      hint: 'בתפריט מגשים לא עורכים שולחן ללקוח. הכלים האלה רק עומדים בצד, והכמות היא לפי כל הסועדים באירוע. "לכל שולחן" נספר כאן לפי מספר הסועדים בשולחן שבהגדרות.' },
+      hint: 'בתפריט מגשים לא עורכים שולחן ללקוח. הכלים האלה רק עומדים בצד, לפי מספר הסועדים באירוע.' },
   ];
   kinds: TableSettingKind[] = [];
   tools: ApiTool[] = [];

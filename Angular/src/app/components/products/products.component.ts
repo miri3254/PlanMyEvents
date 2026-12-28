@@ -64,10 +64,10 @@ const FALLBACK_PRODUCT_CATEGORIES: string[] = [...PRODUCT_CATEGORIES];
 })
 export class ProductsComponent implements OnInit, OnDestroy {
   readonly drinkTypes = [
-    { label: 'אינו מוצר שתייה לחישוב אירוע', value: null },
+    { label: 'לא מוצר שתייה', value: null },
     { label: 'פפסי', value: 'pepsi' },
     { label: 'פפסי מקס', value: 'pepsi_max' },
-    { label: 'מיץ — כל הטעמים במלאי משותף', value: 'orange_flavored' },
+    { label: 'מיץ, כל הטעמים יחד', value: 'orange_flavored' },
     { label: 'מים', value: 'water' },
     { label: 'סודה', value: 'soda' },
   ];

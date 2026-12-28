@@ -29,8 +29,8 @@ import { DessertConfig, DessertItem, DessertPricingMode, DessertSet, DessertSetI
     <ng-container *ngIf="config">
       <section class="ds-card">
         <h3>סטים של קינוחים</h3>
-        <p class="ds-hint">סט הוא הקינוחים שיוצאים יחד לאירוע. האחוז הוא החלק של הקינוח מסך הקינוחים באירוע (הסך נקבע לפי הכמות לסועד), והכמות תמיד מעוגלת למעלה.
-          קינוח בלי אחוז מקבל חלק שווה ממה שנשאר מהסך הכול. באירוע בוחרים סט, ואפשר לשנות בו כל כמות.</p>
+        <p class="ds-hint">הקינוחים שיוצאים יחד לאירוע, ואיזה אחוז כל אחד מהם מכל הקינוחים. קינוח בלי אחוז מקבל חלק שווה ממה שנשאר.
+          באירוע בוחרים סט, ואפשר לשנות בו כל כמות.</p>
 
         <div class="ds-sets" role="tablist" aria-label="סטים">
           <button type="button" role="tab" *ngFor="let set of config.sets" [class.active]="set === current"
@@ -67,13 +67,13 @@ import { DessertConfig, DessertItem, DessertPricingMode, DessertSet, DessertSetI
 
       <section class="ds-card">
         <h3>רשימת הקינוחים</h3>
-        <p class="ds-hint">כל קינוח הוא מוצר מהמלאי. הכמות באירוע יורדת מהמוצר ונכנסת לרשימת הקניות. העלות שלך נלקחת ממחיר המוצר במלאי ונכנסת לרווח המוערך. היא לא משנה את המחיר ללקוח.</p>
+        <p class="ds-hint">הקינוחים נבחרים מהמוצרים במלאי. הם יורדים מהמלאי, נכנסים לרשימת הקניות ולעלות האירוע.</p>
         <p *ngIf="!config.items.length">אין קינוחים ברשימה. בוחרים מוצר בשורה שלמטה.</p>
         <div class="ds-item" *ngFor="let item of config.items; let i = index">
           <label class="ds-field ds-product"><span>מוצר מהמלאי</span>
             <p-select [options]="optionsFor(item)" optionLabel="name" optionValue="id" [ngModel]="item.product_id" (ngModelChange)="link(item, $event)"
               [filter]="true" filterBy="name" placeholder="בחירת מוצר" emptyFilterMessage="לא נמצא מוצר" emptyMessage="אין עדיין מוצרים" appendTo="body" [ariaLabel]="'המוצר של ' + item.name"></p-select>
-            <small class="ds-unlinked" *ngIf="!item.product_id"><strong>{{ item.name }}</strong> לא מקושר למוצר: לא יורד מהמלאי ולא נכנס לעלות</small>
+            <small class="ds-unlinked" *ngIf="!item.product_id"><strong>{{ item.name }}</strong> עוד לא נבחר לו מוצר, ולכן הוא לא יורד מהמלאי ולא נכנס לעלות</small>
             <small class="ds-unlinked" *ngIf="stockProblem(item) as problem">{{ problem }}</small></label>
           <label class="ds-field" *ngIf="hasOwnAmounts"><span>כמות משלו לסועד</span>
             <p-inputNumber [(ngModel)]="item.units_per_guest" (ngModelChange)="changed()" [min]="0" [max]="100" [maxFractionDigits]="3"
@@ -115,7 +115,7 @@ import { DessertConfig, DessertItem, DessertPricingMode, DessertSet, DessertSetI
       </section>
 
       <div class="ds-save" *ngIf="dirty">
-        <span class="ds-dirty">יש שינויים שלא נשמרו. השמירה מעדכנת גם את הטיוטות; אירוע מאושר נשאר כמו שאושר.</span>
+        <span class="ds-dirty">יש שינויים שלא נשמרו. השמירה מעדכנת את הטיוטות. אירועים מאושרים לא משתנים.</span>
         <p-button label="ביטול השינויים" severity="secondary" [text]="true" [disabled]="saving" (onClick)="load()"></p-button>
         <p-button label="שמירת הקינוחים" icon="pi pi-save" [loading]="saving" (onClick)="save()"></p-button>
       </div>
@@ -321,7 +321,7 @@ export class DessertSettingsComponent implements OnInit, OnDestroy {
 
   stockProblem(item: DessertItem): string | null {
     const unit = this.products.find(row => row.id === item.product_id)?.unit;
-    return !unit || unit === 'יחידות' ? null : `במלאי המוצר נמדד ב"${unit}". קינוחים נספרים ביחידות, ולכן הכמות והעלות לא ייכנסו.`;
+    return !unit || unit === 'יחידות' ? null : `במלאי המוצר נמדד ב"${unit}". קינוחים נספרים ביחידות, ולכן צריך לבחור מוצר שנמדד ביחידות.`;
   }
 
   add(): void {

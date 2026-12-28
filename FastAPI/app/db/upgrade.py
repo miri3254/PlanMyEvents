@@ -118,8 +118,8 @@ def prepare(database_url: str) -> None:
             raise RuntimeError(f"missing columns: {missing}")
     except Exception as exc:
         logger.error(f"שדרוג מסד הנתונים נכשל: {exc}", exc_info=True)
-        problem = ("מסד הנתונים לא מתאים לגרסה הזאת של המערכת, והשדרוג האוטומטי לא הצליח. "
-                   "הנתונים נשמרו כמו שהיו. הפרטים נרשמו ביומן (FastAPI/data/app.log).")
+        problem = ("עדכון המערכת לא הושלם. הנתונים נשמרו כמו שהיו. "
+                   "כדאי לסגור את המערכת ולפתוח שוב, ואם זה חוזר לפנות לתמיכה.")
 
 
 async def database_problem_middleware(request, call_next):

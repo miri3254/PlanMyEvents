@@ -119,7 +119,7 @@ class ServingTemplateService:
     def get(self, template_id: int) -> ServingTemplate:
         template = self._active().filter(ServingTemplate.id == template_id).first()
         if not template:
-            _error("צירוף הכלים לא נמצא", 404)
+            _error("ערכת ההגשה לא נמצאה", 404)
         return template
 
     def serialize(self, template: ServingTemplate) -> dict:
@@ -143,7 +143,7 @@ class ServingTemplateService:
     # ── write ─────────────────────────────────────────────────────────
     def _validate(self, data: dict) -> None:
         if not (data.get("name") or "").strip():
-            _error("יש להזין שם לצירוף")
+            _error("יש להזין שם לערכה")
         if data.get("serving_mode") not in MODES:
             _error("יש לבחור הגשה אישית או מרכזית")
         items = data.get("items") or []
@@ -155,7 +155,7 @@ class ServingTemplateService:
             if (item.get("quantity_basis") or "auto") not in BASES:
                 _error("בסיס כמות לא מוכר")
             if not item.get("tool_id") or not self.db.query(Tool).filter(Tool.id == item["tool_id"], Tool.is_deleted == False).first():  # noqa: E712
-                _error("כל כלי בצירוף חייב להיות כלי קיים במלאי")
+                _error("כל כלי בערכה צריך להיות כלי מהמלאי")
 
     def _set_items(self, template: ServingTemplate, items: list[dict]) -> None:
         template.items.clear()
@@ -305,7 +305,7 @@ class ServingTemplateService:
         clash = [row for row in existing if row.serving_mode == template.serving_mode and row.dishware_type in kinds]
         if clash:
             mode = "אישית" if template.serving_mode == "personal" else "מרכזית"
-            _error(f"למנה כבר יש הגשה {mode} ({clash[0].name}). יש למחוק אותה לפני בחירת צירוף אחר")
+            _error(f"למנה כבר יש הגשה {mode} ({clash[0].name}). יש למחוק אותה לפני בחירת ערכה אחרת")
         created = []
         for kind in kinds:
             has_default = any(row.is_default and row.dishware_type == kind for row in existing)

@@ -80,4 +80,4 @@ def update_template(template_id: int, data: ServingTemplateIn, svc: ServingTempl
 @router.delete("/{template_id}")
 def delete_template(template_id: int, svc: ServingTemplateService = Depends(_svc)):
     svc.delete(template_id)
-    return {"success": True, "message": "צירוף הכלים נמחק"}
+    return {"success": True, "message": "ערכת ההגשה נמחקה"}

@@ -464,7 +464,7 @@
         <!-- איחוד כלי כפול (2026-12-09): אותו כלי רשום פעמיים מפצל את המלאי -->
         <div class="merge-box" *ngIf="tool.id">
             <div class="merge-title"><i class="pi pi-clone"></i> הכלי הזה רשום פעמיים?</div>
-            <p class="merge-hint">בוחרים את הכלי שנשאר. המלאי של שניהם מתחבר, כל הערכות, עריכות השולחן והאירועים עוברים אליו, והכלי הזה נמחק.</p>
+            <p class="merge-hint">בוחרים את הכלי שנשאר. המלאי של שניהם מתחבר, הוא מחליף את הכלי הזה בכל המנות והאירועים, והכלי הזה נמחק.</p>
             <div class="merge-row">
                 <p-select [options]="mergeOptions()" optionLabel="label" optionValue="value" [(ngModel)]="mergeTargetId"
                     [filter]="true" filterBy="label" [showClear]="true" placeholder="הכלי שנשאר" appendTo="body" styleClass="merge-select"></p-select>
