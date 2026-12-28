@@ -83,12 +83,55 @@ class Garnish(Strict):
     audience_fraction: float = Field(1, ge=0, le=1)
 
 
-class MeatConfig(Strict):
-    """Portions for one unit (kg, or half a breast)."""
-    cholent_beef: Positive
-    main_beef: Positive
-    roulade: Positive
-    chicken_breast: Positive
+class MeatKind(Strict):
+    """How many portions one unit (kg, half a breast) is enough for."""
+    key: Key = ""
+    name: RequiredName = Field(max_length=100)
+    portions_per_unit: Positive
+    unit: RequiredName = Field(max_length=30)
+
+
+Whole = Literal["up", "nearest", "down"]
+
+
+class RoundingConfig(Strict):
+    rolls: Whole
+    tablecloths: Whole
+    crackers: Whole
+    dishes: Whole
+    garnishes: Literal["none", "up", "nearest", "down"]
+    waiters: Whole
+
+
+class GeneralConfig(Strict):
+    upcoming_days: int = Field(ge=1, le=365)
+    trend_months: int = Field(ge=1, le=24)
+    backups_kept: int = Field(ge=1, le=365)
+
+
+Text = Annotated[str, Field(max_length=300)]
+
+
+class ServingTexts(Strict):
+    rolls_vessel: Text
+    crackers_vessel: Text
+    central_rule: Text
+
+
+class ServingGuideRow(Strict):
+    key: Key = ""
+    keywords: RequiredName = Field(max_length=300)
+    contents: Text = ""
+    central: Text = ""
+    personal: Text = ""
+    central_real: Text = ""
+    personal_real: Text = ""
+
+
+class AssemblyText(Strict):
+    key: Key = ""
+    keywords: RequiredName = Field(max_length=300)
+    text: RequiredName = Field(max_length=2000)
 
 
 class FeesConfig(Strict):
@@ -145,16 +188,22 @@ class CalculationConfigPayload(Strict):
     crackers: CrackersConfig
     sweet_dishes: list[SweetDish] = Field(max_length=100)
     garnishes: list[Garnish] = Field(max_length=200)
-    meat: MeatConfig
+    meat: list[MeatKind] = Field(max_length=50)
+    rounding: RoundingConfig
     fees: FeesConfig
     setting_prices: SettingPricesConfig
     shopping: ShoppingConfig
     events: EventsConfig
+    general: GeneralConfig
+    serving_texts: ServingTexts
+    serving_guide: list[ServingGuideRow] = Field(max_length=200)
+    assembly_texts: list[AssemblyText] = Field(max_length=200)
     fixed_items: list[FixedItem] = Field(max_length=200)
 
     @model_validator(mode="after")
     def _unique_names(self):
-        lists = (("משקאות", self.drinks.items), ("מנות של שולחן מתוק", self.sweet_dishes), ("תוספות וסלטים", self.garnishes))
+        lists = (("משקאות", self.drinks.items), ("מנות של שולחן מתוק", self.sweet_dishes), ("תוספות וסלטים", self.garnishes),
+                 ("בשר", self.meat))
         for title, rows in lists:
             names = [row.name for row in rows]
             twice = next((name for name in names if names.count(name) > 1), None)
@@ -165,7 +214,8 @@ class CalculationConfigPayload(Strict):
     def with_keys(self) -> dict:
         """Rows added in the screen get a key of their own; it is never reused for another row."""
         payload = self.model_dump()
-        for rows in (payload["drinks"]["items"], payload["sweet_dishes"], payload["garnishes"], payload["fixed_items"]):
+        for rows in (payload["drinks"]["items"], payload["sweet_dishes"], payload["garnishes"], payload["fixed_items"],
+                     payload["meat"], payload["serving_guide"], payload["assembly_texts"]):
             used: set[str] = set()
             number = max((int(row["key"][5:]) for row in rows if row["key"].startswith("added") and row["key"][5:].isdigit()), default=0)
             for row in rows:

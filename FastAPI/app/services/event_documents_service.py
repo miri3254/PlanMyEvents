@@ -20,83 +20,30 @@ from app.models.event import Event, EventDeliveryNote
 from app.models.menu import MenuCategory, MenuSubMeal
 from app.models.product import Product
 from app.core.enums import EventStatus
+from app.services.calculation_config import DEFAULTS, guide_row
 from app.services.cost_rules import product_unit_price
 from app.services import product_categories, stock_timing
 from app.services.event_calculation_service import EventCalculationService
 from app.core.driver_instructions import DRIVER_STAGE_KEYS, driver_lines, driver_title
 from app.services.document_text_service import DocumentTextService
-from app.services.table_setting_rules import group_for
-from app.services.table_setting_service import TableSettingService
 from app.core.waiter_instructions import WAITER_SETTING_KEYS, WAITER_TEXT_SECTIONS
 from app.utils import branded_pdf
 from app.utils.errors import AppException
 from app.utils.pdf_generator import _is_waiter_cutlery
 
-# Workbook "חישוב כלים" A12:C59 (user 2026-12-07: every salad/item's serving form goes on the
-# serving instructions). (name tokens, contents, central "vessel + utensil", personal "vessel + utensil").
-# First matching row wins, so specific tokens come before general ones. Text only; quantities stay in the calc.
-WORKBOOK_SERVING_GUIDE = [
-    (("כרוב",), "כרוב לבן + כרוב סגול + בצל ירוק + רוטב + געלה / חמנייה פיקנטית / פקאן", "קערה גלאס + כף יפה", None),
-    (("חסה",), "חסה + שרי + פטריות + נבטים + בצל סגול + רוטב + נשנושים / פקאן", "קערה שקופה עגולה גדולה + כף יפה", None),
-    (("חציל",), "חציל סירות + טחינה + פטרוזיליה + צנוברים", "צלחת גדולה מהסוג של העריכה + סכין ומזלג יפים", None),
-    (("חומוס",), "חומוס + חומוס גרגרים + שמן זית / בצל / סחוג / פטרוזיליה", "צלחת קטנה מהסוג של העריכה + כפית יפה", None),
-    (("גזר", "חמוצ", "שרי"), "גזר גוליאני + מנצס / קופסה מוכנה חמוצים / שרי", "מרקית מהסט של העריכה + כפית יפה", None),
-    (("בטטה",), "", "קסרול מהסט של העריכה + כפית יפה", None),
-    (("מרק",), "מרק כתום + קרוטונים", "קרוטונים: קסרול מרכזי + כפית יפה", "מרקית אישית + כף יפה אישית"),
-    (("טורטי",), "טורטיות + צ'ילי", "אובל נמוך + כף יפה", "צלחת שקופה פשוטה + מזלג פשוט"),
-    (("בלינצ",), "בלינצ'ס + רוטב", "אובל נמוך + כף יפה", "צלחת שקופה פשוטה + מזלג פשוט"),
-    (("פלפל",), "", "אובל עמוק + כף יפה", "צלחת שקופה פשוטה + מזלג פשוט"),
-    (("פילו",), "", "אובל נמוך + כף יפה", "צלחת שקופה פשוטה + מזלג פשוט"),
-    (("שניצל",), "", "אובל נמוך + כף יפה", "הגשה אישית"),
-    (("עוף",), "", "אובל עמוק + כף יפה", "הגשה אישית"),
-    (("סלמון", "סלומון"), "", "אובל עמוק + כף יפה", "הגשה אישית"),
-    (("קוגל",), "", "אובל עמוק + כף יפה", None),
-    (("אורז",), "אורז + תוספת", "קערה כלנית + כף יפה", None),
-    (("תפוא", "תפוחי אדמה"), "", "קערה כלנית + כף יפה", None),
-    (("שעועית",), "שעועית + שומשום ושקדים", "מרקית מהסט של העריכה + כף יפה", None),
-    (("פסטה",), "", "קערה כלנית + כף יפה", None),
-    (("סיגר",), "", "אובל נמוך + כף יפה", None),
-    (("פשטיד",), "", "אובל נמוך + כף יפה", None),
-    (("צולנט", "צונט", "חמין"), "", "קערה שקופה כפולה", None),
-    (("קינוח",), "מיקס קינוחים", "אובל גדול / מגש זהב + כפית", "הגשה אישית + כפית"),
-]
-CENTRAL_RULE = "כלים מרכזיים: כלי אחד לכל שולחן ערוך"
-HAMOTZI_VESSELS = {"rolls": "קערה", "workbook_crackers": "קסרול שקוף"}
 BLANK = "_" * 14
 
 
-# Sheet "חישוב כלים אמיתיים" C11:C57: where a real-dishware event uses another vessel than the
-# disposable one above. Same first-match rule; rows not listed here are the same in both sheets.
-REAL_SERVING_VESSELS = [
-    (("כרוב",), "קערה לכרוב + כף יפה"),
-    (("חסה",), "קערה לחסה + כף יפה"),
-    (("חציל",), "צלחת לחציל סירות + סכין ומזלג יפים"),
-    (("חומוס",), "צלחת חומוס + כפית יפה"),
-    (("גזר", "חמוצ", "שרי"), "מרקית לסלט + כפית יפה"),
-    (("בטטה",), "קסרול לסלט + כפית יפה"),
-    (("אורז",), "קערה לאורז + כף יפה"),
-    (("תפוא", "תפוחי אדמה"), 'קערה לתפו"א + כף יפה'),
-    (("שעועית",), "מרקית או קערה דומה לשעועית + כף יפה"),
-    (("פסטה",), "קערה לפסטה + כף יפה"),
-    (("צולנט", "צונט", "חמין"), "קערה לצ'ונט"),
-]
+BREAD_SOURCES = {"rolls": "rolls_vessel", "workbook_crackers": "crackers_vessel"}  # -> the vessel's key in Settings
 
 
-def workbook_serving_guide(dish_name: str, real: bool = False):
-    name = (dish_name or "").replace('"', "").replace("״", "").replace("'", "").replace("׳", "")
-    words = name.split()
-
-    def matches(tokens) -> bool:
-        # Word-start match: "שרי" must not match "בשרי".
-        return any((t in name) if " " in t else any(w.startswith(t) for w in words) for t in tokens)
-
-    for tokens, contents, central, personal in WORKBOOK_SERVING_GUIDE:
-        if matches(tokens):
-            if real:
-                central = next((vessel for real_tokens, vessel in REAL_SERVING_VESSELS if real_tokens == tokens), central)
-                personal = personal and personal.replace("צלחת שקופה פשוטה", "צלחת פשוטה")
-            return contents, central, personal
-    return None
+def workbook_serving_guide(dish_name: str, real: bool = False, config: dict | None = None):
+    """(contents, central, personal "vessel + utensil") of the dish by the list in Settings, or None."""
+    row = guide_row((config or DEFAULTS)["serving_guide"], dish_name)
+    if not row:
+        return None
+    central, personal = ((row[f"{mode}_real"] if real else "") or row[mode] for mode in ("central", "personal"))
+    return row["contents"], central, personal
 
 
 def _fmt(value) -> str:
@@ -121,7 +68,7 @@ class EventDocumentsService:
         self.plain = plain  # ink-saving print: no coloured background
         self.B = self._writer(output)
         self.calc = EventCalculationService(db)
-        self.settings_sets = TableSettingService(db)
+        self.live_config = self.calc.config()  # the texts are read from Settings as they are now
 
     @staticmethod
     def _writer(output: str):
@@ -262,10 +209,9 @@ class EventDocumentsService:
             cutlery += [f"{mode}: {part}" for part in own]
         return "\n".join(vessels), cutlery
 
-    @staticmethod
-    def _workbook_line(dish_name: str, mode: str | None, real: bool = False) -> tuple[str, str]:
+    def _workbook_line(self, dish_name: str, mode: str | None, real: bool = False) -> tuple[str, str]:
         """(contents line, serving vessel + utensil) from the workbook guide; empty when unknown."""
-        guide = workbook_serving_guide(dish_name, real)
+        guide = workbook_serving_guide(dish_name, real, self.live_config)
         if not guide:
             return "", ""
         contents, central, personal = guide
@@ -357,9 +303,9 @@ class EventDocumentsService:
         template = ctx["template"]
         if template and template.is_tray_menu:
             return "תפריט מגשים: לא עורכים שולחן ללקוח."
-        kind = self.settings_sets.for_menu(template, group_for(False, event.is_real_dishes)) if template else None
-        items = self.settings_sets.rows(kind) if kind else []
-        if not kind or (kind.is_default and not items):
+        chosen = self.calc.table_setting(event)
+        items = chosen["rows"] if chosen else []
+        if not chosen or (chosen["source"] == "default" and not items):
             return None
 
         def text(basis: str) -> str:
@@ -379,8 +325,8 @@ class EventDocumentsService:
         f += self._event_notes(event)
         f += [B.section("חלוקת מקומות בכל צד"), B.gap(4), *self._seating(event), B.gap()]
         groups = [("עריכה", [self._setting_row(event, ctx)])]
-        bread = [("", HAMOTZI_VESSELS.get(_get(r, "source_type"), ""), B.cell(self._row(r)[0], (f"{self._row(r)[1]} {self._row(r)[2]}", "cell")))
-                 for r in self._reqs(ctx, "product", tuple(HAMOTZI_VESSELS))]
+        bread = [("", self.live_config["serving_texts"].get(BREAD_SOURCES.get(_get(r, "source_type")), ""), B.cell(self._row(r)[0], (f"{self._row(r)[1]} {self._row(r)[2]}", "cell")))
+                 for r in self._reqs(ctx, "product", tuple(BREAD_SOURCES))]
         if bread:
             groups.append(("המוציא", bread))
         for category, rows in self.dishes(event, ctx).items():
@@ -421,7 +367,7 @@ class EventDocumentsService:
         if ctx["template"] and ctx["template"].is_tray_menu:
             return []
         f = [B.section("הוראות עריכה"), B.gap(4), *B.rich(DocumentTextService(self.db).resolve("waiter_setting_notes", event.id))]
-        return f + self._setting_note(event, ctx) + [B.paragraph(CENTRAL_RULE), B.gap()]
+        return f + self._setting_note(event, ctx) + [B.paragraph(self.live_config["serving_texts"]["central_rule"]), B.gap()]
 
     def _setting_note(self, event: Event, ctx: dict) -> list:
         """How many places are set, when it is not simply one for every guest, and whether it was charged."""
@@ -494,7 +440,7 @@ class EventDocumentsService:
 
     def _accompanying(self, event: Event, ctx: dict) -> list:
         rows = [self._row(r) for r in self._reqs(ctx, "product") if not (_get(r, "details") or {}).get("dish_id")
-                and _get(r, "source_type") not in HAMOTZI_VESSELS]
+                and _get(r, "source_type") not in BREAD_SOURCES]
         if not rows:
             return []
         B = self.B
@@ -640,7 +586,7 @@ class EventDocumentsService:
         groups = [(category, [(r["name"], r["quantity"].split("\n")[0], "", "", "") for r in dishes])
                   for category, dishes in self.dishes(event, ctx).items()]
         products = [r for r in self._reqs(ctx, "product") if not (_get(r, "details") or {}).get("dish_id")]
-        parts = [("שתייה", lambda s: s.startswith("drink")), ("לחמניות ומציות", lambda s: s in HAMOTZI_VESSELS), ("מוצרים נלווים", lambda s: True)]
+        parts = [("שתייה", lambda s: s.startswith("drink")), ("לחמניות ומציות", lambda s: s in BREAD_SOURCES), ("מוצרים נלווים", lambda s: True)]
         for heading, wanted in parts:
             picked = [r for r in products if wanted(_get(r, "source_type"))]
             products = [r for r in products if r not in picked]

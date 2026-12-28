@@ -127,7 +127,7 @@ SUMMARY_QUESTIONS = [
     "רעיונות לשדרוג, לחיסכון או לייעול",
 ]
 
-# (word starts in the dish name, how to put it together)
+# (word starts in the dish name, how to put it together): the defaults of Settings, calculation_config "assembly_texts"
 ASSEMBLY_TEXTS = [
     (("כרוב",), "לשים בקערת גלאס כרוב לבן עד חצי הגובה, להוסיף מעליו כרוב סגול עד למעלה ולפזר בצל ירוק מסביב. לערבב היטב את הרוטב ולשפוך על הכול, לא רק באמצע. לפזר את התוספת מעל."),
     (("חסה",), "לשים בקערה שקופה גדולה חסה עד 3/4 מהתכולה. להוסיף פטריות פרוסות, נבטים, שרי ובצל סגול ולערבב. לערבב היטב את הרוטב ולשפוך על הכול, לא רק באמצע. להוסיף את התוספת מעל."),
@@ -139,8 +139,3 @@ ASSEMBLY_TEXTS = [
     (("שעועית",), "למלא שעועית במרקית, לפזר מעל את התוספת בנדיבות ולערבב מעט."),
     (("צולנט", "צונט", "חמין"), "להוציא את הקישקע למגש ולחתוך פרוסות יפות, בזהירות שלא יתרסק. להניח קערה בתוך קערה, להוציא לתוכה את הצ'ולנט ולהניח מעל את הקישקע."),
 ]
-
-
-def assembly_text(dish_name: str | None) -> str | None:
-    words = (dish_name or "").replace('"', "").replace("״", "").replace("'", "").replace("׳", "").split()
-    return next((text for starts, text in ASSEMBLY_TEXTS if any(w.startswith(s) for w in words for s in starts)), None)

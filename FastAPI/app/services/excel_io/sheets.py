@@ -48,7 +48,7 @@ DRINKS = {"פפסי": "pepsi", "פפסי מקס": "pepsi_max", "מיץ": "orange
 EVENT_DISHWARE = {"חד פעמי": "חד פעמי", "כלים אמיתיים": "כלים אמיתיים"}
 STOCK_TIMES = {"לפני תחילת האירוע": "before", "בשעת תחילת האירוע": "at", "אחרי תחילת האירוע": "after", "ביום שאחרי האירוע": "next_day"}
 DESSERT_PRICING = {label: key for key, label in PRICING_LABELS.items()}
-LISTS = {"קטגוריות אירועים": "event_categories", "קטגוריות מוצרים": "product_categories", "יחידות תפוקה למנות": "dish_yield_units", "הערות משלוח מוכנות": "delivery_notes",
+LISTS = {"קטגוריות אירועים": "event_categories", "קטגוריות מוצרים": "product_categories", "יחידות תפוקה למנות": "dish_yield_units", "סוגי מנות": "dish_types", "הערות משלוח מוכנות": "delivery_notes",
          **{title: key for key, (title, _lines) in DRIVER_SECTIONS.items()}}
 DRIVER_TEXTS = {title: key for key, (title, _html) in {**DRIVER_TEXT_SECTIONS, **WAITER_TEXT_SECTIONS}.items()}
 
@@ -109,7 +109,7 @@ SHEETS: tuple[Sheet, ...] = (
     )),
     Sheet("dish_type_kits", "ערכה לפי סוג מנה", "table_settings", "dish_type_kit",
           "ערכת ברירת המחדל של כל סוג מנה, למנות שלא נבחרה להן ערכה.", (
-        C("סוג המנה", "dish_type", "choice", "תוספת", required=True, choices={t: t for t in DISH_TYPES}),
+        C("סוג המנה", "dish_type", "choice", "תוספת", required=True, choices={t: t for t in DISH_TYPES}, open_list=True),
         C("ערכה להגשה אישית", "personal", example=""),
         C("ערכה להגשה מרכזית", "central", example="קערה גדולה וכף הגשה"),
     )),
@@ -125,7 +125,7 @@ SHEETS: tuple[Sheet, ...] = (
     )),
     Sheet("dishes", "מנות", "dishes", "dish", "המנות עצמן. המתכון ממולא בגיליון מרכיבי מנות.", (
         C("שם המנה", "name", required=True, example="עוף בתנור בעשבי תיבול"),
-        C("סוג המנה", "dish_type", "choice", "מנה עיקרית", choices={t: t for t in DISH_TYPES}),
+        C("סוג המנה", "dish_type", "choice", "מנה עיקרית", choices={t: t for t in DISH_TYPES}, open_list=True),
         C("כשרות", "kosher_type", "choice", "בשרי", choices=KOSHER, hint="כשיש מתכון עם מוצרים מקושרים, הכשרות נקבעת לפיהם"),
         C("יחידה אחת מספיקה לכמה סועדים", "serving_size", "number", 1),
         C("כמות שיוצאת מהמתכון", "yield_quantity", "number", 2),

@@ -39,6 +39,8 @@ class EventCalculationSettings(BaseModel):
     dish_order_quantities = Column(JSON, nullable=True)
     # Sweet table: set a place for every guest, for an extra price per table (Settings)
     full_setting = Column(Boolean, nullable=True)
+    # The table setting of this event only: {"group", "kind_id", "items"}; null = by the menu (table_setting_service.py)
+    table_setting = Column(JSON, nullable=True)
     # {"<row key>": quantity}: typed in this event instead of the computed one (CalculationRequirement.override_key)
     quantity_overrides = Column(JSON, nullable=True)
     # [{"product_id", "name", "quantity", "unit", "notes"}]: stock products added to this event (garbage bags, covers…)

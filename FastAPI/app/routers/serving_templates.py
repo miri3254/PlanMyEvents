@@ -5,8 +5,8 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.dish_types import DISH_TYPES
 from app.db.session import get_db
+from app.services import dish_type_list
 from app.services.serving_template_service import ServingTemplateService
 
 router = APIRouter(prefix="/serving-templates", tags=["Serving templates"])
@@ -42,8 +42,8 @@ def list_templates(svc: ServingTemplateService = Depends(_svc)):
 
 
 @router.get("/dish-types")
-def dish_types():
-    return DISH_TYPES
+def dish_types(db: Session = Depends(get_db)):
+    return dish_type_list.all_types(db)
 
 
 @router.get("/dish-type-defaults")

@@ -4,6 +4,7 @@ Backup service — safe SQLite database backup.
 Performs WAL checkpoint before copying the DB file.
 """
 
+import json
 import shutil
 import sqlite3
 from datetime import datetime
@@ -17,12 +18,22 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db import upgrade
 from app.db.base import Base
+from app.services.calculation_config import DEFAULTS, merged
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
 
 
 AUTO_PREFIX = "auto_"
-AUTO_KEEP = 14  # newest automatic backups kept; backups made by hand or by scripts are never removed
+# How many of the newest automatic backups are kept is a number in Settings ("general"); backups made by
+# hand or by scripts are never removed.
+
+
+def _backups_kept(connection: sqlite3.Connection) -> int:
+    try:
+        row = connection.execute("SELECT payload FROM calculation_config ORDER BY id LIMIT 1").fetchone()
+        return int(merged(json.loads(row[0]) if row else None)["general"]["backups_kept"])
+    except (sqlite3.Error, ValueError, KeyError, TypeError):  # an older database, or no saved numbers
+        return DEFAULTS["general"]["backups_kept"]
 
 
 def daily_backup(database_url: str, today: datetime | None = None) -> Path | None:
@@ -43,11 +54,12 @@ def daily_backup(database_url: str, today: datetime | None = None) -> Path | Non
     src, dst = sqlite3.connect(source), sqlite3.connect(partial)
     try:
         src.backup(dst)
+        keep = _backups_kept(dst)
     finally:
         dst.close()
         src.close()
     partial.replace(target)
-    for old in sorted(folder.glob(f"{AUTO_PREFIX}*.db"))[:-AUTO_KEEP]:
+    for old in sorted(folder.glob(f"{AUTO_PREFIX}*.db"))[:-keep]:
         old.unlink()
     logger.info(f"גיבוי יומי נוצר: {target}")
     return target

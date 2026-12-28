@@ -12,6 +12,7 @@ from fractions import Fraction
 
 from sqlalchemy.orm import Session
 
+from app.core.waiter_instructions import ASSEMBLY_TEXTS
 from app.models.calculation_config import CalculationConfig
 
 # The menu's calculation type (MenuTemplate.tablecloth_profile); tray menus are recognised separately.
@@ -32,12 +33,18 @@ def _garnish(key, name, factor, divisor, unit, group, audience=1.0) -> dict:
             "audience_fraction": audience}
 
 
+def _guide(key, keywords, contents, central, personal="", central_real="", personal_real="") -> dict:
+    return {"key": key, "keywords": keywords, "contents": contents, "central": central, "personal": personal,
+            "central_real": central_real, "personal_real": personal_real}
+
+
 def _fixed(key, group, name, quantity=1, unit="יחידות", basis="event", per=1, menus=(), keywords="", kosher=(), notes="") -> dict:
     return {"key": key, "group": group, "name": name, "quantity": quantity, "unit": unit, "basis": basis, "per": per,
             "menus": list(menus), "keywords": keywords, "kosher": list(kosher), "product_id": None, "notes": notes}
 
 
 _SET_MENUS = ("regular", "shabbat")
+_PERSONAL = ("צלחת שקופה פשוטה + מזלג פשוט", "", "צלחת פשוטה + מזלג פשוט")
 _BOTTLE = lambda sweet: _profiles(9, sweet, 8, 8)  # noqa: E731
 
 DEFAULTS: dict = {
@@ -85,13 +92,49 @@ DEFAULTS: dict = {
         _garnish("salad_liters", "סלט לשליחה, ליטר לכל 3 שולחנות", 1, 24, "ליטר", "סלטים לשליחה"),
         _garnish("salad_women_liters", "סלט לנשים, חצי מהכמות", 1, 24, "ליטר", "סלטים לשליחה", 0.5),
     ],
-    "meat": {"cholent_beef": 20, "main_beef": 6, "roulade": 8, "chicken_breast": 6},  # portions per unit
+    "meat": [{"key": key, "name": name, "portions_per_unit": portions, "unit": unit} for key, name, portions, unit in [
+        ("cholent_beef", "בשר לצ'ולנט", 20, 'ק"ג'), ("main_beef", "בשר למנה עיקרית", 6, 'ק"ג'), ("roulade", "רולדה", 8, 'ק"ג'),
+        ("chicken_breast", "חזה עוף", 6, "חצאי חזות")]],
+    # What happens to a part of a unit. "none" = a part stays a part (only the garnishes, as in the workbook).
+    # The rounding of each drink is in its own row; tables and set places are always whole.
+    "rounding": {"rolls": "up", "tablecloths": "up", "crackers": "up", "dishes": "up", "garnishes": "none", "waiters": "up"},
     "fees": {"percent": 2.2, "vat_percent": 18, "max_installments": 3},
     # Charged on top of the menu price: price for every `per` guests (whole groups), when the menu charges it.
     # The tray set is the client's price list: 35 ₪ for 10-12 people. The other prices were never given.
     "setting_prices": {"tray": {"price": 35, "per": 12}, "regular": {"price": 0, "per": 1}, "sweet_full_table": 0},
     "shopping": {"reserve_percent": 0},
     "events": {"guest_change_days": 7},
+    "general": {"upcoming_days": 30, "trend_months": 6, "backups_kept": 14},
+    # Texts of the waiter sheet, by the workbook sheets "חישוב כלים" and "חישוב כלים אמיתיים". A dish is
+    # recognised by the start of the words in its name; the first row wins. An empty "real" text = as disposable.
+    "serving_texts": {"rolls_vessel": "קערה", "crackers_vessel": "קסרול שקוף", "central_rule": "כלים מרכזיים: כלי אחד לכל שולחן ערוך"},
+    "serving_guide": [
+        _guide("cabbage", "כרוב", "כרוב לבן + כרוב סגול + בצל ירוק + רוטב + געלה / חמנייה פיקנטית / פקאן", "קערה גלאס + כף יפה", central_real="קערה לכרוב + כף יפה"),
+        _guide("lettuce", "חסה", "חסה + שרי + פטריות + נבטים + בצל סגול + רוטב + נשנושים / פקאן", "קערה שקופה עגולה גדולה + כף יפה", central_real="קערה לחסה + כף יפה"),
+        _guide("eggplant", "חציל", "חציל סירות + טחינה + פטרוזיליה + צנוברים", "צלחת גדולה מהסוג של העריכה + סכין ומזלג יפים", central_real="צלחת לחציל סירות + סכין ומזלג יפים"),
+        _guide("hummus", "חומוס", "חומוס + חומוס גרגרים + שמן זית / בצל / סחוג / פטרוזיליה", "צלחת קטנה מהסוג של העריכה + כפית יפה", central_real="צלחת חומוס + כפית יפה"),
+        _guide("carrot", "גזר, חמוצ, שרי", "גזר גוליאני + מנצס / קופסה מוכנה חמוצים / שרי", "מרקית מהסט של העריכה + כפית יפה", central_real="מרקית לסלט + כפית יפה"),
+        _guide("sweet_potato", "בטטה", "", "קסרול מהסט של העריכה + כפית יפה", central_real="קסרול לסלט + כפית יפה"),
+        _guide("soup", "מרק", "מרק כתום + קרוטונים", "קרוטונים: קסרול מרכזי + כפית יפה", "מרקית אישית + כף יפה אישית"),
+        _guide("tortilla", "טורטי", "טורטיות + צ'ילי", "אובל נמוך + כף יפה", *_PERSONAL),
+        _guide("blintz", "בלינצ", "בלינצ'ס + רוטב", "אובל נמוך + כף יפה", *_PERSONAL),
+        _guide("pepper", "פלפל", "", "אובל עמוק + כף יפה", *_PERSONAL),
+        _guide("filo", "פילו", "", "אובל נמוך + כף יפה", *_PERSONAL),
+        _guide("schnitzel", "שניצל", "", "אובל נמוך + כף יפה", "הגשה אישית"),
+        _guide("chicken", "עוף", "", "אובל עמוק + כף יפה", "הגשה אישית"),
+        _guide("salmon", "סלמון, סלומון", "", "אובל עמוק + כף יפה", "הגשה אישית"),
+        _guide("kugel", "קוגל", "", "אובל עמוק + כף יפה"),
+        _guide("rice", "אורז", "אורז + תוספת", "קערה כלנית + כף יפה", central_real="קערה לאורז + כף יפה"),
+        _guide("potato", "תפוא, תפוחי אדמה", "", "קערה כלנית + כף יפה", central_real='קערה לתפו"א + כף יפה'),
+        _guide("beans", "שעועית", "שעועית + שומשום ושקדים", "מרקית מהסט של העריכה + כף יפה", central_real="מרקית או קערה דומה לשעועית + כף יפה"),
+        _guide("pasta", "פסטה", "", "קערה כלנית + כף יפה", central_real="קערה לפסטה + כף יפה"),
+        _guide("cigars", "סיגר", "", "אובל נמוך + כף יפה"),
+        _guide("pie", "פשטיד", "", "אובל נמוך + כף יפה"),
+        _guide("cholent", "צולנט, צונט, חמין", "", "קערה שקופה כפולה", central_real="קערה לצ'ונט"),
+        _guide("dessert", "קינוח", "מיקס קינוחים", "אובל גדול / מגש זהב + כפית", "הגשה אישית + כפית"),
+    ],
+    # Offered in the dish form, never printed by guess.
+    "assembly_texts": [{"key": f"assembly_{i}", "keywords": ", ".join(words), "text": body} for i, (words, body) in enumerate(ASSEMBLY_TEXTS, 1)],
     # The numbers of gloves, garbage bags, salt and booklets are placeholders the user asked for (2026-12-27).
     "fixed_items": [
         _fixed("gloves", "extras", "כפפות", 1, "חבילה"),
@@ -150,12 +193,40 @@ def matches(keywords: str, name: str) -> bool:
     return False
 
 
+def guide_row(rows: list[dict], name: str) -> dict | None:
+    """The first row whose keywords fit the dish. By the start of a word, so "שרי" does not match "בשרי"."""
+    name = normalize(name or "")
+    words = name.split()
+    for row in rows:
+        for alternative in filter(None, (part.strip() for part in normalize(row["keywords"]).split(","))):
+            if (alternative in name) if " " in alternative else any(word.startswith(alternative) for word in words):
+                return row
+    return None
+
+
+ROUND_LABELS = {"up": "עיגול למעלה", "down": "עיגול למטה", "nearest": "עיגול לקרוב", "none": "בלי עיגול"}
+
+
+def rounded(value, how: str):
+    if how == "none":
+        return float(value)
+    value = Fraction(value)
+    return {"up": math.ceil, "down": math.floor, "nearest": lambda v: math.floor(v + Fraction(1, 2))}[how](value)
+
+
+def _meat_rows(value) -> list[dict]:
+    """Before 2026-12-28 the meat was {key: portions} of the four built-in kinds."""
+    return [{**row, "portions_per_unit": value.get(row["key"], row["portions_per_unit"])} for row in deepcopy(DEFAULTS["meat"])]
+
+
 def merged(payload: dict | None) -> dict:
     """The saved numbers, completed with the defaults of anything added to the system after the save."""
     config = deepcopy(DEFAULTS)
     for section, value in (payload or {}).items():
         if section not in config:
             continue
+        if section == "meat" and isinstance(value, dict):
+            value = _meat_rows(value)
         config[section] = {**config[section], **deepcopy(value)} if isinstance(config[section], dict) else deepcopy(value)
     return config
 

@@ -83,8 +83,9 @@ class UsageService:
         dish_ids = {r.dish_id for r in self.db.query(DishServingSet.dish_id).join(DishServingSetItem).filter(
             DishServingSetItem.tool_id == tool_id, DishServingSet.template_id.is_(None))}
         dish_ids |= {r.dish_id for r in self.db.query(ServingDish.dish_id).filter(ServingDish.tool_id == tool_id)}
-        settings_sets = TableSettingService(self.db).names_using_tool(tool_id)
-        event_ids = {r.event_id for r in self.db.query(EventManualToolRow.event_id).filter(EventManualToolRow.tool_id == tool_id)}
+        table_settings = TableSettingService(self.db)
+        settings_sets = table_settings.names_using_tool(tool_id)
+        event_ids = table_settings.events_using_tool(tool_id) | {r.event_id for r in self.db.query(EventManualToolRow.event_id).filter(EventManualToolRow.tool_id == tool_id)}
         for settings in self.db.query(EventCalculationSettings).filter(or_(
                 EventCalculationSettings.tablecloth_tool_id == tool_id,
                 EventCalculationSettings.event_tool_set_items.isnot(None))):

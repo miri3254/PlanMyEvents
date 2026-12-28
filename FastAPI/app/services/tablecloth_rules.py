@@ -1,8 +1,8 @@
-"""Tablecloths by the workbook sheet "חישוב מפות" (C3:C6): the total is rounded up, then the spare is added.
+"""Tablecloths by the workbook sheet "חישוב מפות" (C3:C6): the total is rounded, then the spare is added.
 The numbers are edited in Settings (calculation_config.py)."""
 from math import ceil
 
-from app.services.calculation_config import DEFAULTS, number, text
+from app.services.calculation_config import DEFAULTS, number, rounded, text
 
 _CELLS = {'regular': 'C3', 'sweet': 'C4', 'shabbat': 'C5', 'shabbat_split': 'C6'}
 
@@ -23,7 +23,7 @@ def calculate_tablecloths(guests, profile, config: dict | None = None, full_sett
     if full_setting and profile == "sweet":
         portions *= number(config["tables"]["sweet_share"])
     raw = max(0, guests or 0) / portions * multiplier if portions > 0 else number(0)
-    base = ceil(raw)
+    base = rounded(raw, config["rounding"]["tablecloths"])
     spare_per = number(rules["spare_per"])
     spare = ceil(base / spare_per) if spare_per > 0 else 0
     formula = f"מנות / {text(portions)}" + (f" * {text(multiplier)}" if multiplier != 1 else "")

@@ -7,16 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.schemas.names import RequiredName
+from app.schemas.calculation import TableSettingItemIn
 from app.services.table_setting_service import TableSettingService
 
 router = APIRouter(prefix="/table-settings", tags=["Table settings"])
-
-
-class TableSettingItemIn(BaseModel):
-    name: Optional[str] = Field(None, max_length=255)
-    tool_id: Optional[int] = Field(None, gt=0)
-    quantity: float = Field(1, ge=0)
-    quantity_basis: Literal["place_setting", "serving_group"] = "place_setting"
 
 
 class TableSettingCreate(BaseModel):
@@ -29,6 +23,7 @@ class TableSettingUpdate(BaseModel):
     name: Optional[RequiredName] = None
     items: Optional[list[TableSettingItemIn]] = None
     is_default: Optional[Literal[True]] = None  # choosing another default; the present one cannot just be unset
+    default_profiles: Optional[list[Literal["sweet", "shabbat"]]] = None  # default of these kinds of menu
 
 
 def _svc(db: Session = Depends(get_db)) -> TableSettingService:

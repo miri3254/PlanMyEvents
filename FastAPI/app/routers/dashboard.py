@@ -2,6 +2,8 @@
 Dashboard router — comprehensive profitability analytics and statistics.
 """
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -25,7 +27,7 @@ def get_stats(svc: DashboardService = Depends(_svc)):
 
 @router.get("/upcoming")
 def get_upcoming_events(
-    days: int = Query(30, ge=1, le=365),
+    days: Optional[int] = Query(None, ge=1, le=365, description="Empty = by Settings"),
     svc: DashboardService = Depends(_svc),
 ):
     """Get upcoming events for the next N days."""
@@ -67,7 +69,7 @@ def get_profitability_dashboard(
 
 @router.get("/profitability/chart/revenue")
 def get_revenue_chart_data(
-    months: int = Query(6, ge=1, le=24, description="Number of months for trend"),
+    months: Optional[int] = Query(None, ge=1, le=24, description="Number of months for trend; empty = by Settings"),
     svc: DashboardService = Depends(_svc),
 ):
     """

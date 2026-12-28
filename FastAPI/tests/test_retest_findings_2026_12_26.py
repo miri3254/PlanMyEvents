@@ -17,7 +17,8 @@ from app.models.calculation import ToolReservation
 from app.models.event import Event
 from app.models.product import Product
 from app.models.tool import Tool
-from app.services.backup_service import AUTO_KEEP, daily_backup
+from app.services.backup_service import daily_backup
+from app.services.calculation_config import DEFAULTS
 from app.services.dashboard_service import DashboardService
 from app.services.event_documents_service import EventDocumentsService
 from app.services.event_service import EventService
@@ -250,13 +251,17 @@ def test_table_setting_text_follows_the_menu(client):
     from app.models.menu import MenuTemplate
     from app.services.table_setting_service import TableSettingService
     with TestingSession() as db:
-        event, menu = type("E", (), {"is_real_dishes": False})(), MenuTemplate(name="m", menu_type="m", is_tray_menu=False)
+        menu = MenuTemplate(name="setting-text", menu_type="setting-text", is_tray_menu=False, tablecloth_profile="regular")
+        db.add(menu)
+        db.flush()
+        event = type("E", (), {"id": 0, "is_real_dishes": False, "menu_type": "setting-text", "is_morning_split": False})()
         ctx = {"template": menu, "is_sweet": False}
         docs, sets = EventDocumentsService(db), TableSettingService(db)
         assert docs._setting_text(event, ctx) is None  # the standard text of Settings
         menu.disposable_setting_id = sets.create({"name": "text", "group": "disposable", "items": [
             {"name": "צלחת גדולה", "quantity": 1}, {"name": "כוס", "quantity": 2}, {"name": "סכין", "quantity": 0}]})["id"]
         assert docs._setting_text(event, ctx) == "לכל מקום: צלחת גדולה + 2 כוס"
+        db.flush()
         menu.is_tray_menu = True
         assert "לא עורכים שולחן" in docs._setting_text(event, ctx)
 
@@ -281,6 +286,7 @@ def test_daily_backup_once_a_day_and_old_ones_removed(tmp_path):
     assert daily_backup(url, datetime(2026, 1, 1, 23)) is None
     with sqlite3.connect(first) as conn:
         assert conn.execute("SELECT x FROM a").fetchone() == (5,)
+    AUTO_KEEP = DEFAULTS["general"]["backups_kept"]
     for n in range(2, AUTO_KEEP + 3):
         daily_backup(url, datetime(2026, 1, n))
     left = sorted(p.name for p in (tmp_path / "backups").glob("auto_*.db"))
