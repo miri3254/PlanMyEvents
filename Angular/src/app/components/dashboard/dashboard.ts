@@ -182,7 +182,7 @@ export class DashboardComponent implements OnInit {
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
-      layout: { padding: { left: 32 } }, // room for the slanted name of the last month on a phone
+      layout: { padding: { left: 16 } },
       plugins: {
         legend: { display: false }, // drawn in the template: the canvas one overlaps in RTL
         tooltip: {
@@ -200,7 +200,15 @@ export class DashboardComponent implements OnInit {
           reverse: true, // right to left, like the page
           grid: { display: false },
           border: { display: false },
-          ticks: { color: subtle, font }
+          ticks: {
+            color: subtle,
+            font,
+            // On a phone only the month: with the year the last name is cut off.
+            callback(this: any, _: unknown, index: number) {
+              const label = String(this.chart.data.labels?.[index] ?? '');
+              return this.chart.width < 420 ? label.split(' ')[0] : label;
+            }
+          }
         },
         y: {
           beginAtZero: true,
