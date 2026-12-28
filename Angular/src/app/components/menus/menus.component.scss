@@ -514,6 +514,18 @@
   .field-help { margin: 0; }
 }
 
+.setting-choice .link-btn {
+  justify-self: start;
+  align-self: flex-start;
+  padding: 0.2rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-text);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .kosher-badge.fit { align-self: flex-start; }
 .tray-yes { color: var(--success-dark); }
 

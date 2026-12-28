@@ -1,4 +1,4 @@
-import { WorkbookPreset } from '../../core/models/api.models';
+import { MeatKind, WorkbookPreset } from '../../core/models/api.models';
 import { Component, OnInit, OnDestroy, ViewChild, inject } from '@angular/core';
 import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
 import { CommonModule } from '@angular/common';
@@ -42,6 +42,9 @@ import { ScrollPanelModule } from 'primeng/scrollpanel';
 import { TextareaModule } from 'primeng/textarea';
 import { AccordionModule } from 'primeng/accordion';
 import { DishMenuMappingCreate } from '../../models/menu.model';
+
+/** A quantity rule on the screen: its params are always there. */
+type EditedRule = DishCalculationRule & { params: Record<string, any>; _saving?: boolean };
 
 @Component({
   selector: 'app-dishes',
@@ -155,8 +158,9 @@ export class DishesComponent implements OnInit, OnDestroy {
   readonly quantityBasisOptions = QUANTITY_BASIS_OPTIONS;
   private readonly toolOptionCache = new Map<string, { label: string; value: number }[]>();
   workbookPresets: WorkbookPreset[] = [];
+  meatKinds: MeatKind[] = [];
   workbookPresetKey = '';
-  dishCalculationRules: Array<DishCalculationRule & { paramsJson?: string }> = [];
+  dishCalculationRules: EditedRule[] = [];
   ruleSavedNote = '';
   private ruleSavedTimer?: ReturnType<typeof setTimeout>;
   private readonly ruleTimers = new Map<DishCalculationRule, ReturnType<typeof setTimeout>>();
@@ -221,6 +225,7 @@ export class DishesComponent implements OnInit, OnDestroy {
     this.loadLookupData();
     this.loadCategoriesGrouped();
     this.loadUnitConversions();
+    this.dishService.getMeatKinds().pipe(takeUntil(this.destroy$)).subscribe({ next: kinds => this.meatKinds = kinds, error: () => undefined });
     this.dishService.getWorkbookPresets().pipe(takeUntil(this.destroy$)).subscribe({next: presets => this.workbookPresets = presets, error: () => this.messageService.add({severity: 'error', summary: 'לא ניתן לטעון את החישובים המוכנים'})});
 
     this.products$.pipe(takeUntil(this.destroy$)).subscribe(products => {
@@ -723,7 +728,7 @@ export class DishesComponent implements OnInit, OnDestroy {
       this.dishServingSets = sets;
       this.templateToApply = null;
       this.loadServingTemplates();
-      this.dishCalculationRules = rules.map(rule => ({ ...rule, paramsJson: JSON.stringify(rule.params || {}, null, 2) }));
+      this.dishCalculationRules = rules.map(rule => ({ ...rule, params: this.editableParams(rule) }));
     });
     
     // Initialize upgrade settings from existing mappings
@@ -1003,24 +1008,34 @@ export class DishesComponent implements OnInit, OnDestroy {
   }
 
   addDishCalculationRule(): void {
-    this.dishCalculationRules.push({ rule_type: 'custom_product', is_active: true, params: {}, paramsJson: '{}' });
+    this.dishCalculationRules.push({ rule_type: 'custom_product', is_active: true, params: {} });
+  }
+
+  /** Older rules may use other names for the same numbers. */
+  private editableParams({ rule_type, params }: DishCalculationRule): Record<string, any> {
+    const result: Record<string, any> = { ...(params || {}) };
+    if (rule_type === 'salad_garnish') result['quantity_per_bowl'] ??= result['quantity'];
+    if (rule_type === 'custom_product' && result['basis'] && result['basis'] !== 'guest') result['basis'] = 'dish';
+    return result;
+  }
+
+  ruleTypeChanged(rule: EditedRule): void {
+    rule.params = {};
+    this.autosaveRule(rule);
   }
 
   /** Quantity rules save by themselves (user 2026-12-09), shortly after typing stops. A rule that is not
    * complete yet (no unit, invalid parameters) waits quietly until it is. */
-  autosaveRule(rule: DishCalculationRule & { paramsJson?: string }, now = false): void {
+  autosaveRule(rule: EditedRule, now = false): void {
     clearTimeout(this.ruleTimers.get(rule));
     this.ruleTimers.set(rule, setTimeout(() => { this.ruleTimers.delete(rule); this.saveDishCalculationRule(rule); }, now ? 0 : 800));
   }
 
-  saveDishCalculationRule(rule: DishCalculationRule & { paramsJson?: string; _saving?: boolean }): void {
+  saveDishCalculationRule(rule: EditedRule): void {
     if (!this.editingDish?.id) return;
     if (rule._saving) { this.autosaveRule(rule); return; }
-    if (rule.rule_type !== 'workbook') {
-      try { rule.params = JSON.parse(rule.paramsJson || '{}'); } catch { return; }
-    } else if (rule.params?.['divisor'] === 0) {
-      return;
-    }
+    if (rule.rule_type === 'workbook' && rule.params?.['divisor'] === 0) return;
+    if (rule.rule_type === 'meat' && !rule.params?.['formula'] && !rule.id) return;  // no kind of meat was chosen yet
     rule._saving = true;
     this.dishService.saveCalculationRule(this.editingDish.id, rule).pipe(takeUntil(this.destroy$)).subscribe({next: saved => {
       rule._saving = false;
@@ -1034,7 +1049,7 @@ export class DishesComponent implements OnInit, OnDestroy {
     }});
   }
 
-  deleteDishCalculationRule(rule: DishCalculationRule): void {
+  deleteDishCalculationRule(rule: EditedRule): void {
     clearTimeout(this.ruleTimers.get(rule));
     this.ruleTimers.delete(rule);
     const index = this.dishCalculationRules.indexOf(rule);

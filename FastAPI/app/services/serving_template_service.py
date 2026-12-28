@@ -10,11 +10,11 @@ from __future__ import annotations
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.core.dish_types import DISH_TYPES
 from app.core.enums import ToolCategory, ToolSubCategory
 from app.models.calculation import DishServingSet, DishServingSetItem, DishTypeServingTemplate, ServingTemplate, ServingTemplateItem
 from app.models.dish import Dish
 from app.models.tool import Tool
+from app.services import dish_type_list
 
 DISHWARE = ("disposable", "real")
 MODES = ("personal", "central")
@@ -206,13 +206,12 @@ class ServingTemplateService:
         links = {(row.dish_type, row.serving_mode): row.template_id for row in self.db.query(DishTypeServingTemplate).filter(
             DishTypeServingTemplate.is_deleted == False)}  # noqa: E712
         return [{"dish_type": t, "personal_template_id": links.get((t, "personal")),
-                 "central_template_id": links.get((t, "central"))} for t in DISH_TYPES]
+                 "central_template_id": links.get((t, "central"))} for t in dish_type_list.all_types(self.db)]
 
     def set_dish_type_defaults(self, rows: list[dict]) -> list[dict]:
         for row in rows:
             dish_type = row.get("dish_type")
-            if dish_type not in DISH_TYPES:
-                _error("סוג מנה לא מוכר")
+            dish_type_list.check_known(self.db, dish_type)
             for mode in MODES:
                 key = f"{mode}_template_id"
                 if key not in row:

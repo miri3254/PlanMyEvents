@@ -15,6 +15,7 @@ from app.models.dish import Dish, DishIngredient
 from app.models.product import Product
 from app.models.tool import Tool
 from app.core.enums import EventStatus
+from app.services.calculation_config import CalculationConfigService
 from app.services.cost_rules import ingredient_cost, product_unit_price
 from app.services.event_calculation_service import EventCalculationService
 from app.core.constants import INVENTORY_OUT_OF_STOCK, INVENTORY_LOW_STOCK
@@ -92,11 +93,14 @@ class DashboardService:
             },
         }
 
-    def get_upcoming_events(self, days: int = 30) -> list[dict]:
+    def _general(self) -> dict:
+        return CalculationConfigService(self.db).get()["general"]
+
+    def get_upcoming_events(self, days: int | None = None) -> list[dict]:
         self._sync_event_statuses()
 
         today = date.today()  # the local day: after midnight UTC is still yesterday
-        end = today + timedelta(days=days)
+        end = today + timedelta(days=days or self._general()["upcoming_days"])
 
         events = (
             self._active(Event)
@@ -318,7 +322,7 @@ class DashboardService:
         expense_breakdown = self._get_expense_breakdown(current_events)
         
         # Monthly trends
-        monthly_trends = self._get_monthly_trends(6)
+        monthly_trends = self._get_monthly_trends(self._general()["trend_months"])
         
         # Period label
         if months == 1:
@@ -450,11 +454,11 @@ class DashboardService:
 
     # ─── Chart Data ──────────────────────────────────────────────────────
 
-    def get_revenue_chart_data(self, months: int = 6) -> dict:
+    def get_revenue_chart_data(self, months: int | None = None) -> dict:
         """Get data formatted for revenue/profit line charts."""
         self._sync_event_statuses()
 
-        trends = self._get_monthly_trends(months)
+        trends = self._get_monthly_trends(months or self._general()["trend_months"])
         
         return {
             "labels": [t["month_name"] for t in trends],

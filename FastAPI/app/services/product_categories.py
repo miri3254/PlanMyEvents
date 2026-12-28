@@ -34,7 +34,7 @@ def known(db: Session, value: str) -> str:
     """The category as it is written in the list, or a 422."""
     found = next((name for name in all_categories(db) if _key(name) == _key(value)), None)
     if not found:
-        raise AppException(422, f"הקטגוריה '{value}' לא נמצאת ברשימת קטגוריות המוצרים. אפשר להוסיף אותה בהגדרות, במלאי.")
+        raise AppException(422, f"הקטגוריה '{value}' לא נמצאת ברשימת קטגוריות המוצרים. אפשר להוסיף אותה בהגדרות, בנושא \"מלאי וקניות\".")
     return found
 
 

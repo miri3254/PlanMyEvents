@@ -423,7 +423,7 @@
       <div class="form-field">
         <label>סוג חישוב כמויות</label>
         <p-select
-          [(ngModel)]="menuForm.calcProfile"
+          [(ngModel)]="menuForm.calcProfile" (ngModelChange)="buildSettingOptions()"
           [options]="calcProfileOptions"
           optionLabel="label"
           optionValue="value"
@@ -458,32 +458,39 @@
       </div>
       <div class="form-field checkbox-field">
         <p-checkbox [ngModel]="menuForm.settingSurcharge ?? menuForm.isTrayMenu" (ngModelChange)="menuForm.settingSurcharge = $event" [binary]="true" inputId="settingSurcharge"></p-checkbox>
-        <label for="settingSurcharge">תוספת עריכה בתשלום (המחיר נקבע בהגדרות, בחישובים)</label>
+        <label for="settingSurcharge">תוספת עריכה בתשלום (המחיר נקבע בהגדרות, ב"מחירים ועמלות")</label>
       </div>
       <section class="table-setting">
         <h3>כלים לסועד</h3>
         <p class="field-help">{{ menuForm.isTrayMenu ? 'בתפריט מגשים לא עורכים שולחן ללקוח. יוצא איתו רק חד פעמי ספייר, לפי מספר הסועדים.' : 'מה עורכים לכל מקום, לפי סוג הכלים שנבחר באירוע.' }}
-          מה יש בכל סוג קובעים במסך <a routerLink="/tools" [queryParams]="{ tab: 'table-setting' }">כלים, עריכת שולחן לסועד</a>.</p>
+          באירוע עצמו אפשר לשנות רק לאותו אירוע. <a routerLink="/settings" fragment="table-setting">כל הסטים בהגדרות</a></p>
         <ng-container *ngIf="!menuForm.isTrayMenu; else traySetting">
-          <div class="form-field">
-            <label>באירוע חד פעמי</label>
-            <p-select [options]="settingOptions.disposable" optionLabel="label" optionValue="value" [(ngModel)]="menuForm.settingIds.disposable" appendTo="body" styleClass="w-full" placeholder="ברירת מחדל" ariaLabel="באירוע חד פעמי"></p-select>
-          </div>
-          <div class="form-field">
-            <label>באירוע עם כלים אמיתיים</label>
-            <p-select [options]="settingOptions.real" optionLabel="label" optionValue="value" [(ngModel)]="menuForm.settingIds.real" appendTo="body" styleClass="w-full" placeholder="ברירת מחדל" ariaLabel="באירוע עם כלים אמיתיים"></p-select>
-          </div>
+          <ng-container *ngTemplateOutlet="settingChoice; context: { group: 'disposable', label: 'באירוע חד פעמי' }"></ng-container>
+          <ng-container *ngTemplateOutlet="settingChoice; context: { group: 'real', label: 'באירוע עם כלים אמיתיים' }"></ng-container>
         </ng-container>
+        <ng-template #settingChoice let-group="group" let-label="label">
+          <div class="form-field setting-choice">
+            <label>{{ label }}</label>
+            <p-select [options]="settingOptions[group]" optionLabel="label" optionValue="value" [ngModel]="menuForm.settingIds[group]" (ngModelChange)="chooseSetting(group, $event)"
+              [disabled]="!!settingDrafts[group]" appendTo="body" styleClass="w-full" placeholder="ברירת מחדל" [ariaLabel]="label"></p-select>
+            <ng-container *ngIf="settingDrafts[group] as rows; else readOnlySet">
+              <small class="form-hint">{{ draftNote(group) }}</small>
+              <app-table-setting-rows [items]="rows" [group]="group" [tools]="tools"></app-table-setting-rows>
+              <button type="button" class="link-btn" (click)="cancelSettingEdit(group)">ביטול שינוי הכלים</button>
+            </ng-container>
+            <ng-template #readOnlySet>
+              <small class="form-hint">{{ settingContents(group) }}</small>
+              <button type="button" class="link-btn" *ngIf="settingKinds.length" (click)="editSetting(group)">שינוי הכלים בתפריט הזה</button>
+            </ng-template>
+          </div>
+        </ng-template>
         <ng-template #traySetting>
           <div class="form-field">
             <label for="trayTablecloths">מספר מפות לאירוע</label>
             <p-inputnumber [(ngModel)]="menuForm.trayTablecloths" [min]="0" [max]="1000" inputId="trayTablecloths" class="w-full" placeholder="ברירת המחדל מההגדרות"></p-inputnumber>
             <small class="form-hint">מספר קבוע, בלי קשר לסועדים. בכל אירוע אפשר לשנות אותו.</small>
           </div>
-          <div class="form-field">
-            <label>חד פעמי ספייר</label>
-            <p-select [options]="settingOptions.tray" optionLabel="label" optionValue="value" [(ngModel)]="menuForm.settingIds.tray" appendTo="body" styleClass="w-full" placeholder="ברירת מחדל" ariaLabel="חד פעמי ספייר"></p-select>
-          </div>
+          <ng-container *ngTemplateOutlet="settingChoice; context: { group: 'tray', label: 'חד פעמי ספייר' }"></ng-container>
         </ng-template>
       </section>
     </div>

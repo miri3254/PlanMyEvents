@@ -8,8 +8,8 @@ from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
-from app.core.waiter_instructions import assembly_text
 from app.db.session import get_db
+from app.services.calculation_config import CalculationConfigService, guide_row
 from app.services.dish_service import DishService
 from app.schemas.dish import (
     DishCreate, DishUpdate, DishActiveUpdate, DishListResponse, DishResponse,
@@ -35,15 +35,19 @@ def _svc(db: Session = Depends(get_db)) -> DishService:
 
 @router.get('/calculation-presets')
 def calculation_presets(db: Session = Depends(get_db)):
-    from app.services.calculation_config import CalculationConfigService
     from app.services.workbook_rules import presets
     return list(presets(CalculationConfigService(db).get()).values())
+
+
+@router.get('/meat-kinds')
+def meat_kinds(db: Session = Depends(get_db)):
+    """The meat rows of Settings, for the meat calculation of a dish."""
+    return CalculationConfigService(db).get()["meat"]
 
 
 def _validate_workbook_rule(data, db: Session):
     if data.rule_type != 'workbook':
         return
-    from app.services.calculation_config import CalculationConfigService
     from app.services.workbook_rules import calculate_preset, presets
     config = CalculationConfigService(db).get()
     params = data.params or {}
@@ -71,9 +75,10 @@ def get_dishes(
 
 
 @router.get("/assembly-text")
-def get_assembly_text(name: str) -> dict[str, str | None]:
+def get_assembly_text(name: str, db: Session = Depends(get_db)) -> dict[str, str | None]:
     """The caterer's own wording for putting this dish together, offered in the dish form."""
-    return {"text": assembly_text(name)}
+    row = guide_row(CalculationConfigService(db).get()["assembly_texts"], name)
+    return {"text": row["text"] if row else None}
 
 
 @router.get("/{dish_id}", response_model=DishResponse)

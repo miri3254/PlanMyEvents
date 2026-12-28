@@ -32,6 +32,24 @@ describe('SettingsComponent saving (2026-12-27)', () => {
     expect(component.stockTimingChanged).toBeFalse();
   });
 
+  it('finds a setting by what is inside the subject', () => {
+    component.search = 'עמלת אשראי';
+    component.filterSections();
+    expect(component.visibleGroups.flatMap(group => group.sections.map(item => item.section.key))).toEqual(['prices']);
+    expect(component.visibleGroups[0].sections[0].found).toEqual(['עמלת אשראי']);
+    component.search = '';
+    component.filterSections();
+    expect(component.visibleGroups.length).toBe(component.groups.length);
+  });
+
+  it('keeps the calculations alive between their subjects and hides them elsewhere', () => {
+    component.selectSection('rounding');
+    expect(component.calculationTab).toBe('rounding');
+    component.selectSection('kits');
+    expect(component.calculationTab).toBeNull();
+    expect(component.calculationsOpened).toBeTrue();
+  });
+
   it('saves a limit once, on leaving the field, and only when it changed', () => {
     const saves = () => http.match(r => r.method === 'PUT').length;
     component.guestWarningLimit = 900;

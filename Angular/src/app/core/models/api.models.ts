@@ -3,6 +3,7 @@
 // ללא תאימות לאחור - מבנה חדש בלבד
 // ============================================
 
+import { TableSettingGroup, TableSettingItem } from '../../models/menu.model';
 import {
   MenuType,
   EventStatus,
@@ -744,6 +745,15 @@ export interface OtherDrink {
   unit?: string;
 }
 
+/** The per-guest set of one event: another set (kind_id), or its own rows (items). */
+export interface EventTableSetting { group: TableSettingGroup; kind_id?: number | null; items?: TableSettingItem[] | null; }
+
+/** What the event really uses, and where it comes from. */
+export interface EventTableSettingView {
+  group: TableSettingGroup; source: 'event' | 'menu' | 'profile' | 'default'; name: string; menu_name: string;
+  edited: boolean; kind_id: number | null; items: TableSettingItem[];
+}
+
 export interface EventCalculationSettings {
   drinks_enabled: boolean;
   drink_types?: Record<string, boolean>;
@@ -754,7 +764,8 @@ export interface EventCalculationSettings {
   tablecloth_tool_id?: number;
   use_rectangular_for_square: boolean;
   table_overrides?: Array<Record<string, unknown>>;
-  event_tool_set_items?: EventToolSetItem[];
+  event_tool_set_items?: EventToolSetItem[];   // only older events; replaced by table_setting
+  table_setting?: EventTableSetting | null;    // null = by the menu
   /** 2026-11-30: {rows: [{shape, quantity, mode: 'add'|'replace', name?}]}; older events: {rectangle, square, extra}. */
   tablecloth_split?: {
     rows?: { shape: string; quantity: number | null; mode: 'add' | 'replace'; name?: string }[];
@@ -838,6 +849,15 @@ export interface FixedItemRule {
   basis: 'event' | 'table' | 'waiter' | 'guest' | 'beyond_setting'; per: number | null;
   menus: string[]; keywords: string; kosher: string[]; product_id: number | null; notes: string;
 }
+export interface MeatKind { key: string; name: string; portions_per_unit: number | null; unit: string; }
+/** What happens to a part of a unit; "none" (stays a part) only for the garnishes. */
+export type RoundingMode = 'up' | 'nearest' | 'down' | 'none';
+export type RoundingKey = 'rolls' | 'tablecloths' | 'crackers' | 'dishes' | 'garnishes' | 'waiters';
+/** The vessels of a dish on the waiter sheet. An empty *_real text = as in disposable. */
+export interface ServingGuideRow {
+  key: string; keywords: string; contents: string; central: string; personal: string; central_real: string; personal_real: string;
+}
+export interface AssemblyText { key: string; keywords: string; text: string; }
 export interface SettingPrice { price: number | null; per: number | null; }
 export interface CalculationConfig {
   tables: { guests_per_table: number | null; sweet_share: number | null };
@@ -848,11 +868,16 @@ export interface CalculationConfig {
   crackers: { portions_per_pack: ProfileAmounts };
   sweet_dishes: SweetDishRule[];
   garnishes: GarnishRule[];
-  meat: Record<'cholent_beef' | 'main_beef' | 'roulade' | 'chicken_breast', number | null>;
+  meat: MeatKind[];
+  rounding: Record<RoundingKey, RoundingMode>;
   fees: { percent: number | null; vat_percent: number | null; max_installments: number | null };
   setting_prices: { tray: SettingPrice; regular: SettingPrice; sweet_full_table: number | null };
   shopping: { reserve_percent: number | null };
   events: { guest_change_days: number | null };
+  general: { upcoming_days: number | null; trend_months: number | null; backups_kept: number | null };
+  serving_texts: { rolls_vessel: string; crackers_vessel: string; central_rule: string };
+  serving_guide: ServingGuideRow[];
+  assembly_texts: AssemblyText[];
   fixed_items: FixedItemRule[];
 }
 export interface CalculationConfigResponse { config: CalculationConfig; defaults: CalculationConfig; updated_drafts: number; }
@@ -928,6 +953,7 @@ export interface EventDessertsUpdate {
 
 export interface EventCalculationSummary {
   desserts?: EventDessertsSummary | null;
+  table_setting?: EventTableSettingView | null;
   event_id: number;
   event_name: string;
   settings?: EventCalculationSettings;

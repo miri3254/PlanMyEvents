@@ -6,6 +6,7 @@ from io import BytesIO
 from sqlalchemy.orm import Session
 
 from app.routers.lookup import get_lookup_data
+from app.services import dish_type_list
 from app.services.excel_io.columns import Column
 from app.services.excel_io.importer import openpyxl_module
 from app.services.excel_io.sheets import GROUPS, Sheet, sheets_of
@@ -30,6 +31,8 @@ def _choices(column: Column, db: Session) -> list[str]:
         return get_lookup_data(db).get("event_categories", [])
     if column.field == "category" and column.open_list:
         return get_lookup_data(db)["product_categories"]
+    if column.field == "dish_type":
+        return dish_type_list.all_types(db)
     return list(column.choices or {})
 
 

@@ -1,7 +1,7 @@
 """Schemas for event calculation settings, results, and serving sets."""
 
 from datetime import datetime
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -15,6 +15,20 @@ class ExtraProduct(BaseModel):
     quantity: float = Field(ge=0, le=1_000_000)
     unit: str = Field("יחידות", max_length=30)
     notes: Optional[str] = Field(None, max_length=300)
+
+
+class TableSettingItemIn(BaseModel):
+    name: Optional[str] = Field(None, max_length=255)
+    tool_id: Optional[int] = Field(None, gt=0)
+    quantity: float = Field(1, ge=0, le=1000)
+    quantity_basis: Literal["place_setting", "serving_group"] = "place_setting"
+
+
+class EventTableSetting(BaseModel):
+    """The table setting of one event: another set, or rows of its own. It fits one kind of dishware only."""
+    group: Literal["disposable", "real", "tray"]
+    kind_id: Optional[int] = Field(None, gt=0)
+    items: Optional[list[TableSettingItemIn]] = Field(None, max_length=100)
 
 
 class EventCalculationSettingsBase(BaseModel):
@@ -33,6 +47,7 @@ class EventCalculationSettingsBase(BaseModel):
     desserts_enabled: bool = False
     other_drinks: Optional[list[dict[str, Any]]] = None  # [{"name", "quantity", "notes"}]
     dish_order_quantities: Optional[dict[str, Optional[Annotated[float, Field(ge=0, le=1_000_000)]]]] = None  # {"<dish_id>": quantity}
+    table_setting: Optional[EventTableSetting] = None  # null = by the menu
     full_setting: Optional[bool] = None  # sweet table: a place for every guest, charged per table
     quantity_overrides: Optional[dict[str, Optional[Annotated[float, Field(ge=0, le=1_000_000)]]]] = None  # {"<override_key>": quantity}
     extra_products: Optional[list[ExtraProduct]] = Field(None, max_length=100)
@@ -208,6 +223,7 @@ class EventCalculationSummary(BaseModel):
     fee_percent: float = 0  # of Settings, when the event has no percent of its own
     drink_options: list[dict[str, str]] = []  # [{"key", "name"}] the drinks of Settings
     fixed_items: list[FixedItemRow] = []
+    table_setting: Optional[dict[str, Any]] = None  # the set this event uses, and where it comes from
     desserts: Optional[EventDessertsSummary] = None
     product_requirements: list[CalculationRequirement] = []
     tool_requirements: list[CalculationRequirement] = []

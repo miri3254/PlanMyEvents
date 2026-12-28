@@ -32,6 +32,7 @@ LOOKUP_CATEGORIES = {
     "tool_categories": "קטגוריות כלים",
     "tool_sub_categories": "תת-קטגוריות כלים",
     "dish_yield_units": "יחידות תפוקה למנה",
+    "dish_types": "סוגי מנות",
 }
 # Driver sheet fixed instructions (editable in settings; defaults in services/driver_instructions.py).
 from app.core.driver_instructions import DRIVER_SECTIONS as _DRIVER_SECTIONS  # noqa: E402

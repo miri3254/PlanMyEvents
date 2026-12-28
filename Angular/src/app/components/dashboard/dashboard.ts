@@ -142,7 +142,7 @@ export class DashboardComponent implements OnInit {
       stats: this.dashboardService.getDashboardStats(),
       profitability: this.dashboardService.getProfitabilityDashboard(this.selectedPeriod),
       inventory: this.dashboardService.getInventorySummary(),
-      upcoming: this.dashboardService.getUpcomingEvents(30),
+      upcoming: this.dashboardService.getUpcomingEvents(),
       lowStock: this.dashboardService.getLowStockAlerts()
     }).subscribe({
       next: (data) => {

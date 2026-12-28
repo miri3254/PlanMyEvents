@@ -661,7 +661,8 @@
             <div *ngIf="!dishCalculationRules.length" class="empty-tab-message">אין חישובי כמויות למנה הזאת.</div>
             <div class="calculation-admin-card" *ngFor="let rule of dishCalculationRules">
               <div class="calculation-admin-row">
-                <select [(ngModel)]="rule.rule_type" (ngModelChange)="autosaveRule(rule)"><option value="workbook">חישוב מוכן</option><option value="salad_garnish">תוספת לסלט</option><option value="meat">בשר</option><option value="custom_product">מוצר מותאם</option></select>
+                <strong *ngIf="rule.rule_type === 'workbook'; else ruleType">חישוב מוכן</strong>
+                <ng-template #ruleType><select [(ngModel)]="rule.rule_type" (ngModelChange)="ruleTypeChanged(rule)" aria-label="סוג החישוב"><option value="salad_garnish">תוספת לסלט</option><option value="meat">בשר</option><option value="custom_product">מוצר מותאם</option></select></ng-template>
                 <input pInputText [(ngModel)]="rule.name" (ngModelChange)="autosaveRule(rule)" placeholder="שם החישוב / המוצר">
                 <select [(ngModel)]="rule.product_id" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">ללא מוצר</option><option *ngFor="let product of products" [ngValue]="product.id">{{ product.name }}</option></select>
                 <select [(ngModel)]="rule.replaces_ingredient_product_id" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">לא מחליף מרכיב</option><option *ngFor="let product of products" [ngValue]="product.id">מחליף: {{ product.name }}</option></select>
@@ -674,9 +675,23 @@
                 <label>יחידה <select [(ngModel)]="params['unit']" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">לפי ההגדרות ({{ presetOf(params)?.unit || 'ללא יחידה' }})</option><option value="">טרם הוגדרה — החישוב לא יופעל</option><option *ngFor="let unit of units" [value]="unit">{{ unit }}</option><option value="מ״ל">מ״ל</option></select></label>
                 <label>חלק מהקהל (1 = כולם, 0.5 = חצי) <input type="number" min="0" max="1" step="0.01" [(ngModel)]="params['audience_fraction']" [placeholder]="presetOf(params)?.audience_fraction ?? ''" (ngModelChange)="autosaveRule(rule)"></label>
                 <label><input type="checkbox" [(ngModel)]="params['round_up']" (ngModelChange)="autosaveRule(rule)"> עיגול הכמות הסופית למעלה</label>
-                <small class="support-hint">שדה ריק: המספר נלקח מההגדרות, בלשונית "חישובים".</small>
+                <small class="support-hint">שדה ריק: המספר נלקח מההגדרות, בנושא "תוספות, סלטים ובשר".</small>
               </div>
-              <textarea *ngIf="rule.rule_type !== 'workbook'" pTextarea [(ngModel)]="rule.paramsJson" (ngModelChange)="autosaveRule(rule)" rows="3" placeholder='פרמטרים, לדוגמה {"formula":"main_beef"}'></textarea>
+              <div *ngIf="rule.rule_type === 'meat'" class="calculation-admin-row">
+                <label>סוג הבשר <select [(ngModel)]="rule.params['formula']" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">בחירה</option><option *ngFor="let kind of meatKinds" [value]="kind.key">{{ kind.name }} (1 {{ kind.unit }} ל־{{ kind.portions_per_unit }} סועדים)</option></select></label>
+                <small class="support-hint">הכמות לסועד נקבעת בהגדרות, בנושא "תוספות, סלטים ובשר".</small>
+              </div>
+              <div *ngIf="rule.rule_type === 'salad_garnish'" class="calculation-admin-row">
+                <label>כמות לקערה אחת <input type="number" min="0" step="any" [(ngModel)]="rule.params['quantity_per_bowl']" (ngModelChange)="autosaveRule(rule)"></label>
+                <label>יחידה <select [(ngModel)]="rule.params['unit']" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">גרם</option><option *ngFor="let unit of units" [value]="unit">{{ unit }}</option></select></label>
+                <small class="support-hint">קערה אחת לכל שולחן ערוך.</small>
+              </div>
+              <div *ngIf="rule.rule_type === 'custom_product'" class="calculation-admin-row">
+                <label>כמות <input type="number" min="0" step="any" [(ngModel)]="rule.params['factor']" (ngModelChange)="autosaveRule(rule)" placeholder="1"></label>
+                <label>לכל <select [(ngModel)]="rule.params['basis']" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">סועד</option><option value="guest">סועד</option><option value="dish">מנה באירוע</option></select></label>
+                <label>יחידה <select [(ngModel)]="rule.params['unit']" (ngModelChange)="autosaveRule(rule)"><option [ngValue]="undefined">יחידות</option><option *ngFor="let unit of units" [value]="unit">{{ unit }}</option></select></label>
+                <label><input type="checkbox" [ngModel]="rule.params['round'] === 'up'" (ngModelChange)="rule.params['round'] = $event ? 'up' : 'none'; autosaveRule(rule)"> עיגול למעלה</label>
+              </div>
             </div>
           </div>
           <ng-template #saveDishFirstRules><div class="empty-tab-message">יש לשמור את המנה לפני הגדרת כמויות התוספות והסלטים.</div></ng-template>

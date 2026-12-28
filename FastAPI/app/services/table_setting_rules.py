@@ -17,6 +17,14 @@ DEFAULT_NAMES = {"disposable": "ברירת מחדל חד פעמי", "real": "ב�
 # The menu's own choice per group; empty = the default set of the group.
 MENU_FIELDS = {"disposable": "disposable_setting_id", "real": "real_setting_id", "tray": "tray_setting_id"}
 
+# Kinds of menu that can have a default set of their own; a regular menu uses the default of the group.
+PROFILE_LABELS = {"sweet": "שולחן מתוק", "shabbat": "שבת"}
+
+
+def default_profile(profile: str | None) -> str | None:
+    profile = "shabbat" if (profile or "").startswith("shabbat") else profile
+    return profile if profile in PROFILE_LABELS else None
+
 
 def group_for(is_tray_menu: bool, is_real_dishes: bool) -> str:
     return "tray" if is_tray_menu else "real" if is_real_dishes else "disposable"

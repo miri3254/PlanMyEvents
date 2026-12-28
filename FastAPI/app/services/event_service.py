@@ -497,6 +497,7 @@ class EventService:
                 "other_drinks": calc_settings.other_drinks,
                 "dish_order_quantities": calc_settings.dish_order_quantities,
                 "full_setting": calc_settings.full_setting,
+                "table_setting": calc_settings.table_setting,
                 "quantity_overrides": calc_settings.quantity_overrides,
                 "extra_products": calc_settings.extra_products,
                 "credit_card_enabled": calc_settings.credit_card_enabled,

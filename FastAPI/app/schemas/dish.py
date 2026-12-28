@@ -97,12 +97,7 @@ class DishMenuMappingInfo(BaseModel):
 # ─── Dish ─────────────────────────────────────────────────────────────
 
 def _check_dish_type(value):
-    from app.core.dish_types import DISH_TYPES
-    if value in (None, ""):
-        return None
-    if value not in DISH_TYPES:
-        raise ValueError("סוג מנה לא מוכר")
-    return value
+    return value or None  # the list itself is in Settings: DishService checks the name
 
 
 class DishCreate(BaseModel):

@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.models.calculation import EventCalculationSettings
 from app.models.menu import MenuTemplate
 from app.models.table_setting import TableSettingKind
 from app.models.tool import Tool
-from app.services.table_setting_rules import DEFAULT_NAMES, GROUPS, MENU_FIELDS
+from app.services.table_setting_rules import DEFAULT_NAMES, GROUPS, MENU_FIELDS, default_profile
 from app.utils.errors import AppException
 
 
@@ -34,11 +35,43 @@ class TableSettingService:
             raise AppException(404, "הסט לא נמצא")
         return kind
 
-    def for_menu(self, template: MenuTemplate, group: str) -> TableSettingKind | None:
-        """The kind the menu chose, else (nothing chosen, or it was deleted) the default of the group."""
-        chosen = getattr(template, MENU_FIELDS[group])
-        kind = self._active().filter(TableSettingKind.id == chosen, TableSettingKind.group == group).first() if chosen else None
-        return kind or self.find_default(group)
+    def _of_group(self, kind_id: int | None, group: str) -> TableSettingKind | None:
+        return self._active().filter(TableSettingKind.id == kind_id, TableSettingKind.group == group).first() if kind_id else None
+
+    def for_menu(self, template: MenuTemplate, group: str, profile: str | None = None) -> tuple[TableSettingKind | None, str]:
+        """(the set, where it comes from): what the menu chose, else (nothing chosen, or it was deleted) the
+        default of its kind of menu, else the default of the group."""
+        kind = self._of_group(getattr(template, MENU_FIELDS[group]), group)
+        if kind:
+            return kind, "menu"
+        wanted = default_profile(profile or template.tablecloth_profile) if group != "tray" else None
+        if wanted:
+            kind = next((k for k in self._active().filter(TableSettingKind.group == group) if wanted in (k.default_profiles or [])), None)
+            if kind:
+                return kind, "profile"
+        return self.find_default(group), "default"
+
+    def for_event(self, template: MenuTemplate, group: str, profile: str, own: dict | None) -> dict:
+        """What one event uses: {"group", "source", "kind", "name", "rows"}. Source "event" = chosen or
+        edited in the event; a choice for the other kind of dishware does not count."""
+        kind, source = self.for_menu(template, group, profile)
+        result = {"group": group, "source": source, "kind": kind, "name": kind.name if kind else "", "menu_name": kind.name if kind else "",
+                  "rows": self.rows(kind) if kind else [], "edited": False}
+        if not own or own.get("group") != group:
+            return result
+        if own.get("items") is not None:
+            return {**result, "source": "event", "kind": None, "name": "סט של האירוע הזה", "rows": self.rows(own["items"]), "edited": True}
+        chosen = self._of_group(own.get("kind_id"), group)
+        return {**result, "source": "event", "kind": chosen, "name": chosen.name, "rows": self.rows(chosen)} if chosen else result
+
+    def clean_event_setting(self, own: dict | None) -> dict | None:
+        if not own:
+            return None
+        if own.get("items") is not None:
+            return {"group": own["group"], "kind_id": None, "items": self._clean_items(own["items"])}
+        if own.get("kind_id"):
+            return {"group": own["group"], "kind_id": self.get(own["kind_id"], own["group"]).id, "items": None}
+        return None
 
     def _tools(self, items: list[dict]) -> dict[int, Tool]:
         ids = {item["tool_id"] for item in items if item.get("tool_id")}
@@ -46,11 +79,12 @@ class TableSettingService:
             return {}
         return {t.id: t for t in self.db.query(Tool).filter(Tool.id.in_(ids), Tool.is_deleted == False)}  # noqa: E712
 
-    def rows(self, kind: TableSettingKind) -> list[dict]:
+    def rows(self, source: TableSettingKind | list[dict]) -> list[dict]:
         """The rows with their live tool: {"name", "tool", "quantity", "quantity_basis"}."""
-        tools = self._tools(kind.items or [])
+        items = (source if isinstance(source, list) else source.items) or []
+        tools = self._tools(items)
         result = []
-        for item in kind.items or []:
+        for item in items:
             tool = tools.get(item.get("tool_id"))
             result.append({**item, "tool": tool, "name": item.get("name") or (tool.name if tool else "כלי שנמחק")})
         return result
@@ -61,10 +95,15 @@ class TableSettingService:
         return {
             "id": kind.id, "name": kind.name, "group": kind.group, "is_default": kind.is_default,
             "menu_names": [name for (name,) in menus],
-            "items": [{"name": row["name"], "tool_id": row["tool"].id if row["tool"] else None,
-                       "tool_name": row["tool"].name if row["tool"] else None,
-                       "quantity": row["quantity"], "quantity_basis": row["quantity_basis"]} for row in self.rows(kind)],
+            "default_profiles": kind.default_profiles or [],
+            "items": self.plain_rows(self.rows(kind)),
         }
+
+    @staticmethod
+    def plain_rows(rows: list[dict]) -> list[dict]:
+        return [{"name": row["name"], "tool_id": row["tool"].id if row["tool"] else None,
+                 "tool_name": row["tool"].name if row["tool"] else None,
+                 "quantity": row["quantity"], "quantity_basis": row["quantity_basis"]} for row in rows]
 
     def list(self) -> list[dict]:
         self.ensure_defaults()
@@ -116,8 +155,20 @@ class TableSettingService:
             self._active().filter(TableSettingKind.group == kind.group, TableSettingKind.id != kind.id).update(
                 {TableSettingKind.is_default: False}, synchronize_session="fetch")
             kind.is_default = True
+        if data.get("default_profiles") is not None:
+            self._set_profiles(kind, data["default_profiles"])
         self.db.commit()
         return self.serialize(kind)
+
+    def _set_profiles(self, kind: TableSettingKind, profiles: list[str]) -> None:
+        """A kind of menu has one default set in each group, so another set gives it up."""
+        if profiles and kind.group == "tray":
+            raise AppException(422, "בתפריט מגשים יש ברירת מחדל אחת")
+        for other in self._active().filter(TableSettingKind.group == kind.group, TableSettingKind.id != kind.id):
+            left = [p for p in other.default_profiles or [] if p not in profiles]
+            if left != (other.default_profiles or []):
+                other.default_profiles = left
+        kind.default_profiles = list(dict.fromkeys(profiles))
 
     def delete(self, kind_id: int) -> None:
         kind = self.get(kind_id)
@@ -143,4 +194,18 @@ class TableSettingService:
             if any(item.get("tool_id") == source_id for item in kind.items or []):
                 kind.items = [{**item, "tool_id": target_id} if item.get("tool_id") == source_id else item for item in kind.items]
                 moved += 1
+        for settings in self._event_settings():
+            own = settings.table_setting
+            if any(item.get("tool_id") == source_id for item in own.get("items") or []):
+                settings.table_setting = {**own, "items": [
+                    {**item, "tool_id": target_id} if item.get("tool_id") == source_id else item for item in own["items"]]}
+                moved += 1
         return moved
+
+    def _event_settings(self) -> list[EventCalculationSettings]:
+        return [s for s in self.db.query(EventCalculationSettings).filter(EventCalculationSettings.table_setting.isnot(None))
+                if isinstance(s.table_setting, dict)]  # a JSON null is not an SQL NULL
+
+    def events_using_tool(self, tool_id: int) -> set[int]:
+        return {s.event_id for s in self._event_settings()
+                if any(item.get("tool_id") == tool_id for item in s.table_setting.get("items") or [])}

@@ -689,10 +689,15 @@
               </div>
               <button type="button" (click)="addRollSplit()">הוסף סוג</button>
             </div>
-            <div class="calculation-subsettings">
+            <div class="calculation-subsettings" *ngIf="summary.table_setting && !oldToolSet">
+              <app-event-table-setting [view]="summary.table_setting" [tools]="availableTools" [busy]="calculationLoading" (choice)="saveTableSetting($event)"></app-event-table-setting>
+            </div>
+            <!-- a set typed in the event before 2026-12-28 -->
+            <div class="calculation-subsettings" *ngIf="oldToolSet">
               <div class="calculation-header">
                 <strong>סט כלים לאירוע</strong>
                 <button type="button" (click)="addEventToolSetItem()">הוסף כלי לסט</button>
+                <button type="button" (click)="dropOldToolSet()">חזרה לסט של התפריט</button>
               </div>
               <div class="manual-tool-row" *ngFor="let item of settings.event_tool_set_items; let i = index">
                 <p-select [options]="availableTools" optionLabel="name" optionValue="id" [(ngModel)]="item.tool_id"
@@ -737,7 +742,7 @@
             <div class="extra-tools-head">
               <div>
                 <strong><i class="pi pi-plus-circle"></i> מוצרים נוספים לאירוע</strong>
-                <p class="extra-tools-hint">שקיות אשפה, ניילונים וכל מוצר מהקטגוריות "ניקיון ועזרים" ו"אחר" במלאי. הכמות נכנסת לרשימת הקניות, לדפים ולהורדת המלאי.</p>
+                <p class="extra-tools-hint">שקיות אשפה, ניילונים וכל מוצר אחר מהמלאי. הכמות נכנסת לרשימת הקניות, לדפים ולהורדת המלאי.</p>
               </div>
             </div>
             <div class="extra-tool-card" *ngFor="let row of extraProducts; let i = index">
@@ -774,7 +779,7 @@
           </table>
           <app-equipment-list [rows]="summary.tool_requirements" [warnings]="summary.warnings" [dishes]="equipmentDishes" (typed)="typeQuantity($event.key, $event.value)"></app-equipment-list>
           <div class="fixed-items" *ngIf="summary.fixed_items?.length">
-            <h5>ציוד קבוע שיוצא לאירוע <a routerLink="/settings" fragment="calculations">שינוי בהגדרות</a></h5>
+            <h5>ציוד קבוע שיוצא לאירוע <a routerLink="/settings" fragment="fixed">שינוי בהגדרות</a></h5>
             <p *ngFor="let group of fixedItemGroups(summary); trackBy: trackByLabel"><strong>{{ group.label }}:</strong> {{ group.text }}</p>
           </div>
           <div class="calculation-charge" *ngFor="let charge of summary.charge_requirements">

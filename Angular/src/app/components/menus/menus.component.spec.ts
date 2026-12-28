@@ -28,6 +28,7 @@ const makeMenuTemplate = (overrides: Partial<MenuTemplate> = {}): MenuTemplate =
 });
 
 describe('MenusComponent', () => {
+  const settings = jasmine.createSpyObj('ApiTableSettingService', ['list', 'create', 'update']);
   let component: MenusComponent;
   let fixture: ComponentFixture<MenusComponent>;
   let mockMenuService: jasmine.SpyObj<ApiMenuService>;
@@ -45,6 +46,17 @@ describe('MenusComponent', () => {
     mockMenuService.getMenuTemplates.and.returnValue(of([]));
     mockDishService.getDishes.and.returnValue(of({ items: [], total: 0 } as any));
 
+    const plate = { name: 'צלחת', tool_id: 8, quantity: 1, quantity_basis: 'place_setting' };
+    settings.list.and.returnValue(of([
+      { id: 1, name: 'רגיל', group: 'disposable', is_default: true, items: [plate], menu_names: [], default_profiles: [] },
+      { id: 4, name: 'חגיגי', group: 'disposable', is_default: false, items: [plate], menu_names: ['תפריט בשרי'], default_profiles: [] },
+      { id: 5, name: 'מתוק', group: 'disposable', is_default: false, items: [plate], menu_names: [], default_profiles: ['sweet'] },
+    ]));
+    settings.create.and.callFake((set: object) => of({ ...set, id: 9, menu_names: [], default_profiles: [] }));
+    settings.update.and.callFake((id: number, set: object) => of({ ...set, id, name: 'חגיגי', group: 'disposable', menu_names: ['תפריט בשרי'] }));
+    settings.create.calls.reset();
+    settings.update.calls.reset();
+
     await TestBed.configureTestingModule({
       imports: [
         MenusComponent,
@@ -52,10 +64,7 @@ describe('MenusComponent', () => {
       ],
       providers: [
         provideHttpClient(), provideHttpClientTesting(),
-        { provide: ApiTableSettingService, useValue: { list: () => of([
-          { id: 1, name: 'רגיל', group: 'disposable', is_default: true, items: [], menu_names: [] },
-          { id: 4, name: 'חגיגי', group: 'disposable', is_default: false, items: [], menu_names: [] },
-        ]) } },
+        { provide: ApiTableSettingService, useValue: settings },
         { provide: ApiMenuService, useValue: mockMenuService },
         { provide: ApiDishService, useValue: mockDishService },
         MessageService,
@@ -73,13 +82,45 @@ describe('MenusComponent', () => {
   it('keeps the table-setting kind of the menu and saves another choice', () => {
     const menu = makeMenuTemplate({ disposable_setting_id: 4 });
     component.openEditForm(menu);
-    expect(component.settingOptions.disposable.map(o => o.value)).toEqual([null, 1, 4]);
+    expect(component.settingOptions.disposable.map(o => o.value)).toEqual([null, 1, 4, 5]);
     expect(component.settingOptions.tray).toEqual([{ label: 'ברירת מחדל', value: null }]);
     component.menuForm.settingIds.real = 7;
     mockMenuService.updateMenuTemplate.and.returnValue(of(menu));
     component.submitForm();
     expect(mockMenuService.updateMenuTemplate.calls.mostRecent().args[1]).toEqual(
       jasmine.objectContaining({ disposable_setting_id: 4, real_setting_id: 7, tray_setting_id: null }));
+  });
+
+  it('shows the default of the chosen kind of menu', () => {
+    component.openEditForm(makeMenuTemplate({ tablecloth_profile: 'sweet' }));
+    expect(component.settingOptions.disposable[0].label).toBe('ברירת מחדל (מתוק)');
+    component.menuForm.calcProfile = 'regular';
+    component.buildSettingOptions();
+    expect(component.settingOptions.disposable[0].label).toBe('ברירת מחדל (רגיל)');
+  });
+
+  it('changing the tools of a shared set makes a new set for this menu', () => {
+    const menu = makeMenuTemplate();
+    mockMenuService.updateMenuTemplate.and.returnValue(of(menu));
+    component.openEditForm(menu);
+    component.editSetting('disposable');
+    component.settingDrafts['disposable']![0].quantity = 2;
+    component.submitForm();
+    expect(settings.update).not.toHaveBeenCalled();
+    expect(settings.create.calls.mostRecent().args[0]).toEqual({ name: 'תפריט בשרי', group: 'disposable',
+      items: [{ name: 'צלחת', tool_id: 8, quantity: 2, quantity_basis: 'place_setting' }] });
+    expect(mockMenuService.updateMenuTemplate.calls.mostRecent().args[1].disposable_setting_id).toBe(9);
+  });
+
+  it('changing the tools of a set that only this menu uses changes that set', () => {
+    const menu = makeMenuTemplate({ disposable_setting_id: 4 });
+    mockMenuService.updateMenuTemplate.and.returnValue(of(menu));
+    component.openEditForm(menu);
+    component.editSetting('disposable');
+    component.submitForm();
+    expect(settings.create).not.toHaveBeenCalled();
+    expect(settings.update.calls.mostRecent().args[0]).toBe(4);
+    expect(mockMenuService.updateMenuTemplate.calls.mostRecent().args[1].disposable_setting_id).toBe(4);
   });
 
   it('should create', () => {
