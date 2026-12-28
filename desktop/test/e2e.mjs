@@ -119,6 +119,24 @@ const data = path.join(userData, 'data', 'planmyevents.db');
   });
   fs.writeFileSync(path.join(shots, 'pdf-window.png'), Buffer.from(image, 'base64'));
 
+  step('Word and Excel documents, Excel template and import');
+  const windowsBefore = app.windows().length;
+  for (const [kind, format] of [['waiter', 'docx'], ['shopping', 'xlsx']]) {
+    const file = path.join(temp, `document.${format}`);
+    await app.evaluate(({ session }, target) => {
+      session.defaultSession.once('will-download', (_event, item) => item.setSavePath(target));
+    }, file);
+    await page.evaluate((url) => { window.open(url, '_blank'); }, `/api/events/1/documents/${kind}?format=${format}`);
+    for (let i = 0; i < 100 && !(fs.existsSync(file) && fs.statSync(file).size > 1000); i++) await page.waitForTimeout(100);
+    assert.equal(fs.readFileSync(file).subarray(0, 2).toString(), 'PK', `${kind} ${format}`);
+  }
+  assert.equal(app.windows().length, windowsBefore, 'a saved document must not leave an empty window');
+  assert.deepEqual(await page.evaluate(async () => {
+    const template = await fetch('/api/excel/template?group=all');
+    const check = await fetch('/api/excel/import?group=all&dry_run=true', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: await template.blob() });
+    return [template.status, check.status];
+  }), [200, 200]);
+
   assert.deepEqual(problems, []);
   await app.close();
 }
@@ -150,6 +168,40 @@ const data = path.join(userData, 'data', 'planmyevents.db');
   await page.getByRole('heading', { name: 'לוח בקרה' }).waitFor({ timeout: 15_000 });
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, 'empty-dashboard.png') });
+
+  step('restoring a file on the backup page');
+  const file = process.env.PME_CLIENT_DB || data;
+  const expected = sql(file, 'SELECT COUNT(*) FROM events WHERE is_deleted = 0')[0][0];
+  const origin = new URL(page.url()).origin;
+  await page.goto(`${origin}/backup`);
+  await page.locator('input[type=file]').setInputFiles(file);
+  await page.locator('.p-confirmdialog').waitFor({ timeout: 10_000 });
+  await page.locator('.p-confirmdialog-accept-button').click();
+  await page.waitForFunction(async (n) => {
+    const answer = await fetch('/api/events?limit=100').then((r) => r.json()).catch(() => null);
+    return (answer?.total ?? answer?.events?.length ?? answer?.items?.length) === n;
+  }, expected, { timeout: 30_000, polling: 500 });
+  if (process.env.PME_CLIENT_DB) {
+    for (const screen of ['', 'events', 'menus', 'dishes', 'products', 'tools', 'settings']) {
+      await page.goto(`${origin}/${screen}`, { waitUntil: 'networkidle' });
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: path.join(shots, `client-${screen || 'dashboard'}.png`) });
+    }
+    const failed = await page.evaluate(async () => {
+      const ids = (await fetch('/api/events?limit=100').then((r) => r.json()));
+      const bad = [];
+      for (const { id } of ids.events ?? ids.items) {
+        for (const kind of ['waiter', 'shopping']) {
+          for (const format of ['pdf', 'docx']) {
+            const r = await fetch(`/api/events/${id}/documents/${kind}?format=${format}`);
+            if (!r.ok) bad.push(`${id} ${kind} ${format} ${r.status}`);
+          }
+        }
+      }
+      return bad;
+    });
+    assert.deepEqual(failed, []);
+  }
   await app.close();
   const marked = sql(path.join(empty, 'data', 'planmyevents.db'), 'SELECT version_num FROM alembic_version');
   assert.equal(marked.length, 1, 'a new database must carry its version, or later updates cannot upgrade it');

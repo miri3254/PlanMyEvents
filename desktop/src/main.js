@@ -270,6 +270,11 @@ function buildMenu() {
 app.on('web-contents-created', (_event, contents) => {
   contents.setWindowOpenHandler(({ url }) => {
     if (!origin || !url.startsWith(`${origin}/`)) return { action: 'deny' };
+    const { pathname, searchParams } = new URL(url);
+    if (['docx', 'xlsx'].includes(searchParams.get('format')) || pathname.endsWith('/download')) {
+      contents.downloadURL(url); // a file to save; a window would stay empty behind it
+      return { action: 'deny' };
+    }
     // Documents (PDF) open in their own window, with the viewer's print and save buttons.
     return { action: 'allow', overrideBrowserWindowOptions: { width: 1000, height: 900, icon, autoHideMenuBar: true, webPreferences: { plugins: true } } };
   });
