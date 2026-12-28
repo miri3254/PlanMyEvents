@@ -95,7 +95,8 @@ DEFAULTS: dict = {
         ("chicken_breast", "חזה עוף", 6, "חצאי חזות")]],
     # What happens to a part of a unit. "none" = a part stays a part (only the garnishes, as in the workbook).
     # The rounding of each drink is in its own row; tables and set places are always whole.
-    "rounding": {"rolls": "up", "tablecloths": "up", "crackers": "up", "dishes": "up", "garnishes": "none", "waiters": "up"},
+    "rounding": {"rolls": "up", "tablecloths": "up", "crackers": "up", "dishes": "up", "garnishes": "none", "waiters": "up",
+                 "meat": "up"},
     "fees": {"percent": 2.2, "vat_percent": 18, "max_installments": 3},
     # Charged on top of the menu price: price for every `per` guests (whole groups), when the menu charges it.
     # The tray set is the client's price list: 35 ₪ for 10-12 people. The other prices were never given.

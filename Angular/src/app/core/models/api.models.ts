@@ -853,7 +853,7 @@ export interface FixedItemRule {
 export interface MeatKind { key: string; name: string; portions_per_unit: number | null; unit: string; }
 /** What happens to a part of a unit; "none" (stays a part) only for the garnishes. */
 export type RoundingMode = 'up' | 'nearest' | 'down' | 'none';
-export type RoundingKey = 'rolls' | 'tablecloths' | 'crackers' | 'dishes' | 'garnishes' | 'waiters';
+export type RoundingKey = 'rolls' | 'tablecloths' | 'crackers' | 'dishes' | 'garnishes' | 'waiters' | 'meat';
 export interface SettingPrice { price: number | null; per: number | null; }
 export interface CalculationConfig {
   tables: { guests_per_table: number | null; sweet_share: number | null };

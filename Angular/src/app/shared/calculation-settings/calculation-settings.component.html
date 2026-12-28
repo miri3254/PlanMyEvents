@@ -36,7 +36,7 @@
       <section class="cs-card">
         <h3>תפריט מגשים</h3>
         <div class="cs-sentence">לחשב לכל אדם <input type="number" min="0" max="50" step="any" [(ngModel)]="c.portions.tray" (ngModelChange)="changed()" aria-label="מנות לאדם בתפריט מגשים"> מנות. 0 אומר בלי חישוב.</div>
-        <p class="cs-hint">המנות מתחלקות שווה בין כל המנות שנבחרו באירוע. מנה היא יחידה אחת מתוך המגש, וכשמוגדר בתפריט כמה יחידות יש במגש, מוצע גם מספר המגשים.</p>
+        <p class="cs-hint">המנות מתחלקות שווה בין כל המנות שנבחרו באירוע. מנה היא יחידה אחת מתוך המגש, וכשמוגדר בתפריט כמה יחידות יש במגש, מוצע גם מספר המגשים. אחרי שבוחרים באירוע מספר מגשים למנה, הכמות שלה היא לפי המגשים שנבחרו.</p>
       </section>
       <p class="cs-hint">בכל אירוע אפשר לשנות את המספר רק לאותו אירוע, בלשונית "חישובי כמויות" או בבחירת המנות.</p>
     </ng-container>
@@ -45,7 +45,8 @@
     <ng-container *ngIf="tab === 'rounding'">
       <section class="cs-card">
         <h3>מה עושים כשיוצא חלק של יחידה</h3>
-        <p class="cs-hint">למשל 12.4 לחמניות: למעלה זה 13, למספר הקרוב זה 12. העיגול של כל משקה נקבע בשורה שלו, בנושא "שתייה, לחמניות ומפות". שולחנות ומקומות ערוכים תמיד מתעגלים למעלה.</p>
+        <p class="cs-hint">למשל 12.4 לחמניות: למעלה זה 13, למספר הקרוב זה 12. העיגול של כל משקה נקבע בשורה שלו, בנושא "שתייה, לחמניות ומפות". </p>
+        <p class="cs-hint">תמיד למעלה, בלי אפשרות לשנות: שולחנות, מקומות ערוכים, כלים, קינוחים, ציוד קבוע וחבילות לקנייה, כדי שלא יחסר. כמות שהוזנה ביד באירוע לא מתעגלת.</p>
         <div class="cs-table rounding">
           <div class="cs-row cs-head"><span>מה מעגלים</span><span>איך</span></div>
           <div class="cs-row" *ngFor="let row of roundingRows">
@@ -82,7 +83,7 @@
       <section class="cs-card">
         <h3>שינוי מספר הסועדים</h3>
         <div class="cs-sentence">להזהיר כשמשנים את מספר הסועדים <input type="number" min="0" max="365" step="1" [(ngModel)]="c.events.guest_change_days" (ngModelChange)="changed()" aria-label="ימים לפני האירוע"> ימים או פחות לפני האירוע.</div>
-        <p class="cs-hint">האזהרה לא חוסמת את השינוי. 0 מבטל אותה.</p>
+        <p class="cs-hint">מספר ימים שלם. האזהרה מופיעה אחרי ששומרים אירוע עם מספר סועדים אחר, והיא לא חוסמת את השינוי. 0 מבטל אותה.</p>
       </section>
     </ng-container>
 
@@ -91,7 +92,7 @@
       <section class="cs-card">
         <h3>רשימת קניות</h3>
         <div class="cs-sentence">להוסיף לכל כמות ברשימת הקניות רזרבה של <input type="number" min="0" max="500" step="any" [(ngModel)]="c.shopping.reserve_percent" (ngModelChange)="changed()" aria-label="אחוז רזרבה">%.</div>
-        <p class="cs-hint">0 אומר בלי רזרבה, כמו בקובץ של הלקוח. הרזרבה משפיעה רק על כמה לקנות, לא על מה שיורד מהמלאי.</p>
+        <p class="cs-hint">באחוזים מהכמות שהאירוע צריך. למשל 10% על 200 לחמניות: לקנות 220, פחות מה שכבר יש במלאי. 0 אומר בלי רזרבה, כמו בקובץ של הלקוח. הרזרבה משפיעה רק על כמה לקנות, לא על מה שיורד מהמלאי.</p>
       </section>
     </ng-container>
 
@@ -101,6 +102,7 @@
         <h3>מסך הבית</h3>
         <div class="cs-sentence">אירועים קרובים: <input type="number" min="1" max="365" step="1" [(ngModel)]="c.general.upcoming_days" (ngModelChange)="changed()" aria-label="ימים קדימה במסך הבית"> הימים הבאים.</div>
         <div class="cs-sentence">גרף ההכנסות: <input type="number" min="1" max="24" step="1" [(ngModel)]="c.general.trend_months" (ngModelChange)="changed()" aria-label="חודשים בגרף ההכנסות"> החודשים האחרונים.</div>
+        <p class="cs-hint">מספרים שלמים, של ימים ושל חודשים. הם משנים רק מה מוצג במסך הבית ובדוחות, ולא את האירועים.</p>
       </section>
 
       <section class="cs-card">

@@ -63,3 +63,8 @@ All formulas: Python `Fraction`, round only at the end, as the source workbook d
 
 ## Sources of truth for business values
 1. User's explicit decision in chat (record it in the task file). 2. Original workbook `© חישובים קיטרינג גינסברגר © (3).xlsx` (review: docs/catering-todo/excel-review-2026-11-17/report.md). 3. Word menus/recipes (docs/catering-todo/sources.md). Code defaults and old docs are NOT sources. Conflicts → ask, don't pick.
+
+## Roundings and units (2026-12-28)
+- `config["rounding"]["dishes"]` also decides the whole units of a dish in a regular menu (`EventService._whole_units`, at least 1); saving it recounts drafts, except quantities typed by hand.
+- One conversion source: `UnitConversionService` (Settings). Calculated rows are converted by `EventCalculationService.convert`; both directions of a pair are kept equal by the service. No conversion = warning, and no stock is taken.
+- "One per table" tools follow the number of tables typed in the event (`set_tables`).

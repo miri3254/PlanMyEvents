@@ -11,6 +11,7 @@ from app.repositories.audit_repo import AuditRepository
 from app.core.waiter_instructions import ASSEMBLY_TEXTS
 from app.models.dish import Dish, DishIngredient, ServingDish
 from app.core.enums import AuditAction
+from app.models.product import Product
 from app.schemas.dish import (
     DishCreate, DishUpdate, DishResponse,
     DishIngredientCreate, DishIngredientUpdate,
@@ -63,6 +64,16 @@ class DishService:
             if dish:
                 self._recalc_cost(dish)
         return len(dish_ids)
+
+    def recalc_costs_for_units(self) -> None:
+        """After a unit conversion changed: refresh every dish with a recipe line in another unit than its product."""
+        dish_ids = {row.dish_id for row in self.db.query(DishIngredient.dish_id)
+                    .join(Product, Product.id == DishIngredient.product_id)
+                    .filter(DishIngredient.unit != Product.unit)}
+        for dish_id in dish_ids:
+            dish = self.repo.get_with_relations(dish_id)
+            if dish:
+                self._recalc_cost(dish)
 
     def sync_kosher_for_product(self, product_id: int) -> None:
         """After a product's kosher type is corrected: dishes derive theirs from their products."""

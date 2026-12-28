@@ -76,7 +76,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
       { key: 'fixed', label: 'פריטים קבועים', icon: 'pi pi-check-square', hint: 'ציוד שיוצא לכל אירוע בלי קשר למנות',
         topics: ['כפפות, אשפתונים ומלח', 'מלחיות', 'ברכונים', 'ספייר', 'כלי מלצר'] },
       { key: 'rounding', label: 'עיגולים', icon: 'pi pi-sort-numeric-up', hint: 'מה עושים כשיוצא חלק של יחידה',
-        topics: ['עיגול למעלה או למטה', 'עיגול לחמניות, מפות, מציות ומלצרים', 'עיגול מנות ותוספות'] },
+        topics: ['עיגול למעלה או למטה', 'עיגול לחמניות, מפות, מציות ומלצרים', 'עיגול מנות, בשר ותוספות'] },
       { key: 'prices', label: 'מחירים ועמלות', icon: 'pi pi-credit-card', hint: 'תוספת עריכה בתשלום ועמלת אשראי',
         topics: ['תוספת עריכה במגשים', 'עריכה מלאה בשולחן מתוק', 'עמלת אשראי', 'מע"מ', 'תשלומים'] },
     ] },
@@ -94,7 +94,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
       { key: 'stock', label: 'מלאי וקניות', icon: 'pi pi-box', hint: 'מתי המלאי יורד, אזהרה על כמות חריגה, קטגוריות ורזרבה',
         topics: ['מתי יורד המלאי', 'אזהרה על מלאי חריג', 'קטגוריות מוצרים', 'רזרבה ברשימת הקניות'] },
       { key: 'units', label: 'יחידות מידה', icon: 'pi pi-calculator', hint: 'יחידות תפוקה למנות והמרות בין יחידות',
-        topics: ['יחידות תפוקה, גסטרונום ומגש', 'המרות בין יחידות, כף וכפית'] },
+        topics: ['יחידות תפוקה, גסטרונום ומגש', 'המרות בין יחידות, כף וכפית', 'המרה מותאמת אישית'] },
     ] },
     { label: 'דפים להדפסה', sections: [
       { key: 'waiter', label: 'מלצר וסיכום אירוע', icon: 'pi pi-user', hint: 'הוראות העריכה, נהלי העבודה למלצר והשאלות בדף סיכום האירוע',
@@ -647,7 +647,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (response) => {
-          this.unitConversions = response.items;
+          this.applyConversions(response.items);
           this.loadingConversions = false;
           this.retryLoadConversions = 0;
           this.cdr.markForCheck();
@@ -684,6 +684,27 @@ export class SettingsComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** Each pair is shown once, the natural way round (1 spoon = 15 g); the server keeps the other direction. */
+  conversionParts: { label: string; rows: UnitConversion[] }[] = [];
+  private savedFactors = new Map<number, number>();
+
+  private applyConversions(items: UnitConversion[]): void {
+    const metric = ['ק"ג', 'ליטר', 'גרם', 'מ"ל', 'מ"ג'];
+    const kitchen = ['כוס', 'כף', 'כפית', 'קורט'];
+    const size = (unit: string) => metric.includes(unit) ? 100 + metric.indexOf(unit) : kitchen.includes(unit) ? 50 + kitchen.indexOf(unit) : 0;
+    const shown = items.filter(row => {
+      const other = items.find(item => item.fromUnit === row.toUnit && item.toUnit === row.fromUnit);
+      const order = size(row.fromUnit) - size(row.toUnit);
+      return !other || order < 0 || (order === 0 && row.id < other.id);
+    });
+    this.unitConversions = items;
+    this.savedFactors = new Map(items.map(row => [row.id, row.factor]));
+    this.conversionParts = [
+      { label: 'המרות שאפשר לשנות', rows: shown.filter(row => !row.isSystem) },
+      { label: 'המרות קבועות', rows: shown.filter(row => row.isSystem) },
+    ];
+  }
+
   addConversion(): void {
     if (!this.newConversion.fromUnit || !this.newConversion.toUnit || !this.newConversion.factor) {
       this.notify('warn', 'שדות חסרים', 'יש למלא את כל השדות');
@@ -698,8 +719,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.unitConversionService.create(this.newConversion)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
-        next: (created) => {
-          this.unitConversions.push(created);
+        next: () => {
+          this.loadUnitConversions();
           this.newConversion = { fromUnit: '', toUnit: '', factor: 1, description: '' };
           this.notify('success', 'נוסף', 'המרה חדשה נוספה בהצלחה');
           this.cdr.markForCheck();
@@ -712,13 +733,15 @@ export class SettingsComponent implements OnInit, OnDestroy {
   }
 
   updateConversion(conv: UnitConversion): void {
-    if (conv.isSystem) return;
-    
+    if (conv.isSystem || conv.factor === this.savedFactors.get(conv.id)) return;
+    if (!conv.factor) { conv.factor = this.savedFactors.get(conv.id)!; return; } // an empty field goes back
+
     this.unitConversionService.update(conv.id, { factor: conv.factor })
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: () => {
-          this.notify('success', 'עודכן', 'ערך ההמרה עודכן');
+          this.loadUnitConversions();
+          this.notify('success', 'עודכן', `1 ${conv.fromUnit} = ${conv.factor} ${conv.toUnit}. עלות המנות והטיוטות חושבו מחדש.`);
         },
         error: (err) => {
           const msg = apiErrorMessage(err, 'לא ניתן לעדכן ההמרה');
@@ -732,7 +755,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: () => {
-          this.unitConversions = this.unitConversions.filter(c => c.id !== id);
+          this.loadUnitConversions();
           this.notify('success', 'נמחק', 'ההמרה נמחקה');
           this.cdr.markForCheck();
         },
