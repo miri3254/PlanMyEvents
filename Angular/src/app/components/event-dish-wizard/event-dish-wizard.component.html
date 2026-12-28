@@ -63,7 +63,7 @@
             <div class="dessert-row" *ngFor="let option of desserts.options" [class.on]="option.selected">
               <label class="check-line"><input type="checkbox" [ngModel]="option.selected" (ngModelChange)="toggleDessert(option, $event)" [disabled]="!editable || calcSaving"> {{ option.name }}</label>
               <ng-container *ngIf="option.selected">
-                <small>{{ option.manual ? 'הוזן ידנית' : option.percent != null ? option.percent + '% מהסועדים' : 'חלק שווה' }}<ng-container
+                <small>{{ option.manual ? 'הוזן ידנית' : option.percent != null ? option.percent + '% מסך הקינוחים' : 'חלק שווה' }}<ng-container
                   *ngIf="desserts.pricing_mode === 'per_unit'"> · ₪{{ option.client_price | number:'1.0-2' }} ליחידה</ng-container></small>
                 <input type="number" min="0" step="1" class="dessert-quantity" [attr.aria-label]="'כמות ' + option.name" [ngModel]="option.quantity"
                   [ngModelOptions]="{ updateOn: 'change' }" (ngModelChange)="setDessertQuantity(option, $event)" [disabled]="!editable || calcSaving">

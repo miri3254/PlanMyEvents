@@ -167,6 +167,7 @@ class MenuService:
             "real_dishes_extra_per_guest": t.real_dishes_extra_per_guest or 0.0,
             "is_tray_menu": t.is_tray_menu,
             "setting_surcharge": t.setting_surcharge,
+            "tray_tablecloths": t.tray_tablecloths,
             "kosher_type": getattr(t, 'kosher_type', 'פרווה') or 'פרווה',
             "sub_meals": sub_meals,
             "categories": direct_categories,

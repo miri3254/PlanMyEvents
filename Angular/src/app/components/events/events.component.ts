@@ -501,7 +501,7 @@ export class EventsComponent implements OnInit, OnDestroy {
     ],
     deliveryNotes: [{ type: 'print', text: 'מודפס בדף מוביל הלוך, בפרק "הערות למשלוח".' }],
     trayTablecloths: [
-      { type: 'info', text: 'בתפריט מגשים המפות לא מחושבות לפי מספר הסועדים. המספר מתחיל מברירת המחדל שבהגדרות ואפשר לשנות אותו כאן. אם מוחקים אותו, חוזרים לברירת המחדל. נשמר אוטומטית.' },
+      { type: 'info', text: 'בתפריט מגשים המפות לא מחושבות לפי מספר הסועדים. המספר מתחיל ממה שנקבע בתפריט, ואם לא נקבע שם, מברירת המחדל שבהגדרות. אפשר לשנות אותו כאן, ואם מוחקים אותו חוזרים אליהם. לאירוע מגשים יש סוג מפה אחד. נשמר אוטומטית.' },
       { type: 'print', text: 'מודפס ברשימת האריזה (פרק המפות). באירוע מאושר הכמויות והשריונים מתעדכנים, המחירים לא.' },
     ],
     tableclothSplit: [
@@ -936,7 +936,7 @@ export class EventsComponent implements OnInit, OnDestroy {
     return !!(this.getTableclothRequirement()?.details as Record<string, unknown> | undefined)?.['tray'];
   }
 
-  /** An emptied field goes back to the Settings default. */
+  /** An emptied field goes back to the number of the menu, or to the Settings default. */
   onTrayTableclothsChange(quantity: number | null): void {
     const settings = this.calculationSummary?.settings;
     if (!settings) return;

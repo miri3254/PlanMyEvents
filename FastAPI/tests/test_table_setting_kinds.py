@@ -169,9 +169,21 @@ def test_tray_event_has_its_own_number_of_tablecloths(client):
     save(tray_tablecloths=0)
     assert total() == 0 and client.get(f"/api/events/{e['id']}/catering-pdf").content.startswith(b"%PDF")
     save(tray_tablecloths=3, tablecloth_split={"rows": [{"shape": "round", "quantity": 1, "mode": "replace"}]})
-    assert tools_of(client, e["id"], "tablecloths")[0] == {"מפות מלבן": 2, "מפות עגול": 1}
+    assert tools_of(client, e["id"], "tablecloths")[0] == {"מפות מלבן": 3}  # one kind only, rows of other kinds do not count
+    save(tray_tablecloths=3, table_shape="round")
+    assert tools_of(client, e["id"], "tablecloths")[0] == {"מפות עגול": 3}
     save(tray_tablecloths=None)
     assert total() == 5  # back to the default
+    menu = next(m for m in assert_ok(client.get("/api/menus"), 200) if m["is_tray_menu"] and m["menu_type"] == e["menu_type"])
+    menu_url = f"/api/menus/{menu['id']}"
+    assert assert_ok(client.put(menu_url, json={"tray_tablecloths": 4}), 200)["tray_tablecloths"] == 4
+    assert total() == 4  # the number of the menu comes before Settings
+    save(tray_tablecloths=1)
+    assert total() == 1  # and the number of the event before both
+    save(tray_tablecloths=None)
+    assert client.put(menu_url, json={"tray_tablecloths": -1}).status_code == 422
+    assert_ok(client.put(menu_url, json={"tray_tablecloths": None}), 200)
+    assert total() == 5
     assert client.put(default, json={"quantity": -1}).status_code == 422
     assert_ok(client.put(default, json={"quantity": 2}), 200)
     regular = create_event(client, name="ts-regular", menu_type="ts-menu", guest_count=80)

@@ -32,6 +32,8 @@ class MenuTemplate(BaseModel):
     kosher_type = Column(String(50), nullable=False, default="פרווה")  # בשרי/חלבי/פרווה
     # Is the table setting charged on top of the price (amounts in Settings); null = only in a tray menu
     setting_surcharge = Column(Boolean, nullable=True)
+    # Tray menu: tablecloths of every event of this menu; null = the Settings default (services/tray_tablecloths.py)
+    tray_tablecloths = Column(Integer, nullable=True)
 
     # relationships
     sub_meals = relationship(

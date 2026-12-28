@@ -159,6 +159,7 @@ SHEETS: tuple[Sheet, ...] = (
         C("עריכת שולחן חד פעמית", "disposable_setting", example="", hint="שם סט מגיליון עריכת שולחן. ריק = ברירת המחדל"),
         C("עריכת שולחן אמיתית", "real_setting", example="", hint="שם סט מגיליון עריכת שולחן. ריק = ברירת המחדל"),
         C("ספייר חד פעמי למגשים", "tray_setting", example="", hint="רק בתפריט מגשים. ריק = ברירת המחדל"),
+        C("מספר מפות", "tray_tablecloths", "int", example="", hint="רק בתפריט מגשים. ריק = ברירת המחדל מההגדרות"),
         C("תיאור", "description", example=""),
     )),
     Sheet("menu_meals", "סעודות בתפריט", "menus", "menu_meal", "רק לתפריט עם כמה סעודות, למשל שבת.", (
@@ -202,7 +203,7 @@ SHEETS: tuple[Sheet, ...] = (
     Sheet("dessert_sets", "סטים של קינוחים", "desserts", "dessert_set", "שורה לכל קינוח בסט, ושם הסט חוזר בכל שורה.", (
         C("שם הסט", "name", required=True, example="שולחן קינוחים"),
         C("שם הקינוח", "dessert", required=True, example="מוס שוקולד"),
-        C("אחוז מהסועדים", "percent", "percent", 50, hint="למשל 50. ריק = חלק שווה ממה שנשאר"),
+        C("אחוז מסך הקינוחים", "percent", "percent", 30, hint="למשל 50. ריק = חלק שווה ממה שנשאר"),
         C("ברירת מחדל", "is_default", "bool", "כן"),
     )),
     Sheet("general", "הגדרות כלליות", "settings", "general_setting", "ממלאים רק את מה שרוצים לשנות. ערך ריק לא משנה כלום.", (

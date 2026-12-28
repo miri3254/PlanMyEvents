@@ -760,7 +760,7 @@ export interface EventCalculationSettings {
     rows?: { shape: string; quantity: number | null; mode: 'add' | 'replace'; name?: string }[];
     rectangle?: number; square?: number; extra?: { name: string; quantity: number | null }[];
   } | null;
-  tray_tablecloths?: number | null;     // מפות באירוע מגשים; null = ברירת המחדל מההגדרות
+  tray_tablecloths?: number | null;     // מפות באירוע מגשים; null = לפי התפריט, ואם אין בו, ברירת המחדל מההגדרות
   desserts_enabled?: boolean;           // קינוחים; הבחירה והמחיר ב-EventCalculationSummary.desserts
   other_drinks?: OtherDrink[] | null;   // שתייה אחרת
   dish_order_quantities?: Record<string, number | null> | null; // כמות להזמנה ידנית (פשטידות בשולחן מתוק)

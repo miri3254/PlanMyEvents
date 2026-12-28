@@ -10,8 +10,9 @@ remainder to the first ones (70 × 1.5 = 105 = 27/26/26/26). A dessert with its 
 counted apart, on top of the shared total. A quantity typed in the event replaces the computed one, and
 the other shared desserts split what is left of the total.
 
-Sets (user 2026-12-27): each dessert of a set may have a percent, the share of the guests that takes it:
-ceil(guests × percent / 100), always rounded up. The desserts of the set without a percent split what is
+Sets (user 2026-12-27): each dessert of a set may have a percent, its share of all the desserts of the event
+(user 2026-12-28): ceil(shared total × percent / 100), always rounded up. A config that was frozen at approval
+before that has no "percent_of" and keeps the older meaning, the share of the guests. The desserts of the set without a percent split what is
 left of the total. A config without sets (approved before 2026-12-27) works by is_default, as before.
 """
 from __future__ import annotations
@@ -76,6 +77,9 @@ def percents(config: dict, choice: dict | None) -> dict[int, float]:
     return {entry["dessert_id"]: entry["percent"] for entry in entries if entry.get("percent") is not None}
 
 
+PERCENT_OF_TOTAL = {"percent_of": "total"}
+
+
 def quantities(config: dict, choice: dict | None, guests: int) -> list[dict]:
     """One row per chosen dessert: {"item", "quantity", "manual", "percent", "formula"}."""
     guests = max(0, guests or 0)
@@ -83,8 +87,10 @@ def quantities(config: dict, choice: dict | None, guests: int) -> list[dict]:
     items = [item for item in config["items"] if item["id"] in ids]
     typed = {int(key): int(value) for key, value in ((choice or {}).get("quantities") or {}).items() if value is not None}
     percent = {key: value for key, value in percents(config, choice).items() if key in ids}
-    by_percent = {key: math.ceil(guests * _exact(value) / 100) for key, value in percent.items()}
     total = shared_total(config, guests)
+    of_total = config.get("percent_of") == "total"
+    whole, whole_label = (total, f"{total} קינוחים") if of_total else (guests, "סועדים")
+    by_percent = {key: math.ceil(whole * _exact(value) / 100) for key, value in percent.items()}
     in_total = [item for item in items if item["id"] in percent or item.get("units_per_guest") is None]
     automatic = [item for item in in_total if item["id"] not in typed and item["id"] not in percent]
     left = max(0, total - sum(typed.get(item["id"], by_percent.get(item["id"], 0)) for item in in_total))
@@ -97,7 +103,7 @@ def quantities(config: dict, choice: dict | None, guests: int) -> list[dict]:
             quantity, formula = typed[item["id"]], "כמות שהוזנה באירוע"
         elif item["id"] in percent:
             quantity = by_percent[item["id"]]
-            formula = f"עיגול למעלה(סועדים × {percent[item['id']]:g}%) = {quantity}"
+            formula = f"עיגול למעלה({whole_label} × {percent[item['id']]:g}%) = {quantity}"
         elif own is not None:
             quantity = math.ceil(guests * _exact(own))
             formula = f"עיגול למעלה(סועדים × {own:g}) = {quantity}"

@@ -435,22 +435,23 @@
 
             <div class="ov-split" *ngIf="calculationSummary?.settings as calcSettings">
               <div class="ov-split-head">
-                <span>מפות לפי סוג שולחן <app-field-hints [hints]="formHints[isTrayTablecloths() ? 'trayTablecloths' : 'tableclothSplit']"></app-field-hints></span>
+                <span>{{ isTrayTablecloths() ? 'מפות' : 'מפות לפי סוג שולחן' }} <app-field-hints [hints]="formHints[isTrayTablecloths() ? 'trayTablecloths' : 'tableclothSplit']"></app-field-hints></span>
               </div>
               <div class="ov-split-row ov-split-tray" *ngIf="isTrayTablecloths()">
                 <span class="ov-split-name">מספר מפות</span>
                 <p-inputnumber [ngModel]="calcSettings.tray_tablecloths ?? getTableclothRequiredTotal()" [min]="0" [max]="1000" [showButtons]="true" buttonLayout="horizontal"
                   incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus" inputStyleClass="ov-num" ariaLabel="מספר מפות"
                   (ngModelChange)="onTrayTableclothsChange($event)"></p-inputnumber>
-                <small class="ov-sub" *ngIf="calcSettings.tray_tablecloths == null">ברירת מחדל</small>
+                <small class="ov-sub" *ngIf="calcSettings.tray_tablecloths == null">מהתפריט או מההגדרות</small>
               </div>
               <div class="ov-split-row ov-split-main">
-                <span class="ov-split-name">סוג שולחנות עיקרי</span>
+                <span class="ov-split-name">{{ isTrayTablecloths() ? 'סוג המפה' : 'סוג שולחנות עיקרי' }}</span>
                 <p-select [options]="tableShapeOptions" optionLabel="label" optionValue="value" [(ngModel)]="calcSettings.table_shape"
                   (ngModelChange)="onMainTableShapeChange()" appendTo="body"></p-select>
                 <small class="ov-sub" *ngIf="!isTrayTablecloths()">{{ getTableclothRequiredTotal() }} לפי החישוב</small>
               </div>
 
+              <ng-container *ngIf="!isTrayTablecloths()">
               <div class="ov-split-row ov-split-other" *ngFor="let row of getTableclothRows(); let i = index">
                 <ng-container *ngIf="!row.name; else namedRow">
                   <p-select [options]="tableShapeOptions" optionLabel="label" optionValue="value" [(ngModel)]="row.shape"
@@ -467,6 +468,7 @@
                 <p-button icon="pi pi-trash" severity="danger" [text]="true" size="small" pTooltip="הסרה" (onClick)="removeTableclothRow(i)"></p-button>
               </div>
               <p-button label="שולחנות מסוג אחר" icon="pi pi-plus" size="small" [text]="true" (onClick)="addTableclothRow()"></p-button>
+              </ng-container>
 
               <div class="ov-chips" *ngIf="getTableclothResult().length">
                 <span class="ov-chip" *ngFor="let cloth of getTableclothResult()"><strong>{{ cloth.quantity }}</strong> {{ cloth.name }}</span>

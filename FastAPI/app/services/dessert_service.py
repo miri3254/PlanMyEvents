@@ -29,7 +29,7 @@ class DessertService:
         config = deepcopy(row.payload if row else dessert_rules.EMPTY_CONFIG)
         if not config.get("sets"):
             config["sets"] = [dessert_rules.default_set(config)]
-        return config
+        return {**config, **dessert_rules.PERCENT_OF_TOTAL}
 
     def save_config(self, data) -> dict:
         """Replaces the whole list. An existing dessert or set keeps its id; ids of deleted ones are never reused.
@@ -92,7 +92,7 @@ class DessertService:
     @staticmethod
     def preview(data, guests: int) -> list[dict]:
         """What each set of the (not yet saved) settings gives for a number of guests."""
-        config = data.model_dump()
+        config = {**data.model_dump(), **dessert_rules.PERCENT_OF_TOTAL}
         config["items"] = [item for item in config["items"] if item["id"] is not None]
         result = []
         for entry in config["sets"] or []:
