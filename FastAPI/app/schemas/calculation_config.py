@@ -76,7 +76,7 @@ class CrackersConfig(Strict):
 class SweetDish(Strict):
     key: Key = ""
     name: RequiredName = Field(max_length=100)
-    keywords: RequiredName = Field(max_length=300)
+    dish_ids: list[int] = Field(default_factory=list, max_length=500)
     portions_per_unit: Amount
 
 
@@ -201,6 +201,13 @@ class CalculationConfigPayload(Strict):
             twice = next((name for name in names if names.count(name) > 1), None)
             if twice:
                 raise ValueError(f"'{twice}' מופיע פעמיים ברשימת {title}")
+        rows_of: dict[int, str] = {}
+        for row in self.sweet_dishes:
+            row.dish_ids = list(dict.fromkeys(row.dish_ids))
+            for dish_id in row.dish_ids:
+                if dish_id in rows_of:
+                    raise ValueError(f"אותה מנה נבחרה בשתי שורות של שולחן מתוק: '{rows_of[dish_id]}' ו'{row.name}'")
+                rows_of[dish_id] = row.name
         return self
 
     @model_validator(mode="after")

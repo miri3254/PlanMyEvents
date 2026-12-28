@@ -11,6 +11,7 @@ from app.models.menu import MenuTemplate
 from app.models.product import Product
 from app.core.enums import UnitType
 from app.services.event_documents_service import EventDocumentsService
+from app.services.calculation_config import CalculationConfigService
 from app.services.event_service import EventService
 
 
@@ -225,6 +226,7 @@ def test_sweet_pies_default_zero_and_cigars_order_only(db):
         dish = Dish(name=name, serving_size=1)
         db.add(dish)
         db.flush()
+        CalculationConfigService(db).link_new_dish(dish)
         db.add(EventDish(event_id=e.id, dish_id=dish.id, quantity=1))
     db.commit()
     db.refresh(e)

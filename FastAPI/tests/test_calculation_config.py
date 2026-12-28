@@ -12,7 +12,7 @@ from app.models.menu import DishMenuMapping, MenuCategory, MenuTemplate
 from app.models.product import Product
 from app.schemas.calculation import EventCalculationSettingsUpdate
 from app.schemas.calculation_config import CalculationConfigPayload
-from app.services.calculation_config import DEFAULTS, matches
+from app.services.calculation_config import DEFAULTS, CalculationConfigService, matches
 from app.services.event_documents_service import EventDocumentsService
 from app.services.event_service import EventService
 from app.utils.errors import AppException
@@ -20,7 +20,8 @@ from tests.test_event_calculations import db, event  # noqa: F401 - fixture reus
 
 
 def _save(db, change):
-    config = deepcopy(DEFAULTS)
+    """The original numbers with one change; the dishes stay linked, as on the Settings screen."""
+    config = CalculationConfigService(db).view()["defaults"]
     change(config)
     return EventService(db).save_calculation_config(CalculationConfigPayload(**config).with_keys())
 
@@ -41,6 +42,7 @@ def _dish(db, e, name, category=None, **values):
     dish = Dish(name=name, **{"serving_size": 1, **values})
     db.add(dish)
     db.flush()
+    CalculationConfigService(db).link_new_dish(dish)  # as the dish screen and the Excel import do
     row = EventDish(event_id=e.id, dish_id=dish.id, category_id=category.id if category else None, quantity=e.guest_count)
     db.add(row)
     db.commit()
@@ -177,9 +179,9 @@ def test_the_menu_wins_over_the_sweet_table_list(db):
 
 def test_a_sweet_dish_added_in_settings(db):
     e = event(db, 100, "שולחן מתוק")
-    _dish(db, e, "פיצה אישית")
+    dish, _ = _dish(db, e, "פיצה אישית")
     assert _row(_summary(db, e), "פיצה אישית") is None
-    _save(db, lambda config: config["sweet_dishes"].append({"key": "", "name": "פיצות", "keywords": "פיצה", "portions_per_unit": 4}))
+    _save(db, lambda config: config["sweet_dishes"].append({"key": "", "name": "פיצות", "dish_ids": [dish.id], "portions_per_unit": 4}))
     assert _row(_summary(db, e), "פיצה אישית").quantity == 25
 
 

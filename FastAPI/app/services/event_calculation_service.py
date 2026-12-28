@@ -29,7 +29,8 @@ from app.core.enums import UnitType
 from app.services.cost_rules import product_unit_price
 from app.services import dessert_rules
 from app.services.calculation_config import (
-    CalculationConfigService, FIXED_BASIS_LABELS, LEGACY, ROUND_LABELS, SWEET_LIST_PORTIONS, fixed_quantity, matches, menu_row, merged, number, rounded, text,
+    CalculationConfigService, FIXED_BASIS_LABELS, LEGACY, ROUND_LABELS, SWEET_LIST_PORTIONS, fixed_quantity,
+    matches, menu_row, merged, number, per_guest, rounded, sweet_row, text,
 )
 from app.services.dessert_service import DessertService
 from app.services.drink_rules import drink_quantity
@@ -38,7 +39,7 @@ from app.services.table_setting_service import TableSettingService
 from app.services import tray_tablecloths
 from app.services.tablecloth_rules import calculate_tablecloths, LEGACY_PROFILES
 from app.services.roll_rules import calculate_rolls
-from app.services.workbook_rules import calculate_preset, clearing_fee, clearing_rate, convert_quantity, presets, vat_multiplier
+from app.services.workbook_rules import UNIT_SCALE, calculate_preset, clearing_fee, clearing_rate, convert_quantity, presets, vat_multiplier
 from app.repositories.menu_repo import MenuRepository
 from app.models.tool import Tool
 from app.schemas.calculation import (
@@ -82,6 +83,8 @@ def tray_value(tray: EventTraySelection, field: str):
     mapping = next((m for m in category.dish_mappings if m.dish_id == tray.dish_id and not m.is_deleted), None)
     value = getattr(mapping, field, None) if mapping else None
     return value if value is not None else getattr(category, field, None)
+
+KNOWN_UNITS = {unit.value for unit in UnitType} | set(UNIT_SCALE)
 
 
 class EventCalculationService:
@@ -977,7 +980,11 @@ class EventCalculationService:
         kind = next((row for row in config["meat"] if row["key"] == formula_key), None)
         if kind:
             portions, unit = kind["portions_per_unit"], kind["unit"]
-            return float(guests / number(portions)), unit, f"סועדים / {text(portions)} {unit}"
+            raw, formula = guests / number(portions), f"סועדים / {text(portions)} {unit}"
+            if unit in UNIT_SCALE:
+                return float(raw), unit, formula  # weight and volume may be a part of a unit
+            how = config["rounding"].get("meat", "up")
+            return rounded(raw, how), unit, f"{formula}, {ROUND_LABELS[how]}"
         factor = float(params.get("kg_per_guest") or params.get("factor") or 1)
         return guests * factor, params.get("unit") or 'ק"ג', f"סועדים * {factor}"
 
@@ -1012,7 +1019,7 @@ class EventCalculationService:
     def _calculate_dish_orders(self, event: Event, settings, trace) -> list[CalculationRequirement]:
         """How many units of each dish to prepare, when somebody decided it. First answer wins:
         typed in the event → the dish's units per guest in the menu → the category's units per guest, shared by
-        the dishes chosen from it → on a sweet table, the Settings list by the dish name → in
+        the dishes chosen from it → on a sweet table, the Settings row the dish is linked to → in
         a tray menu, the portions per guest shared by all the chosen dishes.
         A dish without any of these keeps its usual quantity (guests ÷ how many one unit serves)."""
         guests = max(0, event.guest_count or 0)
@@ -1030,7 +1037,7 @@ class EventCalculationService:
                 continue
             typed, mapping = typed_quantities.get(str(dish.id)), self._menu_mapping(event, ed)
             category = mapping.category if mapping else None
-            slot = next((row for row in config["sweet_dishes"] if matches(row["keywords"], dish.name)), None) if sweet else None
+            slot = sweet_row(config, dish) if sweet else None
             if typed is not None:
                 plans.append((ed, dish, "typed", typed, slot))
             elif dish.id in trays:
@@ -1055,10 +1062,13 @@ class EventCalculationService:
                 units = tray_value(value, "tray_quantity")
                 raw, formula = number(value.tray_count * units), f"{value.tray_count} מגשים × {units} יחידות"
             elif source == "menu_dish":
-                raw, formula = guests * number(value), f"סועדים × {text(value)} לסועד, לפי התפריט"
+                raw = guests * per_guest(value)
+                # A menu of a sweet table is typed as "one unit for every X guests".
+                formula = (f"סועדים / {text(round(1 / value, 4))}, לפי התפריט" if sweet and 0 < value < 1
+                           else f"סועדים × {text(value)} לסועד, לפי התפריט")
             elif source == "menu_category":
                 shared = per_category[value.id]
-                raw = guests * number(value.units_per_guest) / shared
+                raw = guests * per_guest(value.units_per_guest) / shared
                 formula = f"סועדים × {text(value.units_per_guest)} לסועד מהקטגוריה {value.name_hebrew}, לפי התפריט"
             elif source == "tray_portions":
                 shared = len(event.dishes)
@@ -1452,11 +1462,13 @@ class EventCalculationService:
         product_by_id = {p.id: p for p in all_products}
         for row in rows:
             product = product_by_id.get(row.product_id) if row.product_id else (None if row.source_type == "drink" or row.source_type.startswith("workbook") else product_by_name.get(row.name))
-            if product and row.source_type in ("workbook", "salad_garnish", "dessert", "fixed_item", "extra_product"):
+            if product and row.source_type in ("workbook", "salad_garnish", "dessert", "fixed_item", "extra_product", "meat", "custom_product"):
                 target_unit = product.unit.value if hasattr(product.unit, 'value') else str(product.unit)
                 converted = convert_quantity(row.quantity, row.unit, target_unit)
+                if converted is None and row.source_type == "meat" and target_unit == UnitType.UNIT.value and row.unit not in KNOWN_UNITS:
+                    converted = row.quantity  # "חצאי חזות" of Settings: the pieces that the product is counted in
                 if converted is None:
-                    row.details = {**(row.details or {}), 'unit_warning': (f'{row.name}: ' if row.source_type in ('dessert', 'fixed_item', 'extra_product') else '') + f'לא ניתן להמיר {row.unit} ל־{target_unit}; לא קוזז מלאי'}
+                    row.details = {**(row.details or {}), 'unit_warning': (f'{row.name}: ' if row.source_type in ('dessert', 'fixed_item', 'extra_product', 'meat', 'custom_product') else '') + f'לא ניתן להמיר {row.unit} ל־{target_unit}; לא קוזז מלאי'}
                     row.product_id = None
                     product = None
                 else:

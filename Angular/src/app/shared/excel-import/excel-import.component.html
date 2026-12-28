@@ -38,7 +38,8 @@
         <span>{{ result.error_count === 1 ? 'יש שגיאה אחת בקובץ' : 'יש ' + result.error_count + ' שגיאות בקובץ' }}, ולכן לא נשמר ממנו כלום.
           צריך לתקן באקסל, לשמור ולבחור את הקובץ שוב.</span></p>
       <p class="banner info" *ngIf="!result.applied && !result.error_count && !hasChanges" role="status"><i class="pi pi-info-circle"></i>
-        <span>אין בקובץ נתונים לשמור. שורת הדוגמה לא נקלטת, צריך למלא מהשורה שמתחתיה.</span></p>
+        <span>{{ unchanged ? 'כל מה שבקובץ כבר קיים במערכת, ואין מה לעדכן.'
+          : 'אין בקובץ נתונים לשמור. שורת הדוגמה לא נקלטת, צריך למלא מהשורה שמתחתיה.' }}</span></p>
       <p class="banner info" *ngIf="!result.applied && !result.error_count && hasChanges" role="status"><i class="pi pi-search"></i>
         <span>הבדיקה עברה. עדיין לא נשמר כלום: {{ created }} יתווספו, {{ updated }} יתעדכנו.</span></p>
 

@@ -11,7 +11,7 @@ from app.schemas.calculation_config import CalculationConfigResponse, Calculatio
 from app.schemas.event import DeliveryNoteTemplateResponse
 from app.schemas.names import RequiredName
 from app.services import delivery_notes, guest_limits, save_checks, stock_timing, tray_tablecloths
-from app.services.calculation_config import DEFAULTS, CalculationConfigService
+from app.services.calculation_config import CalculationConfigService
 from app.services.dessert_service import DessertService
 from app.services.event_service import EventService
 
@@ -95,8 +95,13 @@ def preview_desserts(payload: DessertPreviewRequest):
 
 @router.get("/calculations", response_model=CalculationConfigResponse)
 def get_calculation_config(db: Session = Depends(get_db)):
-    service = CalculationConfigService(db)
-    return {"config": service.get(), "defaults": DEFAULTS, "menus": service.menu_links()}
+    return CalculationConfigService(db).view()
+
+
+@router.get("/calculations/usage")
+def calculation_config_usage(db: Session = Depends(get_db)):
+    """Which dishes the sweet table list and the kinds of meat are connected to."""
+    return CalculationConfigService(db).usage()
 
 
 @router.put("/calculations", response_model=CalculationConfigResponse)

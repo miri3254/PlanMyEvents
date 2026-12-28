@@ -49,7 +49,7 @@ from app.utils.errors import AppException
 from app.utils.app_logging import logger
 from app.services.event_calculation_service import EventCalculationService, tray_value
 from app.services.document_text_service import DocumentTextService
-from app.services.calculation_config import DEFAULTS, CalculationConfigService
+from app.services.calculation_config import CalculationConfigService
 from app.services.dessert_service import DessertService
 from app.services.workbook_rules import vat_multiplier
 
@@ -1691,6 +1691,10 @@ class EventService:
                 product = self.db.get(Product, row["product_id"])
                 if not product or product.is_deleted:
                     raise AppException(422, f"המוצר שמקושר ל'{row['name']}' כבר לא קיים במלאי")
+        if payload is not None:
+            alive = {row.id for row in self.db.query(Dish.id).filter(Dish.is_deleted == False)}  # noqa: E712
+            for row in payload["sweet_dishes"]:
+                row["dish_ids"] = [dish_id for dish_id in row["dish_ids"] if dish_id in alive]
         config = service.save(payload) if payload is not None else service.reset()
         service.link_menus(menu_links or {})
         self.calculations = EventCalculationService(self.db)
@@ -1702,7 +1706,7 @@ class EventService:
                 settings.credit_card_vat_multiplier = new_vat  # a rate typed in one event stays
             self._recalc_total(event)
         self.db.commit()
-        return {"config": config, "defaults": DEFAULTS, "menus": service.menu_links(), "updated_drafts": len(drafts)}
+        return {**service.view(), "updated_drafts": len(drafts)}
 
     # ── shopping list ─────────────────────────────────────────────────
 

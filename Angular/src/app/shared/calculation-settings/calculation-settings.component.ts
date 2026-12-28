@@ -3,10 +3,11 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, takeUntil } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
+import { SelectModule } from 'primeng/select';
 import { MessageService } from 'primeng/api';
 import {
-  CalculationConfig, CalculationConfigResponse, CalculationProfile, FixedItemGroup, FixedItemRule, MenuCalculationRow, MenuLink, RowAmounts,
-  RoundingKey, RoundingMode,
+  CalculationConfig, CalculationConfigResponse, CalculationProfile, CalculationUsage, FixedItemGroup, FixedItemRule, MenuCalculationRow,
+  MenuLink, RowAmounts, RoundingKey, RoundingMode, SweetDishRule,
 } from '../../core/models/api.models';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
@@ -37,7 +38,7 @@ export const CALCULATION_TABS = Object.keys(TAB_SECTIONS) as CalculationTab[];
 @Component({
   selector: 'app-calculation-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, ButtonModule],
+  imports: [CommonModule, FormsModule, ButtonModule, SelectModule],
   templateUrl: './calculation-settings.component.html',
   styleUrls: ['./calculation-settings.component.scss'],
 })
@@ -55,6 +56,13 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   menus: MenuLink[] = [];
   private savedLinks: Record<number, string> = {};
   products: { id: number; name: string }[] = [];
+  usage: CalculationUsage | null = null;
+  usageFailed = false;
+  /** Dishes that are in no row of the sweet table yet, so a dish can never be in two rows. */
+  freeDishes: { id: number; name: string }[] = [];
+  /** Of those, the dishes that are offered in a sweet table menu. */
+  sweetWithoutRow: { id: number; name: string }[] = [];
+  private dishNames = new Map<number, string>();
   /** Fixed items whose extra details are shown. */
   readonly open = new Set<FixedItemRule>();
 
@@ -113,7 +121,29 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     });
   }
 
+  private loadUsage(): void {
+    this.api.usage().pipe(takeUntil(this.destroy$)).subscribe({
+      next: usage => {
+        this.usage = usage;
+        this.usageFailed = false;
+        this.dishNames = new Map(usage.dishes.map(dish => [dish.id, dish.name]));
+        this.sortDishes();
+        this.cdr.markForCheck();
+      },
+      error: () => { this.usageFailed = true; this.cdr.markForCheck(); },
+    });
+  }
+
+  private sortDishes(): void {
+    if (!this.config || !this.usage) return;
+    const taken = new Set(this.config.sweet_dishes.flatMap(row => row.dish_ids));
+    const inMenu = new Set(this.usage.sweet_menu_dishes);
+    this.freeDishes = this.usage.dishes.filter(dish => !taken.has(dish.id));
+    this.sweetWithoutRow = this.freeDishes.filter(dish => inMenu.has(dish.id));
+  }
+
   load(): void {
+    this.loadUsage();
     this.loadFailed = false;
     this.api.load().pipe(takeUntil(this.destroy$)).subscribe({
       next: response => this.apply(response),
@@ -141,6 +171,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
       for (const tab of ['waiters', 'drinks'] as CalculationTab[]) if (!tabs.includes(tab)) tabs.push(tab);
     }
     this.dirty = tabs.length > 0;
+    this.sortDishes();
     this.unsaved.emit(tabs);
   }
 
@@ -251,8 +282,33 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   }
 
   addSweetDish(): void {
-    this.config!.sweet_dishes.push({ key: '', name: '', keywords: '', portions_per_unit: 0 });
+    this.config!.sweet_dishes.push({ key: '', name: '', dish_ids: [], portions_per_unit: 0 });
     this.changed();
+  }
+
+  dishName(id: number): string {
+    return this.dishNames.get(id) ?? '';
+  }
+
+  addDishTo(row: SweetDishRule, dishId: number | null): void {
+    if (dishId == null || row.dish_ids.includes(dishId)) return;
+    row.dish_ids = [...row.dish_ids, dishId];
+    this.changed();
+  }
+
+  removeDishFrom(row: SweetDishRule, dishId: number): void {
+    row.dish_ids = row.dish_ids.filter(id => id !== dishId);
+    this.changed();
+  }
+
+  /** The menus whose own amount wins over this row, with the dishes it is about; empty when there are none. */
+  menuAmounts(row: SweetDishRule): string {
+    return (this.usage?.menu_amounts ?? []).filter(item => row.dish_ids.includes(item.dish_id))
+      .map(item => `${this.dishName(item.dish_id)} (${item.menus.join(', ')})`).join(', ');
+  }
+
+  meatDishes(key: string): string {
+    return (this.usage?.meat_dishes[key] ?? []).join(', ');
   }
 
   addGarnish(): void {
@@ -329,7 +385,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     const c = this.config!;
     const named = [...c.menu_rows, ...c.drinks.items, ...c.sweet_dishes, ...c.garnishes, ...c.meat, ...c.fixed_items];
     if (named.some(row => !row.name.trim())) return 'יש שורה בלי שם';
-    if (c.sweet_dishes.some(row => !row.keywords.trim())) return 'יש מנה בשולחן מתוק בלי מילים לזיהוי';
     const empty = (value: unknown): boolean => value !== null && typeof value === 'object'
       ? Object.entries(value as object).some(([key, inner]) => key !== 'product_id' && empty(inner)) : value === null;
     return empty(c) ? 'יש מספר שנשאר ריק' : null;
@@ -337,6 +392,10 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
 
   save(): void {
     if (!this.config || this.saving) return;
+    if (this.config.meat.some(row => row.portions_per_unit === 0)) {
+      this.messages.add({ severity: 'warn', summary: 'בסוג בשר צריך לכתוב לכמה סועדים מספיקה יחידה אחת', detail: 'המספר חייב להיות גדול מ־0.' });
+      return;
+    }
     const problem = this.missing();
     if (problem) {
       this.messages.add({ severity: 'warn', summary: problem, detail: 'אפשר לכתוב 0.' });
@@ -347,6 +406,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
       next: response => {
         this.saving = false;
         this.apply(response);
+        this.loadUsage();
         this.messages.add({ severity: 'success', summary: 'ההגדרות נשמרו',
           detail: response.updated_drafts ? `עודכנו ${response.updated_drafts} טיוטות.` : 'אין טיוטות לעדכון.' });
       },

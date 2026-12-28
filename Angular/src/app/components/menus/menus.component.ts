@@ -604,13 +604,34 @@ export class MenusComponent implements OnInit, OnDestroy {
   }
 
   /** What was set for this dish in the menu, in one short line; empty when nothing was. */
-  dishAmounts(dish: any): string {
+  dishAmounts(dish: any, category?: any): string {
     return [
-      dish.units_per_guest != null ? `${dish.units_per_guest} יחידות לסועד` : '',
+      this.isSweetMenu ? this.sweetAmountText(dish, category)
+        : dish.units_per_guest != null ? `${dish.units_per_guest} יחידות לסועד` : '',
       this.selectedMenu?.is_tray_menu && dish.tray_quantity != null ? `${dish.tray_quantity} במגש` : '',
       this.selectedMenu?.is_tray_menu && dish.tray_price != null ? `₪${dish.tray_price} למגש` : '',
       this.selectedMenu?.is_tray_menu ? dish.tray_packaging || '' : '',
     ].filter(Boolean).join(' · ');
+  }
+
+  get isSweetMenu(): boolean {
+    return this.selectedMenu?.calculation_kind === 'sweet' && !this.selectedMenu.is_tray_menu;
+  }
+
+  /** A sweet table is counted as "one unit for every X guests"; the menu keeps units per guest. 0 stays 0. */
+  guestsPerUnit(units: number | null | undefined): number | null {
+    return units == null ? null : units === 0 ? 0 : Math.round(10000 / units) / 10000;
+  }
+
+  unitsPerGuest(guests: number | null): number | null {
+    return guests == null ? null : guests === 0 ? 0 : 1 / guests;
+  }
+
+  private sweetAmountText(dish: any, category?: any): string {
+    const text = (guests: number | null) => guests === 0 ? 'הכמות מוזנת באירוע' : `יחידה לכל ${guests} סועדים`;
+    if (dish.units_per_guest != null) return `${text(this.guestsPerUnit(dish.units_per_guest))}, נקבע בתפריט`;
+    if (category?.units_per_guest != null) return '';
+    return dish.sweet_default ? `${text(dish.sweet_default.portions_per_unit)}, מההגדרות` : '';
   }
 
   isDishSelected(dish: any): boolean {

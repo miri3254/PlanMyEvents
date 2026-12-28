@@ -192,22 +192,49 @@
     </ng-container>
 
     <!-- שולחן מתוק -->
-    <section class="cs-card" *ngIf="tab === 'sweet'">
-      <h3>מנות של שולחן מתוק</h3>
-      <p class="cs-hint">יחידה אחת לכל כמה סועדים. למשל 3 אומר יחידה אחת לכל 3 סועדים, ו־0 אומר שהכמות לא מחושבת ומזינים אותה באירוע.
-        המנה מזוהה לפי המילים בשם שלה: פסיק מפריד בין אפשרויות, ובתוך אפשרות צריכות להופיע כל המילים. כשיש התאמה לשתי שורות, השורה הראשונה קובעת.</p>
-      <p class="cs-hint">כמות שנקבעה בתפריט, לקטגוריה או למנה, גוברת על הרשימה הזו. כמות שהוזנה באירוע גוברת על שתיהן.</p>
-      <div class="cs-table sweet">
-        <div class="cs-row cs-head"><span>סוג המנה</span><span>המילים בשם המנה</span><span>יחידה לכל כמה סועדים</span><span></span></div>
-        <div class="cs-row" *ngFor="let item of c.sweet_dishes; let i = index">
-          <input type="text" maxlength="100" [(ngModel)]="item.name" (ngModelChange)="changed()" aria-label="סוג המנה">
-          <input type="text" maxlength="300" [(ngModel)]="item.keywords" (ngModelChange)="changed()" [attr.aria-label]="'מילים לזיהוי ' + item.name">
-          <input type="number" min="0" step="any" [(ngModel)]="item.portions_per_unit" (ngModelChange)="changed()" [attr.aria-label]="'סועדים ליחידה, ' + item.name">
-          <button type="button" class="cs-remove" (click)="remove(c.sweet_dishes, i)" [attr.aria-label]="'מחיקת ' + item.name"><i class="pi pi-trash"></i></button>
+    <ng-container *ngIf="tab === 'sweet'">
+      <section class="cs-card">
+        <h3>איך מחושבת הכמות בשולחן מתוק</h3>
+        <p class="cs-hint">באירוע של שולחן מתוק לא כל סועד מקבל מכל מנה. כאן קובעים כמה יחידות להזמין מכל סוג: יחידה אחת לכל כמה סועדים.
+          למשל, 3 ב־120 סועדים הם 120 חלקי 3, כלומר 40 יחידות. 0 אומר שהכמות לא מחושבת, ומזינים אותה באירוע.</p>
+        <ul class="cs-list">
+          <li><strong>מה קובע:</strong> כמות שהוזנה באירוע. אם אין, הכמות שנקבעה בתפריט, למנה או לקטגוריה. אם גם זו אין, המספר שכאן.</li>
+          <li><strong>שתי מנות מאותו סוג באותו אירוע</strong> מתחלקות בכמות: ב־120 סועדים, שני סוגי צ'ולנט הם 20 ו־20.</li>
+          <li><strong>המספרים בנויים ל־3 מנות לאדם.</strong> מספר אחר, בנושא "מנות לאדם" או באירוע עצמו, מגדיל או מקטין את כולם באותו יחס.</li>
+          <li><strong>לתפריט מסוים</strong> קובעים כמות אחרת במסך התפריטים, בעריכה של המנה בתפריט.</li>
+        </ul>
+      </section>
+
+      <section class="cs-card">
+        <h3>סוגי המנות והכמות לכל סוג</h3>
+        <p class="cs-hint">בכל סוג בוחרים את המנות שלו מרשימת המנות. מנה יכולה להיות בסוג אחד בלבד. מנה חדשה ששמה מתאים לאחד הסוגים המקוריים מצטרפת אליו לבד, ואפשר להוציא אותה.</p>
+        <p class="cs-warn" *ngIf="usageFailed" role="alert">רשימת המנות לא נטענה. <button type="button" class="cs-link" (click)="load()">לנסות שוב</button></p>
+        <div class="cs-item" *ngFor="let item of c.sweet_dishes; let i = index">
+          <div class="cs-item-main">
+            <label class="wide"><span>סוג המנה</span><input type="text" maxlength="100" [(ngModel)]="item.name" (ngModelChange)="changed()"></label>
+            <label class="number"><span>יחידה אחת לכל כמה סועדים</span><input type="number" min="0" step="any" [(ngModel)]="item.portions_per_unit" (ngModelChange)="changed()"></label>
+            <button type="button" class="cs-remove" (click)="remove(c.sweet_dishes, i)" [attr.aria-label]="'מחיקת ' + item.name"><i class="pi pi-trash"></i></button>
+          </div>
+          <div class="cs-dishes" *ngIf="usage">
+            <span class="cs-chip" *ngFor="let id of item.dish_ids">{{ dishName(id) }}
+              <button type="button" (click)="removeDishFrom(item, id)" [attr.aria-label]="'הוצאת ' + dishName(id) + ' מ' + item.name"><i class="pi pi-times"></i></button></span>
+            <p-select #picker [options]="freeDishes" optionLabel="name" optionValue="id" [ngModel]="null" [filter]="true" filterBy="name" appendTo="body"
+              placeholder="הוספת מנה" emptyMessage="כל המנות כבר בסוגים" emptyFilterMessage="אין מנה פנויה בשם הזה" [ariaLabel]="'הוספת מנה ל' + item.name"
+              (onChange)="addDishTo(item, $event.value); picker.clear()"></p-select>
+          </div>
+          <small *ngIf="!item.dish_ids.length">לא נבחרו מנות, ולכן השורה לא משפיעה על שום אירוע.</small>
+          <small *ngIf="item.portions_per_unit === 0 && item.dish_ids.length">0: הכמות לא מחושבת, ומזינים אותה בכל אירוע.</small>
+          <small *ngIf="menuAmounts(item) as own">בתפריט נקבעה כמות אחרת, והיא הקובעת: {{ own }}.</small>
         </div>
-      </div>
-      <p-button label="הוספת סוג מנה" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addSweetDish()"></p-button>
-    </section>
+        <p-button label="הוספת סוג מנה" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addSweetDish()"></p-button>
+      </section>
+
+      <section class="cs-card" *ngIf="sweetWithoutRow.length">
+        <h3>מנות בתפריטי שולחן מתוק שלא בשום סוג</h3>
+        <p class="cs-hint">הכמות שלהן היא מספר הסועדים חלקי "לכמה סועדים מספיקה" שבכרטיס המנה, אלא אם נקבעה כמות בתפריט או באירוע. כך נכון לסלטים. אם אחת מהן מוזמנת ביחידות, מוסיפים אותה לסוג למעלה.</p>
+        <div class="cs-dishes"><span class="cs-chip" *ngFor="let dish of sweetWithoutRow">{{ dish.name }}</span></div>
+      </section>
+    </ng-container>
 
     <!-- תוספות וסלטים -->
     <ng-container *ngIf="tab === 'garnish'">
@@ -230,13 +257,15 @@
       </section>
       <section class="cs-card">
         <h3>בשר</h3>
-        <p class="cs-hint">לכמה סועדים מספיקה יחידה אחת. למשל 6 סועדים לחצי חזה עוף. החישוב נכנס לאירוע דרך המנה: בכרטיס המנה, בלשונית הכמויות, בוחרים סוג בשר.</p>
+        <p class="cs-hint">לכמה סועדים מספיקה יחידה אחת של בשר. למשל 20 בבשר לצ'ולנט: ב־90 סועדים, 90 חלקי 20 הם 4.5 ק"ג. ק"ג נשאר עם שבר, ויחידות שסופרים (חצאי חזות) מתעגלות לשלמות.</p>
+        <p class="cs-hint">הסוג משפיע רק על מנה שבחרו בה אותו: בכרטיס המנה, בלשונית "כמויות תוספות וסלטים", מוסיפים חישוב מסוג "בשר" ובוחרים סוג בשר ומוצר מהמלאי. באירוע עם המנה הזאת הכמות נכנסת לחישוב, לרשימת הקניות ולמלאי. ברשימה כאן רואים אילו מנות משתמשות בכל סוג.</p>
         <div class="cs-table meat">
-          <div class="cs-row cs-head"><span>סוג הבשר</span><span>יחידה אחת לכל כמה סועדים</span><span>היחידה</span><span></span></div>
+          <div class="cs-row cs-head"><span>סוג הבשר</span><span>יחידה אחת לכל כמה סועדים</span><span>היחידה</span><span>המנות שמשתמשות בו</span><span></span></div>
           <div class="cs-row" *ngFor="let row of c.meat; let i = index">
             <input type="text" maxlength="150" [(ngModel)]="row.name" (ngModelChange)="changed()" aria-label="סוג הבשר">
             <input type="number" min="0" step="any" [(ngModel)]="row.portions_per_unit" (ngModelChange)="changed()" [attr.aria-label]="'סועדים ליחידה, ' + row.name">
             <input type="text" maxlength="30" [(ngModel)]="row.unit" (ngModelChange)="changed()" [attr.aria-label]="'יחידה ' + row.name" list="cs-units">
+            <span class="cs-used">{{ usageFailed ? 'הרשימה לא נטענה' : meatDishes(row.key) || 'אף מנה. לא משפיע כרגע' }}</span>
             <button type="button" class="cs-remove" (click)="remove(c.meat, i)" [attr.aria-label]="'מחיקת ' + row.name"><i class="pi pi-trash"></i></button>
           </div>
         </div>
