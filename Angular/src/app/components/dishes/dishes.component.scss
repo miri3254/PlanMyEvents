@@ -1460,8 +1460,7 @@
 
   .ing-field { display: grid; gap: 0.3rem; min-width: 0; }
   .ing-field label { font-size: 0.8rem; color: var(--muted-foreground); }
-  .serving-component-field { justify-items: center; align-content: space-between; min-height: 4rem; }
-  .price-info { align-self: center; }
+  .price-info { grid-column: -3 / -2; align-self: center; }
   .remove-field { grid-column: -2 / -1; align-self: center; }
   .ing-conversion-warning { grid-column: 1 / -1; order: 1; }
 

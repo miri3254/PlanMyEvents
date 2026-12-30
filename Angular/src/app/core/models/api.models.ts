@@ -989,7 +989,7 @@ export interface DishServingSet {
   id?: number;
   dish_id?: number;
   name: string;
-  set_type: 'serving' | 'packaging';
+  set_type: 'serving';
   is_default: boolean;
   dishware_type?: string;
   serving_mode?: 'personal' | 'central';

@@ -324,14 +324,14 @@ def test_dish_nested_crud_for_ingredients_equipment_sets_and_rules(client):
             f"/api/dishes/{dish_id}/serving-sets/{serving_set['id']}",
             json={
                 "name": "deep serving set updated",
-                "set_type": "packaging",
+                "set_type": "serving",
                 "is_default": False,
                 "items": [{"tool_id": tool["id"], "name": tool["name"], "quantity": 2, "quantity_basis": "event"}],
             },
         ),
         200,
     )
-    assert serving_set["set_type"] == "packaging"
+    assert serving_set["set_type"] == "serving"
 
     rule = assert_ok(
         client.post(

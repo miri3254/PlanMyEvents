@@ -146,7 +146,6 @@ SHEETS: tuple[Sheet, ...] = (
         C("שם המוצר", "product", required=True, example="כרעיים עוף"),
         C("כמות", "quantity", "number", 12),
         C("יחידת מידה", "unit", "choice", "יחידות", choices=UNITS, hint="ריק = היחידה של המוצר"),
-        C("מרכיב להגשה", "is_serving_component", "bool", "לא", hint="כן = מוסיפים אותו בזמן ההגשה"),
         C("הערה", "note", example=""),
     )),
     Sheet("menus", "תפריטים", "menus", "menu", "התפריטים עצמם. הקטגוריות והמנות ממולאות בגיליונות הבאים.", (

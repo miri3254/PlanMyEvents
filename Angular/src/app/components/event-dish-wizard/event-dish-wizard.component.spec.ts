@@ -43,7 +43,6 @@ describe('EventDishWizardComponent', () => {
   beforeEach(async () => {
     mockEventService = jasmine.createSpyObj('ApiEventService', [
       'getEvent',
-      'getDishServingSelections',
       'addEventDish',
       'removeEventDish',
       'getEventDishes', 'addDishToEvent', 'removeDishFromEvent', 'updateEventDish', 'getManualTools', 'updateManualTools',
@@ -57,7 +56,6 @@ describe('EventDishWizardComponent', () => {
     ]);
     mockDishService = jasmine.createSpyObj('ApiDishService', ['getDishes']);
 
-    mockEventService.getDishServingSelections.and.returnValue(of([]));
     mockEventService.getEvent.and.returnValue(of({
       id: 1,
       name: 'אירוע בדיקה',
@@ -98,15 +96,6 @@ describe('EventDishWizardComponent', () => {
     fixture = TestBed.createComponent(EventDishWizardComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
-  });
-
-  it('only offers alternatives for the event dishware', () => {
-    component.event = {is_real_dishes: true} as any;
-    component.servingSets.set(7, [
-      {id: 1, name: 'חד פעמי', set_type: 'serving', dishware_type: 'disposable', serving_mode: 'central', is_default: true, items: []},
-      {id: 2, name: 'אמיתי', set_type: 'serving', dishware_type: 'real', serving_mode: 'central', is_default: true, items: []}
-    ]);
-    expect(component.getServingSets(7, 'serving').map(row => row.id)).toEqual([2]);
   });
 
   it('should create', () => {

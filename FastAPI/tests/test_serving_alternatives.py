@@ -229,3 +229,20 @@ def test_serving_override_targets_exact_event_row(setup):
     with pytest.raises(Exception):
         svc.update_event_dish(event.id, dish.id, EventDishUpdate(serving_mode='central'), 999999)
     assert second.serving_mode == 'personal'
+
+
+def test_no_packing_set_and_old_ones_are_ignored(setup):
+    """User 2026-12-30: a dish has no packing set (the client's workbook has none); old rows change nothing."""
+    from pydantic import ValidationError
+    from app.models.event import EventTraySelection
+    from app.routers.dishes import get_serving_sets
+    db, menu, dish, tool, event, ed = setup
+    with pytest.raises(ValidationError):
+        DishServingSetCreate(name='x', set_type='packaging')
+    db.add(DishServingSet(dish_id=dish.id, name='old', set_type='packaging', is_default=True,
+                          items=[DishServingSetItem(tool_id=tool.id, quantity=1, quantity_basis='tray')]))
+    db.add(EventTraySelection(event_id=event.id, dish_id=dish.id, tray_count=3))
+    db.commit(); db.refresh(event)
+    assert get_serving_sets(dish.id, db) == []
+    rows = {r.source_type: r.quantity for r in EventCalculationService(db).summarize(event).tool_requirements}
+    assert 'tray_packaging' not in rows and rows['tray_leftovers'] == 3

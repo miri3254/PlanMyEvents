@@ -192,6 +192,16 @@ describe('DishesComponent', () => {
     expect(component.convertUnits(2, 'כפית', 'ליטר')).toBe(0.01);
   });
 
+  it('starts the surcharge of an upgrade from the price of the dish', () => {
+    component.editingDish = { clientPrice: 18 } as any;
+    component.setCategoryIsUpgrade(4, true);
+    expect(component.getCategoryExtraCharge(4)).toBe(18);
+    component.setCategoryExtraCharge(4, 25);
+    expect(component.getCategoryExtraCharge(4)).toBe(25);
+    component.setCategoryIsUpgrade(4, false);
+    expect(component.getCategoryExtraCharge(4)).toBeNull();
+  });
+
   it('should translate menu type to Hebrew', () => {
     expect(component.getMenuTypeHebrew('meat')).toBe('תפריט בשרי');
     expect(component.getMenuTypeHebrew('milk')).toBe('תפריט חלבי');
