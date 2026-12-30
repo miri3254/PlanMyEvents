@@ -54,8 +54,11 @@ class UsageService:
             return []
         return [d.name for d in self.db.query(Dish).filter(Dish.id.in_(ids), Dish.is_deleted == False)]  # noqa: E712
 
-    # ── usage per kind ────────────────────────────────────────────────
-    def product(self, product_id: int) -> list[str]:
+    def has_open_events(self) -> bool:
+        return self._open_events().first() is not None
+
+    # ── usage per kind (with_settings=False leaves out the rows of Settings) ─────────────────────────────────────────────────
+    def product(self, product_id: int, with_settings: bool = True) -> list[str]:
         ids = {r.dish_id for r in self.db.query(DishIngredient.dish_id).filter(DishIngredient.product_id == product_id)}
         ids |= {r.dish_id for r in self.db.query(DishCalculationRule.dish_id).filter(
             DishCalculationRule.is_active == True,  # noqa: E712
@@ -66,10 +69,11 @@ class UsageService:
             if any(isinstance(row, dict) and row.get("product_id") == product_id for row in settings.roll_splits or []):
                 rolls.append(settings.event_id)
         events = self._open_events().filter(Event.id.in_(rolls)).all() if rolls else []
-        desserts = [i["name"] for i in DessertService(self.db).get_config()["items"] if i.get("product_id") == product_id]
+        desserts = [i["name"] for i in DessertService(self.db).get_config()["items"]
+                    if i.get("product_id") == product_id] if with_settings else []
         return [p for p in (self._part(self._dish_names(ids), "מנה", "מנות"), self._event_part(events),
                             self._part(desserts, "קינוח בהגדרות", "קינוחים בהגדרות"),
-                            *self._settings_parts("product_id", product_id)) if p]
+                            *(self._settings_parts("product_id", product_id) if with_settings else [])) if p]
 
     def _settings_parts(self, field: str, value: int) -> list[str | None]:
         """The rows of Settings (services/settings_links.py) that point at this product, tool, dish or menu."""
@@ -84,14 +88,14 @@ class UsageService:
                 self._part(names(config["drinks"]["items"]), "משקה בהגדרות", "משקאות בהגדרות"),
                 self._part(names(breads), "שורה בהגדרות", "שורות בהגדרות")]
 
-    def dish(self, dish_id: int) -> list[str]:
+    def dish(self, dish_id: int, with_settings: bool = True) -> list[str]:
         events = self._open_events().filter(or_(
             Event.id.in_(self.db.query(EventDish.event_id).filter(EventDish.dish_id == dish_id)),
             Event.id.in_(self.db.query(EventTraySelection.event_id).filter(EventTraySelection.dish_id == dish_id)),
         )).all()
-        return [p for p in (self._event_part(events), *self._settings_parts("dish_id", dish_id)) if p]
+        return [p for p in (self._event_part(events), *(self._settings_parts("dish_id", dish_id) if with_settings else [])) if p]
 
-    def tool(self, tool_id: int) -> list[str]:
+    def tool(self, tool_id: int, with_settings: bool = True) -> list[str]:
         kits = [t.name for t in self.db.query(ServingTemplate).join(ServingTemplateItem).filter(
             ServingTemplateItem.tool_id == tool_id, ServingTemplate.is_deleted == False)]  # noqa: E712
         # A set linked to a kit reads its tools from the kit, so its own rows do not count.
@@ -113,13 +117,13 @@ class UsageService:
             self._part(self._dish_names(dish_ids), "מנה", "מנות"),
             self._part(settings_sets, "סט כלים לסועד", "סטים של כלים לסועד"),
             self._event_part(events),
-            *self._settings_parts("tool_id", tool_id),
+            *(self._settings_parts("tool_id", tool_id) if with_settings else []),
         ) if p]
 
-    def menu(self, template: MenuTemplate) -> list[str]:
+    def menu(self, template: MenuTemplate, with_settings: bool = True) -> list[str]:
         # events.menu_type holds the menu's name (or its older menu_type key)
         events = self._open_events().filter(Event.menu_type.in_([template.name, template.menu_type])).all()
-        return [p for p in (self._event_part(events), *self._settings_parts("menu_id", template.id)) if p]
+        return [p for p in (self._event_part(events), *(self._settings_parts("menu_id", template.id) if with_settings else [])) if p]
 
     def categories(self, category_ids: Iterable[int]) -> list[str]:
         ids = list(category_ids)

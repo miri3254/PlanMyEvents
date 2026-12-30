@@ -10,6 +10,7 @@
     </div>
     <div class="header-actions">
       <app-excel-import group="events" title="אירועים" (imported)="loadEvents()"></app-excel-import>
+      <app-delete-all kind="events" title="האירועים" (deleted)="loadEvents()"></app-delete-all>
       <p-button
         label="אירוע חדש"
         icon="pi pi-plus"

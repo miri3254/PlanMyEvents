@@ -39,6 +39,7 @@
                             tooltipPosition="bottom">
                         </p-button>
                         <app-excel-import group="products" title="מוצרים" (imported)="loadProducts()"></app-excel-import>
+                        <app-delete-all kind="products" title="המוצרים" (deleted)="loadProducts()"></app-delete-all>
                     </ng-container>
                     <ng-template #stockCountActions>
                         <p-button

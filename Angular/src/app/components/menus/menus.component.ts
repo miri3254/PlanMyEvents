@@ -6,6 +6,7 @@ import { ApiTableSettingService } from '../../services/api-table-setting.service
 import { TableSettingGroup, TableSettingItem, TableSettingKind } from '../../models/menu.model';
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
+import { DeleteAllComponent } from '../../shared/delete-all/delete-all.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Observable, Subject, concatMap, from, takeUntil, take, tap, toArray } from 'rxjs';
@@ -63,7 +64,7 @@ interface MenuFormModel {
   selector: 'app-menus',
   standalone: true,
   imports: [
-    ExcelImportComponent,
+    ExcelImportComponent, DeleteAllComponent,
     TableSettingRowsComponent,
     RouterLink,
     CommonModule,

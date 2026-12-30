@@ -9,6 +9,7 @@
     </div>
     <div class="header-actions">
       <app-excel-import group="menus" title="תפריטים" (imported)="loadMenus()"></app-excel-import>
+      <app-delete-all kind="menus" title="התפריטים" (deleted)="loadMenus()"></app-delete-all>
       <p-button
         label="תפריט חדש"
         icon="pi pi-plus"

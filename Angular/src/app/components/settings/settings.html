@@ -247,6 +247,13 @@
           </div>
           <a routerLink="/backup" class="p-button p-button-outlined"><i class="pi pi-database"></i> למסך הגיבוי</a>
         </section>
+        <section class="setting-card setting-line" id="delete-all">
+          <div>
+            <h3>מחיקת כל המידע</h3>
+            <p class="setting-hint">מוחק את כל האירועים, התפריטים, המנות, המוצרים והכלים, למשל כדי להתחיל מהתחלה. לפני המחיקה נשמר גיבוי.</p>
+          </div>
+          <app-delete-all kind="system" title="המידע" (deleted)="reloadAfterDelete()"></app-delete-all>
+        </section>
       </div>
 
       <!-- ייבוא מאקסל -->

@@ -23,6 +23,7 @@ import { InstructionTextComponent } from '../../shared/instruction-text/instruct
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CalculationSettingsComponent, CalculationTab, CALCULATION_TABS } from '../../shared/calculation-settings/calculation-settings.component';
 import { DessertSettingsComponent } from '../../shared/dessert-settings/dessert-settings.component';
+import { DeleteAllComponent } from '../../shared/delete-all/delete-all.component';
 import { ExcelSettingsComponent } from '../../shared/excel-import/excel-settings.component';
 
 type OtherSection = 'desserts' | 'units' | 'waiter' | 'delivery' | 'excel';
@@ -49,7 +50,7 @@ interface SettingsGroup { label: string; sections: SettingsSection[]; }
     ConfirmDialogModule,
     TooltipModule,
     InstructionTextComponent, RouterLink, DessertSettingsComponent, CalculationSettingsComponent,
-    ExcelSettingsComponent
+    ExcelSettingsComponent, DeleteAllComponent
   ],
   templateUrl: './settings.html',
   styleUrls: ['./settings.scss'],
@@ -95,8 +96,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
         topics: ['הערות משלוח', 'הוראות למוביל', 'פריטים שחוזרים לקייטרינג'] },
     ] },
     { label: 'מערכת', sections: [
-      { key: 'display', label: 'תצוגה וגיבוי', icon: 'pi pi-palette', hint: 'מצב בהיר או כהה, מסך הבית וגיבויים',
-        topics: ['מצב כהה', 'אירועים קרובים במסך הבית', 'גרף ההכנסות', 'כמה גיבויים לשמור'] },
+      { key: 'display', label: 'תצוגה וגיבוי', icon: 'pi pi-palette', hint: 'מצב בהיר או כהה, מסך הבית, גיבויים ומחיקת כל המידע',
+        topics: ['מצב כהה', 'אירועים קרובים במסך הבית', 'גרף ההכנסות', 'כמה גיבויים לשמור', 'מחיקת כל המידע'] },
       { key: 'excel', label: 'ייבוא מאקסל', icon: 'pi pi-file-excel', hint: 'הורדת תבניות מוכנות והעלאת נתונים מאקסל, לכל נושא או לכל המערכת יחד',
         topics: ['תבניות אקסל', 'העלאת נתונים'] },
     ] },
@@ -137,7 +138,10 @@ export class SettingsComponent implements OnInit, OnDestroy {
   @ViewChild(DessertSettingsComponent) desserts?: DessertSettingsComponent;
 
   /** The subjects with changes that wait for a save button. */
+  private everythingDeleted = false;
+
   unsavedSubjects(): string[] {
+    if (this.everythingDeleted) return []; // drafts of data that is gone
     const keys = new Set<SettingsSectionKey>(this.unsavedTabs);
     if (this.desserts?.dirty) keys.add('desserts');
     if (this.stockTimingChanged) keys.add('stock');
@@ -402,6 +406,16 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   removeDeliveryNote(index: number): void {
     this.saveDeliveryNotes(this.deliveryNotes.filter((_, i) => i !== index));
+  }
+
+  /** Everything was deleted: the page starts again, so no list or draft of before the deletion stays anywhere. */
+  reloadAfterDelete(): void {
+    this.everythingDeleted = true;
+    this.restartPage();
+  }
+
+  protected restartPage(): void {
+    window.location.reload();
   }
 
   /** An import may change any setting: the other sections are built again when they are opened. */
