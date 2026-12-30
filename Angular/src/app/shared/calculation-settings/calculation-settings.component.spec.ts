@@ -23,7 +23,7 @@ describe('CalculationSettingsComponent', () => {
     portions: { sweet: 3, tray: 3 },
     waiters: { regular: waiters(50), sweet: waiters(50), shabbat: waiters(70), tray: waiters(50) },
     drinks: { items: [], multipliers: amounts(1) },
-    tablecloths: { portions_per_cloth: amounts(8), multipliers: amounts(1), spare_per: 0 },
+    tablecloths: { multipliers: amounts(1), spare_per: 0 },
     rolls: { per_portion: amounts(1), multipliers: amounts(1), product_id: null },
     crackers: { portions_per_pack: amounts(0), product_id: null },
     garnishes: [],

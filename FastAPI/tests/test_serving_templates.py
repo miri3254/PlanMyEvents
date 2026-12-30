@@ -4,6 +4,7 @@ from fastapi import HTTPException
 
 from tests.test_serving_alternatives import setup  # noqa: F401 - fixture reuse
 from app.models.tool import Tool
+from app.services.calculation_config import CalculationConfigService
 from app.services.event_calculation_service import EventCalculationService
 from app.services.serving_template_service import ServingTemplateService, WORKBOOK_TEMPLATES
 from app.routers.dishes import update_serving_set, get_serving_sets
@@ -59,6 +60,36 @@ def test_dish_type_default_used_only_without_own_sets(setup):
     # Real dishes: the template has no real tools → nothing, never the disposable ones.
     event.is_real_dishes = True; db.commit()
     assert _serving(db, event) == {}
+
+
+def test_guests_per_table_in_settings_changes_the_shared_tools_only(setup):
+    """User 2026-12-30: the number of guests at a table is edited in Settings; central tools must follow it."""
+    db, menu, dish, tool, event, ed = setup  # sweet menu, 81 guests → 41 places
+    template = _template(db, tool)
+    svc = ServingTemplateService(db)
+    svc.set_dish_mode(dish.id, "central", template["id"])
+    svc.set_dish_mode(dish.id, "personal", template["id"])
+    for per_table, tables in ((8, 6), (10, 5), (12, 4)):
+        config = CalculationConfigService(db).get()
+        config["tables"]["guests_per_table"] = per_table
+        CalculationConfigService(db).save(config)
+        ed.serving_mode = "central"; db.commit()
+        assert _serving(db, event) == {"אובל": tables, "כף יפה": tables}
+        ed.serving_mode = "personal"; db.commit()
+        assert _serving(db, event) == {"אובל": 41, "כף יפה": 41}
+
+
+def test_quantity_of_a_kit_tool_and_zero_means_none(setup):
+    db, menu, dish, tool, event, ed = setup  # 6 set tables
+    template = _template(db, tool)
+    svc = ServingTemplateService(db)
+    svc.apply_to_dish(dish.id, template["id"])
+    items = [{key: item[key] for key in ("tool_id", "dishware_type", "quantity", "quantity_basis")} for item in template["items"]]
+    items[0]["quantity"] = 2
+    items[1]["quantity"] = 0
+    saved = svc.update(template["id"], {"name": "אובל + כף", "serving_mode": "central", "items": items})
+    assert [item["quantity"] for item in saved["items"]] == [2, 0]
+    assert _serving(db, event) == {"אובל": 12}
 
 
 def test_delete_template_removes_links(setup):

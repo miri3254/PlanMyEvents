@@ -166,20 +166,6 @@ def test_completed_event_is_closed_for_dates_and_tools(client):
     assert_ok(client.put(f"/api/events/{event['id']}", json={"notes": "ok"}), 200)
 
 
-def test_merged_tool_keeps_the_events_record(client):
-    keep = create_tool(client, name="merge-keep", sub_category="חד פעמי", quantity_in_stock=100)
-    gone = create_tool(client, name="merge-gone", sub_category="חד פעמי", quantity_in_stock=100)
-    event = create_event(client, name="merge", date=day(2))
-    assert_ok(client.put(f"/api/events/{event['id']}/calculations/manual-tools", json={
-        "rows": [{"tool_id": gone["id"], "quantity": 30, "is_reusable": False}]}), 200)
-    approve(client, event["id"])
-    assert_ok(client.post(f"/api/events/{event['id']}/deduct-stock"), 200)
-    assert_ok(client.post(f"/api/tools/{gone['id']}/merge-into/{keep['id']}"), 200)
-    assert assert_ok(client.get(f"/api/tools/{keep['id']}"), 200)["quantity_in_stock"] == 170
-    assert_ok(client.post(f"/api/events/{event['id']}/restore-stock"), 200)
-    assert assert_ok(client.get(f"/api/tools/{keep['id']}"), 200)["quantity_in_stock"] == 200
-
-
 # ── Events ────────────────────────────────────────────────────────────
 
 def test_event_fields_can_be_emptied(client):

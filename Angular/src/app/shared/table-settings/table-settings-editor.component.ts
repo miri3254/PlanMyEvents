@@ -30,7 +30,7 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
   template: `
   <div class="ts" dir="rtl">
     <p class="ts-intro">הכלים שעורכים לכל סועד, לפי סוג התפריט. אפשר לבחור סט אחר בתפריט מסוים או באירוע מסוים. השינויים נשמרים מיד, ואירועים מאושרים לא משתנים.</p>
-    <p class="ts-intro">הכמות היא מספר כלים, למשל 2 מזלגות "לכל מקום ערוך": באירוע של 100 מקומות יוצאים 200. "לכל שולחן" הוא כלי שמשותף לכל השולחן.</p>
+    <p class="ts-intro">הכמות היא מספר כלים, למשל 2 מזלגות "לכל סועד": באירוע של 100 סועדים יוצאים 200. "לכל שולחן" הוא כלי שמשותף לכל השולחן.</p>
     <p *ngIf="loaded && !tools.length" class="ts-note"><i class="pi pi-info-circle"></i>
       עדיין אין כלים במלאי. קודם מוסיפים כלים ב<a routerLink="/tools" [queryParams]="{ tab: 'inventory' }">מלאי הכלים</a>, ואז בוחרים אותם כאן.</p>
     <section class="ts-group" *ngFor="let group of loaded ? groups : []">

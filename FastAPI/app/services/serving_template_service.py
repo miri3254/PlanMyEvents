@@ -162,7 +162,7 @@ class ServingTemplateService:
         for item in items:
             template.items.append(ServingTemplateItem(
                 tool_id=item["tool_id"], dishware_type=item["dishware_type"],
-                quantity=float(item.get("quantity") or 1), quantity_basis=item.get("quantity_basis") or "auto"))
+                quantity=float(1 if item.get("quantity") is None else item["quantity"]), quantity_basis=item.get("quantity_basis") or "auto"))
 
     def create(self, data: dict) -> dict:
         self._validate(data)

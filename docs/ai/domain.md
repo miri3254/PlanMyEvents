@@ -47,7 +47,7 @@ Base N = guest count (or ordered portions per rule). The numbers come from the c
 - Fixed items (gloves, garbage bags, salt, spare, waiter tools) = config `fixed_items`; extra products per event = `extra_products`.
 - Drinks: drink_rules.py (workbook C6:G9). 5 types (פפסי, פפסי מקס, מיץ, מים, סודה); one pooled Product per `drink_type`.
 - Rolls: roll_rules.py (C3:C6), per guest × `rolls.multipliers` of the category (Shabbat 2, every Shabbat menu, night or morning; user 2026-12-30). Kinds may total over 100%, each percent of the multiplied total.
-- Tablecloths: tablecloth_rules.py, ceil(base) + ceil(base/6) spare. Sweet table with a full setting: for all guests (16 × sweet_share = 8 per cloth, 2026-12-28).
+- Tablecloths: tablecloth_rules.py, one for each table (2026-12-30: guests ÷ `tables.guests_per_table`, or the tables typed in the event) × the multiplier of the category, rounded, + ceil(base/6) spare. Sweet table: `sweet_share` of the guests, all of them with a full setting.
 - Default set per calculation row (2026-12-28): `TableSettingKind.default_profiles` = keys of `menu_rows`; order = event, menu, row, kind sweet/shabbat, group default (`profile_keys`).
 - Per-guest sets (2026-12-27): table_setting_kinds, groups disposable / real / tray, one default each, more kinds chosen per menu (*_setting_id). Regular menu: set places (sweet = half) by the event's dishware; tray menu: only the spare set × guests (source tray_spare). Rules in table_setting_rules.py. Dishware is only חד פעמי / כלים אמיתיים.
 - Tray event tablecloths (2026-12-28): not from guests; settings.tray_tablecloths typed per event → menu_templates.tray_tablecloths → default in Settings (2, services/tray_tablecloths.py). One kind only: tablecloth_split rows are ignored.

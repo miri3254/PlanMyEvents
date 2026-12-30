@@ -48,7 +48,7 @@ _BOTTLE = lambda sweet: _profiles(9, sweet, 8)  # noqa: E731
 SWEET_LIST_PORTIONS = 3
 
 # The tables of numbers with one entry per calculation row: (section, field or None).
-ROW_TABLES = (("waiters", None), ("drinks", "multipliers"), ("tablecloths", "portions_per_cloth"),
+ROW_TABLES = (("waiters", None), ("drinks", "multipliers"),
               ("tablecloths", "multipliers"), ("rolls", "per_portion"), ("rolls", "multipliers"), ("crackers", "portions_per_pack"))
 
 
@@ -72,7 +72,7 @@ DEFAULTS: dict = {
         ],
         "multipliers": _profiles(1, 1, 2),
     },
-    "tablecloths": {"portions_per_cloth": _profiles(8, 16, 8), "multipliers": _profiles(1, 1, 2), "spare_per": 6},
+    "tablecloths": {"multipliers": _profiles(1, 1, 2), "spare_per": 6},
     "rolls": {"per_portion": _profiles(1.5, 0.375, 1.5), "multipliers": _profiles(1, 1, 2), "product_id": None},
     "crackers": {"portions_per_pack": _profiles(0, 16, 0), "product_id": None},  # 0 = not in this kind of event
     # How many portions one guest eats. The amounts of a sweet table menu are built for SWEET_LIST_PORTIONS (the
@@ -275,18 +275,6 @@ class CalculationConfigService:
             self.db.add(CalculationConfig(payload=payload))
         self.db.flush()
         return self.get()
-
-    def repoint_tool(self, source_id: int, target_id: int) -> int:
-        """Two tools became one (tool_service.merge_into): the fixed items follow."""
-        row = self._row()
-        items = deepcopy((row.payload or {}).get("fixed_items") or []) if row else []
-        linked = [item for item in items if item.get("tool_id") == source_id]
-        for item in linked:
-            item["tool_id"] = target_id
-        if linked:
-            row.payload = {**row.payload, "fixed_items": items}
-            self.db.flush()
-        return len(linked)
 
     def reset(self) -> dict:
         """The original numbers."""

@@ -200,20 +200,6 @@ class TableSettingService:
     def names_using_tool(self, tool_id: int) -> list[str]:
         return [k.name for k in self._active() if any(item.get("tool_id") == tool_id for item in k.items or [])]
 
-    def repoint_tool(self, source_id: int, target_id: int) -> int:
-        moved = 0
-        for kind in self.db.query(TableSettingKind):
-            if any(item.get("tool_id") == source_id for item in kind.items or []):
-                kind.items = [{**item, "tool_id": target_id} if item.get("tool_id") == source_id else item for item in kind.items]
-                moved += 1
-        for settings in self._event_settings():
-            own = settings.table_setting
-            if any(item.get("tool_id") == source_id for item in own.get("items") or []):
-                settings.table_setting = {**own, "items": [
-                    {**item, "tool_id": target_id} if item.get("tool_id") == source_id else item for item in own["items"]]}
-                moved += 1
-        return moved
-
     def _event_settings(self) -> list[EventCalculationSettings]:
         return [s for s in self.db.query(EventCalculationSettings).filter(EventCalculationSettings.table_setting.isnot(None))
                 if isinstance(s.table_setting, dict)]  # a JSON null is not an SQL NULL
