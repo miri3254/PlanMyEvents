@@ -90,7 +90,7 @@ def _numbers(node, path=()):
 # Numbers that are not part of the event's quantities; each has its own test below or in test_calculation_config.
 ELSEWHERE = {("fees", "max_installments"), ("fees", "vat_percent"), ("shopping", "reserve_percent"), ("events", "guest_change_days"),
              # A tray event has its own number of tablecloths (test_table_setting_kinds).
-             ("tablecloths", "portions_per_cloth", "tray"), ("tablecloths", "multipliers", "tray")}
+             ("tablecloths", "multipliers", "tray")}
 
 
 def _base() -> dict:

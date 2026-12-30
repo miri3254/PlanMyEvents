@@ -547,7 +547,7 @@
         <p-tabpanel value="4">
           <div class="calculation-admin" *ngIf="editingDish.id; else saveDishFirst">
             <h3>כלי הגשה למנה</h3>
-            <p class="serving-intro">באילו כלים מגישים את המנה. בהגשה אישית יוצא כלי לכל מקום ערוך, ובהגשה מרכזית כלי לכל שולחן.
+            <p class="serving-intro">באילו כלים מגישים את המנה. בהגשה אישית יוצא כלי לכל סועד, ובהגשה מרכזית כלי לכל שולחן.
               <a routerLink="/tools" [queryParams]="{ tab: 'templates' }" class="settings-link">ניהול הערכות במסך כלים</a></p>
             <app-undo-bar #servingUndo></app-undo-bar>
 
@@ -580,21 +580,9 @@
               <div class="serving-own" *ngIf="isOwnMode(mode)">
                 <div class="serving-own-kind" *ngFor="let set of ownSets(mode)">
                   <strong>{{ set.dishware_type === 'real' ? 'כלים אמיתיים' : 'חד פעמי' }}</strong>
-                  <div class="calculation-admin-row" *ngFor="let item of set.items; let itemIndex = index">
-                    <p-select [options]="toolOptionsFor(set.dishware_type)" optionLabel="label" optionValue="value"
-                      [(ngModel)]="item.tool_id" (ngModelChange)="autosaveOwnSet(set)" [filter]="true" filterBy="label"
-                      placeholder="בחירת כלי מהמלאי" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="tool-picker"></p-select>
-                    <ng-container *ngIf="isAdvancedSet(set)">
-                      <input type="number" min="0" [(ngModel)]="item.quantity" (change)="autosaveOwnSet(set)" aria-label="כמות">
-                      <select [(ngModel)]="item.quantity_basis" (change)="autosaveOwnSet(set)" aria-label="בסיס כמות">
-                        <option *ngFor="let basis of quantityBasisOptions" [value]="basis.value">{{ basis.label }}</option>
-                      </select>
-                    </ng-container>
-                    <button type="button" class="link-btn" (click)="removeOwnItem(set, itemIndex)">הסרה</button>
-                  </div>
-                  <button type="button" class="link-btn" (click)="addDishServingSetItem(set)">+ הוספת כלי</button>
+                  <app-table-setting-rows [items]="set.items" [group]="set.dishware_type === 'real' ? 'real' : 'disposable'" [mode]="mode" [tools]="apiTools"
+                    (changed)="autosaveOwnSet(set)" (removed)="offerUndoRemove(set, $event)"></app-table-setting-rows>
                 </div>
-                <label class="advanced-toggle"><input type="checkbox" [ngModel]="isAdvancedMode(mode)" (ngModelChange)="toggleAdvancedMode(mode)"> מתקדם (כמות חריגה)</label>
               </div>
             </div>
 

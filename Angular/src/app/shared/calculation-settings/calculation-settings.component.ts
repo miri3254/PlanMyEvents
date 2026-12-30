@@ -78,8 +78,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   readonly rowFields: { label: string; hint: string; cloths?: boolean; values: (config: CalculationConfig) => RowAmounts }[] = [
     { label: 'לחמניות', hint: 'לחמניות לכל סועד. למשל 1.5', values: c => c.rolls.per_portion },
     { label: 'להכפיל את הלחמניות', hint: 'פי כמה. למשל 1.5 לסועד, פי 2: ל־100 סועדים 300', values: c => c.rolls.multipliers },
-    { label: 'מפות', hint: 'סועדים למפה אחת. 0 = בלי מפות', cloths: true, values: c => c.tablecloths.portions_per_cloth },
-    { label: 'להכפיל את המפות', hint: 'פי כמה. 1 = בלי הכפלה', cloths: true, values: c => c.tablecloths.multipliers },
+    { label: 'מפות לכל שולחן', hint: 'בדרך כלל 1. 0 = בלי מפות', cloths: true, values: c => c.tablecloths.multipliers },
     { label: 'מציות', hint: 'סועדים לחבילה אחת. 0 = בלי מציות', values: c => c.crackers.portions_per_pack },
   ];
   readonly breads: { label: string; rule: (config: CalculationConfig) => { product_id: number | null } }[] = [
@@ -234,7 +233,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
 
   /** The tables that hold one entry for every category. */
   private rowTables(config: CalculationConfig): Record<string, any>[] {
-    return [config.waiters, config.drinks.multipliers, config.tablecloths.portions_per_cloth, config.tablecloths.multipliers,
+    return [config.waiters, config.drinks.multipliers, config.tablecloths.multipliers,
       config.rolls.per_portion, config.rolls.multipliers, config.crackers.portions_per_pack, ...config.drinks.items.map(item => item.portions_per_bottle)];
   }
 

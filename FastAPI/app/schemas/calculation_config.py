@@ -56,8 +56,7 @@ class DrinksConfig(Strict):
 
 
 class TableclothsConfig(Strict):
-    portions_per_cloth: RowAmounts
-    multipliers: RowAmounts
+    multipliers: RowAmounts  # tablecloths for each table; 0 = none
     spare_per: Amount
 
 

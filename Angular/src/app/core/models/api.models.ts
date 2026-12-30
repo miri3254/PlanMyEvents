@@ -864,7 +864,7 @@ export interface CalculationConfig {
   portions: { sweet: number | null; tray: number | null };   // מנות לאדם; במגשים 0 = לא מחושב
   waiters: Record<string, WaiterRule>;
   drinks: { items: DrinkRule[]; multipliers: RowAmounts };
-  tablecloths: { portions_per_cloth: RowAmounts; multipliers: RowAmounts; spare_per: number | null };
+  tablecloths: { multipliers: RowAmounts; spare_per: number | null };
   rolls: { per_portion: RowAmounts; multipliers: RowAmounts; product_id: number | null };
   crackers: { portions_per_pack: RowAmounts; product_id: number | null };
   garnishes: GarnishRule[];
