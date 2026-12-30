@@ -295,13 +295,11 @@ def get_dish_serving_selections(event_id: int, db: Session = Depends(get_db)):
     event = _calculation_event(event_id, db)
     service = EventCalculationService(db)
     result = []
-    for kind in ("serving", "packaging"):
-        selected = service._selection_map(event_id, kind)
-        for ed in event.dishes:
-            selected_id = selected.get(("dish", ed.id)) or selected.get(("dish_id", ed.dish_id))
-            resolved = service._resolve_serving_set(event, ed.dish_id, selected_id, ed) if kind == "serving" else service._resolve_set(ed.dish_id, kind, selected_id)
-            if resolved:
-                result.append({"dish_id": ed.dish_id, "set_type": kind, "set_id": resolved.id})
+    selected = service._selection_map(event_id, "serving")
+    for ed in event.dishes:
+        resolved = service._resolve_serving_set(event, ed.dish_id, selected.get(("dish", ed.id)) or selected.get(("dish_id", ed.dish_id)), ed)
+        if resolved:
+            result.append({"dish_id": ed.dish_id, "set_type": "serving", "set_id": resolved.id})
     return result
 
 

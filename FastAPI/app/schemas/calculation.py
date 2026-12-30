@@ -256,7 +256,7 @@ class DishServingSetItemResponse(DishServingSetItemBase):
 
 class DishServingSetCreate(BaseModel):
     name: RequiredName
-    set_type: str = Field(default="serving", pattern="^(serving|packaging)$")
+    set_type: str = Field(default="serving", pattern="^serving$")
     is_default: bool = False
     dishware_type: Optional[str] = Field(None, max_length=50)
     serving_mode: Optional[str] = Field(None, pattern="^(personal|central)$")
@@ -301,7 +301,7 @@ class EventDishServingSelectionUpdate(BaseModel):
     event_tray_selection_id: Optional[int] = None
     dish_id: int
     set_id: Optional[int] = None
-    set_type: str = Field(default="serving", pattern="^(serving|packaging)$")
+    set_type: str = Field(default="serving", pattern="^serving$")
 
 
 class EventManualToolRowUpdate(BaseModel):

@@ -5,8 +5,8 @@ Client requirements (targets): `Angular/.ai/catering_requirements.md` (R-numbers
 | Hebrew | Code | Notes |
 |---|---|---|
 | מוצר / חומר גלם | Product | stock `quantity_in_stock` in `unit` (UnitType: g/kg/ml/l/tsp/unit…); `package_quantity`; category ProductCategory (`שתיה` = drinks, `נוזלים` = non-drink liquids) |
-| מנה | Dish | `base_price` (internal cost), `client_price`, `serving_size` |
-| מתכון / רכיב | DishIngredient | product + quantity + unit per serving; `is_serving_component` |
+| מנה | Dish | `base_price` (internal cost), `client_price` (default surcharge when marked as an upgrade in a menu, and for a dish added outside the menu), `serving_size` |
+| מתכון / רכיב | DishIngredient | product + quantity + unit per serving (`is_serving_component` is unused, removed from the screens 2026-12-30) |
 | כלי / ציוד | Tool | category/sub_category; reusable stock reserved per day |
 | סט הגשה (אמיתי / חד"פ) | DishServingSet (+Item) | `serving_mode` personal/central; alternatives chosen by event `is_real_dishes`; Item `quantity_basis` dish_unit/event/table/guest/place_setting/serving_group |
 | בחירת סט לאירוע | EventDishServingSelection | saved by wizard |

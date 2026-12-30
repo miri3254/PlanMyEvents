@@ -22,7 +22,7 @@ import { ApiToolService } from '../../services/api-tool.service';
 import { ApiDessertService } from '../../services/api-dessert.service';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiMenuService } from '../../services/api-menu.service';
-import { ApiEvent, EventDishCreate, ApiEventDish, DishServingSet, ApiDish, ApiTool, EventCalculationSummary, EventDessertOption, EventDessertsUpdate, OtherDrink } from '../../core/models/api.models';
+import { ApiEvent, EventDishCreate, ApiEventDish, ApiDish, ApiTool, EventCalculationSummary, EventDessertOption, EventDessertsUpdate, OtherDrink } from '../../core/models/api.models';
 import { MenuTemplate, MenuSubMeal, MenuCategory, DishMenuMapping, CategoryDishesResponse } from '../../models/menu.model';
 
 // ============================================
@@ -90,8 +90,6 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
   // Track saving state per dish
   savingDishIds = new Set<number>();
   giftDishIds = new Set<number>();
-  servingSets = new Map<number, DishServingSet[]>();
-  selectedServingSets: Record<string, number> = {};
 
   extrasOpen = false;
   // Caterer list: drinks and desserts are chosen separately from the menu dishes.
@@ -372,14 +370,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
       next: (event) => {
         this.event = event;
         this.ensureCalcSummary(); // the order quantities live in the calculation settings
-        this.eventService.getDishServingSelections(this.eventId).pipe(takeUntil(this.destroy$)).subscribe({
-          next: selections => {
-            this.selectedServingSets = {};
-            selections.forEach(row => this.selectedServingSets[`${row.dish_id}:${row.set_type}`] = row.set_id);
-            this.loadMenuTemplate(event.menu_type);
-          },
-          error: () => { this.initialLoading = false; this.messageService.add({severity: 'error', summary: 'לא ניתן לטעון את בחירות ההגשה. יש לרענן ולנסות שוב'}); }
-        });
+        this.loadMenuTemplate(event.menu_type);
       },
       error: () => {
         this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: 'לא ניתן לטעון את האירוע' });
@@ -486,46 +477,12 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
         step.upgradeDishes = response.upgrade_dishes || [];
         step.loaded = true;
         step.loading = false;
-        this.loadServingSets([...step.standardDishes, ...step.upgradeDishes]);
       },
       error: () => {
         step.loading = false;
         this.messageService.add({ severity: 'error', summary: 'שגיאה', detail: `לא ניתן לטעון מנות עבור ${step.categoryNameHebrew}` });
       }
     });
-  }
-
-  private loadServingSets(dishes: Array<{dish_id: number}>): void {
-    const missing = dishes.filter(dish => !this.servingSets.has(dish.dish_id));
-    if (!missing.length) return;
-    forkJoin(missing.map(dish => this.dishService.getServingSets(dish.dish_id)))
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(results => results.forEach((sets, index) => {
-        const dishId = missing[index].dish_id;
-        this.servingSets.set(dishId, sets);
-        for (const type of ['serving', 'packaging'] as const) {
-          const candidates = this.getServingSets(dishId, type);
-          const defaultSet = candidates.find(set => set.is_default) || (candidates.length === 1 ? candidates[0] : undefined);
-          if (defaultSet?.id && !this.selectedServingSets[`${dishId}:${type}`]) this.selectedServingSets[`${dishId}:${type}`] = defaultSet.id;
-        }
-      }));
-  }
-
-  getServingSets(dishId: number, type: 'serving' | 'packaging'): DishServingSet[] {
-    const sets = (this.servingSets.get(dishId) || []).filter(set => set.set_type === type);
-    if (type !== 'serving' || !sets.some(set => set.serving_mode)) return sets;
-    const kind = this.event?.is_real_dishes ? 'real' : 'disposable';
-    return sets.filter(set => !!set.serving_mode && set.dishware_type === kind);
-  }
-
-  saveServingSetSelection(dishId: number, type: 'serving' | 'packaging', setId: number): void {
-    this.selectedServingSets[`${dishId}:${type}`] = Number(setId);
-    const selections = Object.entries(this.selectedServingSets).map(([key, selectedSetId]) => {
-      const [selectedDishId, setType] = key.split(':');
-      return { dish_id: Number(selectedDishId), set_id: selectedSetId, set_type: setType };
-    });
-    this.eventService.updateDishServingSelections(this.eventId, selections)
-      .pipe(takeUntil(this.destroy$)).subscribe({error: () => this.messageService.add({severity: 'error', summary: 'בחירת ההגשה לא נשמרה. יש לרענן ולנסות שוב'})});
   }
 
   servingMode(dishId: number): 'personal' | 'central' | null {
