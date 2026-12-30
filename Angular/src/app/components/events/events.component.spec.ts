@@ -48,7 +48,6 @@ describe('EventsComponent', () => {
       'getDeliveryNoteTemplates',
       'getDriverTexts',
       'previewEventPrice',
-      'toggleMorningSplit',
       'getCalculationSummary'
     ]);
     mockLookupService = jasmine.createSpyObj('ApiLookupService', ['getLookupCategory', 'getAllLookupData']);
@@ -236,7 +235,7 @@ describe('EventsComponent', () => {
       expect(component.eventFormStatusOptions.map(o => o.value)).toEqual(['טיוטה' as any]);
       expect(component.isStatusFieldDisabled()).toBeTrue();
       expect(component.eventForm.menuType).toBe('');
-      expect(component.missingRequiredFields()).toEqual(['שם משפחה', 'קטגוריית אירוע', 'תפריט']);
+      expect(component.missingRequiredFields()).toEqual(['שם משפחה', 'סוג השמחה', 'תפריט']);
     });
 
     it('save with missing fields explains, marks the fields and returns to the first tab', () => {
@@ -301,6 +300,30 @@ describe('EventsComponent', () => {
     component.fitSeatingToGuests();
     expect(component.eventForm.seatingSides.map(side => side.places)).toEqual([67, 33, null]);
     expect(component.seatingMismatch).toBeFalse();
+  });
+
+  it('chooses a category first, and then only its menus (2026-12-30)', () => {
+    const menu = (name: string, category_key: string, category_name: string) => ({ name, category_key, category_name });
+    component.menuTemplates = [menu('ליל שבת', 'shabbat', 'שבת'), menu('שבת יום', 'shabbat', 'שבת'), menu('מתוק', 'sweet', 'שולחן מתוק')] as any;
+    component.openCreateForm();
+    component.onMenuCategoryChange('shabbat');
+    expect(component.menuCategoryOptions.map(option => option.label)).toEqual(['שבת', 'שולחן מתוק']);
+    expect(component.menuTemplateSelectItems.map(item => item.value)).toEqual(['ליל שבת', 'שבת יום']);
+    component.eventForm.menuType = 'שבת יום';
+    component.onMenuCategoryChange('sweet');
+    expect(component.eventForm.menuType).toBe('מתוק'); // the only one
+    component.onMenuCategoryChange('shabbat');
+    expect(component.eventForm.menuType).toBe('');
+  });
+
+  it('kinds of rolls may add up to more than 100% of the amount of the menu', () => {
+    const roll_splits = [50, 50, 20].map(percent => ({ name: 'סוג', source: 'manual', price_per_unit: 1, percent, quantity: 0 }));
+    (component as any).prepareCalculationSummary({ settings: { roll_splits }, tool_requirements: [],
+      product_requirements: [150, 150, 60].map(quantity => ({ source_type: 'rolls', quantity, details: { total: 300 } })) });
+    expect([component.getRollTotal(), component.getRollSplitQuantityTotal(), component.getRollPercentTotal()]).toEqual([300, 360, 120]);
+    expect(component.hasInvalidRollSplits()).toBeFalse();
+    component.removeRollSplit(0);
+    expect(component.hasInvalidRollSplits()).toBeTrue();
   });
 
   describe('documents', () => {

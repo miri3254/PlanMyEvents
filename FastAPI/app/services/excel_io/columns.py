@@ -136,8 +136,9 @@ def read_cell(value: Any, column: Column, number_format: str = "") -> Any:
         return _as_text(value)
     text = _as_text(value)
     if kind == "choice":
-        # Templates downloaded before the table size became a setting
-        wanted = clean({"כלי לכל 8 סועדים": "כלי לכל שולחן", "כלי לכל 8 מקומות ערוכים": "כלי לכל שולחן ערוך"}.get(text.strip(), text))
+        # Words of older templates
+        wanted = clean({"כלי לכל 8 סועדים": "כלי לכל שולחן", "כלי לכל 8 מקומות ערוכים": "כלי לכל שולחן ערוך",
+                        "קטגוריות אירועים": "סוגי שמחה"}.get(text.strip(), text))
         for label, stored in (column.choices or {}).items():
             if clean(label) == wanted:
                 return stored

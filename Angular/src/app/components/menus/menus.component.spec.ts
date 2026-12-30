@@ -24,6 +24,7 @@ const makeMenuTemplate = (overrides: Partial<MenuTemplate> = {}): MenuTemplate =
   is_tray_menu: false,
   kosher_type: 'בשרי',
   sub_meals: [],
+  tablecloth_profile: 'regular',
   categories: [],
   ...overrides
 });

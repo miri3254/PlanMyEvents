@@ -42,7 +42,7 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
         <p-button label="סט נוסף" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addKind(group.key)"></p-button>
       </header>
       <div class="ts-defaults" *ngIf="group.key !== 'tray'">
-        <strong>איזה סט יוצא בכל סוג תפריט</strong>
+        <strong>איזה סט יוצא בכל קטגוריה</strong>
         <label><span>ברירת מחדל</span>
           <select [ngModel]="defaultOf(group.key, null)?.id ?? null" (ngModelChange)="setDefault(group.key, null, $event)"
             [attr.aria-label]="group.title + ', ברירת מחדל'">
@@ -52,7 +52,7 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
             [attr.aria-label]="group.title + ', ' + row.name">
             <option [ngValue]="null">{{ inherited(group.key, row) }}</option>
             <option *ngFor="let kind of kindsOf(group.key)" [ngValue]="kind.id">{{ kind.name }}</option></select></label>
-        <small>הרשימה מתעדכנת לבד לפי השורות שבנושא <a routerLink="/settings" fragment="drinks">"שתייה, לחמניות ומפות"</a>. סוג שלא נבחר לו סט מקבל את ברירת המחדל שכתובה אצלו.</small>
+        <small>הרשימה מתעדכנת לבד לפי הנושא <a routerLink="/settings" fragment="categories">"קטגוריות התפריטים"</a>. קטגוריה שלא נבחר לה סט מקבלת את ברירת המחדל שכתובה אצלה.</small>
       </div>
       <div class="ts-card" *ngFor="let kind of kindsOf(group.key); trackBy: byId">
         <div class="ts-head">
@@ -174,12 +174,12 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
     return this.kinds.filter(k => k.group === group);
   }
 
-  // ── which set each calculation row gets ──
+  // ── which set each category gets ──
   readonly byKey = (_: number, row: MenuCalculationRow) => row.key;
 
   /** A row that was deleted is no longer anybody's; the server forgot it too. */
   private setRows(rows: MenuCalculationRow[]): void {
-    this.rows = rows;
+    this.rows = rows.filter(row => row.kind !== 'tray'); // trays have their own spare set
     const known = new Set(['sweet', 'shabbat', ...rows.map(row => row.key)]);
     this.kinds.forEach(kind => kind.default_profiles = kind.default_profiles.filter(key => known.has(key)));
   }
@@ -190,7 +190,6 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
 
   /** What a row without a choice gets. */
   inherited(group: TableSettingGroup, row: MenuCalculationRow): string {
-    if (this.rows.some(other => other.split_to === row.key)) return 'כמו בשבת שלא פוצלה';
     return `ברירת המחדל: ${inheritedSetting(this.kindsOf(group), row)?.name ?? ''}`;
   }
 

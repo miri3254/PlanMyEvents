@@ -186,14 +186,6 @@ export class ApiEventService extends BaseApiService {
   }
 
   // ========================================
-  // Morning Split (שבת)
-  // ========================================
-
-  toggleMorningSplit(eventId: number, isSplit: boolean): Observable<ApiEvent> {
-    return this.patch<ApiEvent>(`/events/${eventId}/morning-split`, { is_morning_split: isSplit });
-  }
-
-  // ========================================
   // Event Lists
   // ========================================
 

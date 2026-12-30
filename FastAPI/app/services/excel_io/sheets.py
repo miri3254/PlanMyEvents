@@ -48,7 +48,7 @@ DRINKS = {"פפסי": "pepsi", "פפסי מקס": "pepsi_max", "מיץ": "orange
 EVENT_DISHWARE = {"חד פעמי": "חד פעמי", "כלים אמיתיים": "כלים אמיתיים"}
 STOCK_TIMES = {"לפני תחילת האירוע": "before", "בשעת תחילת האירוע": "at", "אחרי תחילת האירוע": "after", "ביום שאחרי האירוע": "next_day"}
 DESSERT_PRICING = {label: key for key, label in PRICING_LABELS.items()}
-LISTS = {"קטגוריות אירועים": "event_categories", "קטגוריות מוצרים": "product_categories", "יחידות תפוקה למנות": "dish_yield_units", "סוגי מנות": "dish_types", "הערות משלוח מוכנות": "delivery_notes",
+LISTS = {"סוגי שמחה": "event_categories", "קטגוריות מוצרים": "product_categories", "יחידות תפוקה למנות": "dish_yield_units", "סוגי מנות": "dish_types", "הערות משלוח מוכנות": "delivery_notes",
          **{title: key for key, (title, _lines) in DRIVER_SECTIONS.items()}}
 DRIVER_TEXTS = {title: key for key, (title, _html) in {**DRIVER_TEXT_SECTIONS, **WAITER_TEXT_SECTIONS}.items()}
 
@@ -206,7 +206,7 @@ SHEETS: tuple[Sheet, ...] = (
         C("ערך", "value", example=800),
     ), prefilled=tuple(GENERAL)),
     Sheet("lists", "רשימות", "settings", "list_value", "ערכים שנוספים לרשימות של ההגדרות. ערך שכבר קיים לא נוסף שוב.", (
-        C("הרשימה", "list", "choice", "קטגוריות אירועים", required=True, choices=LISTS),
+        C("הרשימה", "list", "choice", "סוגי שמחה", required=True, choices=LISTS),
         C("ערך", "value", required=True, example="בר מצווה"),
     )),
     Sheet("units", "המרות יחידות", "settings", "unit_conversion", "כמה שווה יחידה אחת ביחידה אחרת.", (
@@ -226,7 +226,7 @@ SHEETS: tuple[Sheet, ...] = (
         C("תאריך", "date", "date", "15/03/2027", hint="חובה באירוע חדש. יום/חודש/שנה"),
         C("שעה", "event_time", "time", "19:30"),
         C("מספר אורחים", "guest_count", "int", 120, hint="חובה באירוע חדש"),
-        C("קטגוריית אירוע", "event_category", "choice", "שבע ברכות", choices={}, open_list=True),
+        C("סוג השמחה", "event_category", "choice", "שבע ברכות", choices={}, open_list=True, old_header="קטגוריית אירוע"),
         C("סוג הכלים", "dishware_type", "choice", "חד פעמי", choices=EVENT_DISHWARE),
         C("מספר מפות", "tray_tablecloths", "int", hint="רק באירוע מגשים. ריק = ברירת המחדל מההגדרות"),
         C("שם בעל האירוע", "owner_name", example="משפחת לוי"),

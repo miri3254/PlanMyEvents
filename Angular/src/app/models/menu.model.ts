@@ -14,8 +14,10 @@ export interface MenuTemplate {
   disposable_setting_id?: number | null;  // TableSettingKind.id; null = the default set
   real_setting_id?: number | null;
   tray_setting_id?: number | null;
-  tablecloth_profile?: string;   // key of a calculation row in Settings; '' = not linked, the default row counts
-  calculation_kind?: 'regular' | 'sweet' | 'shabbat' | 'shabbat_split';  // the kind of that row
+  tablecloth_profile?: string;   // the key of its category in Settings
+  calculation_kind?: 'regular' | 'sweet' | 'shabbat' | 'tray';  // the kind of that category
+  category_key?: string;
+  category_name?: string;
   id?: number;
   name: string;
   description?: string;
@@ -37,8 +39,6 @@ export interface MenuSubMeal {
   template_id?: number;
   name: string;                    // "ליל שבת", "סעודת שבת בוקר"
   display_order: number;
-  is_splittable: boolean;          // האם תומך בפיצול בוקר
-  split_extra_charge?: number;     // תוספת מחיר אם יש פיצול
   categories?: MenuCategory[];
 }
 
@@ -96,7 +96,7 @@ export interface MenuTemplateCreate {
   kosher_type?: string;  // בשרי/חלבי/פרווה
   setting_surcharge?: boolean | null;
   tray_tablecloths?: number | null;
-  tablecloth_profile?: string;  // key of a calculation row in Settings; '' = the default row
+  tablecloth_profile?: string;  // the key of its category in Settings
 }
 
 export interface MenuTemplateUpdate extends Partial<MenuTemplateCreate> {}

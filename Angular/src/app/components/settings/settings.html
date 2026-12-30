@@ -32,17 +32,17 @@
       <!-- אירועים -->
       <div class="settings-group" *ngIf="opened.events" [hidden]="section !== 'events'">
         <section class="setting-card">
-          <h3>קטגוריות אירועים</h3>
-          <p class="setting-hint">הקטגוריות שבוחרים מהן באירוע, למשל חתונה או בר מצווה. שינוי כאן לא משנה אירועים קיימים.</p>
-          <p class="setting-hint" *ngIf="loadingEventCategories">טוען קטגוריות...</p>
+          <h3>סוגי השמחות</h3>
+          <p class="setting-hint">הסוגים שבוחרים מהם באירוע, למשל שבע ברכות או בר מצווה. שינוי כאן לא משנה אירועים קיימים.</p>
+          <p class="setting-hint" *ngIf="loadingEventCategories">טוען...</p>
           <div class="lookup-items" *ngIf="!loadingEventCategories">
             <div class="lookup-row" *ngFor="let category of eventCategories; let i = index; trackBy: trackByIndex">
-              <input pInputText [attr.aria-label]="'קטגוריה ' + category" [(ngModel)]="eventCategories[i]" (change)="updateEventCategory(i)" />
-              <p-button icon="pi pi-trash" severity="danger" [text]="true" pTooltip="מחיקת הקטגוריה" ariaLabel="מחיקת הקטגוריה" (onClick)="deleteEventCategory(i)"></p-button>
+              <input pInputText [attr.aria-label]="'סוג השמחה ' + category" [(ngModel)]="eventCategories[i]" (change)="updateEventCategory(i)" />
+              <p-button icon="pi pi-trash" severity="danger" [text]="true" pTooltip="מחיקה" ariaLabel="מחיקה" (onClick)="deleteEventCategory(i)"></p-button>
             </div>
           </div>
           <div class="lookup-add">
-            <input pInputText placeholder="הוספת קטגוריית אירוע" [(ngModel)]="newEventCategory" (keyup.enter)="addEventCategory()" />
+            <input pInputText placeholder="הוספת סוג שמחה" [(ngModel)]="newEventCategory" (keyup.enter)="addEventCategory()" />
             <p-button label="הוספה" icon="pi pi-plus" [outlined]="true" (onClick)="addEventCategory()" [disabled]="!newEventCategory.trim()"></p-button>
           </div>
         </section>

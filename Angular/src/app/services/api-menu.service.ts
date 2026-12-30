@@ -78,37 +78,6 @@ export class ApiMenuService extends BaseApiService {
   }
 
   // ========================================
-  // Sub-Meals CRUD
-  // ========================================
-
-  getSubMeal(subMealId: number): Observable<any> {
-    return this.get<any>(`/menus/sub-meals/${subMealId}`);
-  }
-
-  createSubMeal(subMeal: {
-    template_id: number;
-    name: string;
-    display_order?: number;
-    is_splittable?: boolean;
-    split_extra_charge?: number | null;
-  }): Observable<any> {
-    return this.post<any>('/menus/sub-meals', subMeal);
-  }
-
-  updateSubMeal(subMealId: number, subMeal: Partial<{
-    name: string;
-    display_order: number;
-    is_splittable: boolean;
-    split_extra_charge: number | null;
-  }>): Observable<any> {
-    return this.put<any>(`/menus/sub-meals/${subMealId}`, subMeal);
-  }
-
-  deleteSubMeal(subMealId: number): Observable<void> {
-    return this.delete<void>(`/menus/sub-meals/${subMealId}`);
-  }
-
-  // ========================================
   // Dish-Menu Mappings
   // ========================================
 

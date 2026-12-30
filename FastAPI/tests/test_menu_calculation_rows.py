@@ -249,3 +249,39 @@ def test_the_upgrade_doubles_shabbat_only():
     assert config["rolls"]["per_portion"] == {"regular": 1.5, "sweet": 0.375, "shabbat": 1.5, "tray": 1.5}
     assert [row["key"] for row in config["menu_rows"]] == ["regular", "sweet", "shabbat", "tray"]
     assert moved == {"shabbat_split": "shabbat"} and default == "regular"
+
+
+def test_the_upgrade_links_the_stock_and_drops_the_words(db):
+    import importlib.util
+    from pathlib import Path
+    from app.core.enums import ToolCategory, ToolSubCategory
+    from app.models.dish import Dish
+    from app.models.tool import Tool
+    from app.services.calculation_config import matches
+    path = Path(__file__).parents[1] / "alembic/versions/b4c5d6e7f8a0_link_stock_no_words.py"
+    spec = importlib.util.spec_from_file_location("link_stock", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    db.add_all([Dish(name="מרק עוף", serving_size=1), Dish(name="סלט", serving_size=1)])
+    db.commit()
+    soup = db.query(Dish).filter_by(name="מרק עוף").one().id
+    before = db.query(Tool).count()
+
+    config = module.link(db.connection(), merged(None), matches)
+    items = {item["key"]: item for item in config["fixed_items"]}
+    assert (items["soup_ladle"]["dish_ids"], items["soup_ladle"]["with_dishes"]) == ([soup], True)
+    assert items["steel_tray"]["with_dishes"] and not items["steel_tray"]["dish_ids"] and not items["gloves"]["with_dishes"]
+    assert db.query(Tool).count() == before  # nothing is added to a system that does not use the list
+
+    names = ("צלחת", "מפית", "מזלג", "סכין", "כוס", "כף")
+    db.add_all([Tool(name=f"{name} {'פשוטה' if name in ('צלחת', 'מפית', 'כוס', 'כף') else 'פשוט'}", category=ToolCategory.PLATES,
+                     sub_category=ToolSubCategory.DISPOSABLE, quantity_in_stock=9) for name in names])
+    db.add_all([Product(name=name, unit=UnitType.UNIT, quantity_in_stock=1) for name in ("כפפות", "אשפתונים", "מלחיות", "ברכונים")])
+    db.commit()
+    config = module.link(db.connection(), merged(None), matches)
+    db.commit()
+    items = {item["key"]: item for item in config["fixed_items"]}
+    assert db.get(Tool, items["spare_1"]["tool_id"]).name == "צלחת פשוטה" and items["spare_1"]["unit"] == "חבילה"
+    ladle = db.get(Tool, items["soup_ladle"]["tool_id"])
+    assert (ladle.name, ladle.quantity_in_stock) == ("מצקת למרק", 0)
+    CalculationConfigUpdate(**config)  # the Settings screen may save it

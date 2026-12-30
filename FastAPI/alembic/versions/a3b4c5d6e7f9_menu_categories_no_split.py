@@ -10,7 +10,6 @@ Rolls get a multiplier like the drinks and the tablecloths. The client's workboo
 so 3 rolls become 1.5 × 2, and the one-meal numbers that were entered for the client go back to the workbook."""
 import json
 from copy import deepcopy
-from datetime import datetime
 
 from alembic import op
 import sqlalchemy as sa
@@ -106,13 +105,15 @@ def upgrade():
                                {"value": json.dumps([key for key in value if key != "shabbat_split"]), "id": kind_id})
 
     if "menu_sub_meals" in tables and "menu_categories" in tables:
-        now = datetime.utcnow().isoformat(sep=" ")
         for meal_id, menu_id, name, order in db.execute(sa.text(
                 "SELECT id, template_id, name, display_order FROM menu_sub_meals WHERE is_deleted = 0 ORDER BY display_order, id")).fetchall():
             db.execute(sa.text("UPDATE menu_categories SET template_id = :menu, sub_meal_id = NULL, name_hebrew = :name || ' – ' || name_hebrew, "
                                "display_order = display_order + :order WHERE sub_meal_id = :meal"),
                        {"menu": menu_id, "name": name, "order": ((order or 0) + 1) * 100, "meal": meal_id})
-            db.execute(sa.text("UPDATE menu_sub_meals SET is_deleted = 1, deleted_at = :now WHERE id = :meal"), {"now": now, "meal": meal_id})
+        for table in sorted(tables):
+            if table != "menu_categories" and "sub_meal_id" in columns[table]:
+                db.execute(sa.text(f"UPDATE {table} SET sub_meal_id = NULL"))
+        db.execute(sa.text("DELETE FROM menu_sub_meals"))
 
     for table, column in DROPPED:
         if table in tables and column in columns[table]:

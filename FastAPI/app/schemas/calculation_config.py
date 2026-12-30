@@ -9,7 +9,6 @@ from app.services.calculation_config import row_tables
 Amount = Annotated[float, Field(ge=0, le=1_000_000)]
 Positive = Annotated[float, Field(gt=0, le=1_000_000)]
 Key = Annotated[str, Field(max_length=60)]
-FixedMenu = Literal["regular", "sweet", "shabbat", "tray"]
 
 
 class Strict(BaseModel):
@@ -153,10 +152,10 @@ class FixedItem(Strict):
     unit: str = Field("יחידות", max_length=30)
     basis: Literal["event", "table", "waiter", "guest", "beyond_setting"] = "event"
     per: Positive = 1
-    menus: list[FixedMenu] = []  # empty = every menu
-    menu_ids: list[int] = Field(default_factory=list, max_length=500)  # only these menus; replaces the kinds above
+    menus: list[RowKey] = Field(default_factory=list, max_length=40)  # keys of categories; empty = every menu
+    menu_ids: list[int] = Field(default_factory=list, max_length=500)  # only these menus; replaces the categories above
     dish_ids: list[int] = Field(default_factory=list, max_length=2000)  # only when one of these dishes is served
-    keywords: str = Field("", max_length=300)  # or when a dish with such a name is served
+    with_dishes: bool = False  # only with dish_ids, also while none was chosen
     kosher: list[str] = Field(default_factory=list, max_length=3)
     product_id: Optional[int] = None  # a stock product, or a tool; never both
     tool_id: Optional[int] = None

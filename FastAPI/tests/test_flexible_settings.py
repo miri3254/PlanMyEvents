@@ -100,6 +100,7 @@ def _base() -> dict:
     for item in config["fixed_items"]:
         if item["basis"] == "event":
             item.update(basis="guest", per=10)
+        item["with_dishes"] = False
     return config
 
 
