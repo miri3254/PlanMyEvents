@@ -70,7 +70,7 @@ class DishServingSet(BaseModel):
 
     dish_id = Column(Integer, ForeignKey("dishes.id", ondelete="CASCADE"), nullable=False)
     name = Column(String(255), nullable=False)
-    set_type = Column(String(30), default="serving", nullable=False)  # serving | packaging
+    set_type = Column(String(30), default="serving", nullable=False)  # only serving; old "packaging" rows are ignored (2026-12-30)
     is_default = Column(Boolean, default=False, nullable=False)
     dishware_type = Column(String(50), nullable=True)
     serving_mode = Column(String(20), nullable=True)  # personal | central; null preserves legacy sets

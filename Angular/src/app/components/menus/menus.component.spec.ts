@@ -24,6 +24,7 @@ const makeMenuTemplate = (overrides: Partial<MenuTemplate> = {}): MenuTemplate =
   is_tray_menu: false,
   kosher_type: 'בשרי',
   sub_meals: [],
+  tablecloth_profile: 'regular',
   categories: [],
   ...overrides
 });
@@ -237,6 +238,17 @@ describe('MenusComponent', () => {
     expect(component.selectedPickerDishes).toEqual([]);
   });
 
+  it('starts the surcharge of an upgrade from the price on the dish, and keeps a typed one', () => {
+    const dish: any = { id: 12, is_upgrade: false, dish_client_price: 18 };
+    component.openDishEdit(dish);
+    component.setDishUpgrade(dish, true);
+    expect(component.dishEditMap[12].extra_charge).toBe(18);
+    component.dishEditMap[12].extra_charge = 25;
+    component.setDishUpgrade(dish, false);
+    component.setDishUpgrade(dish, true);
+    expect(component.dishEditMap[12].extra_charge).toBe(25);
+  });
+
   it('saves the amounts and the tray of one dish', () => {
     const dish: any = { id: 11, is_upgrade: false };
     component.openDishEdit(dish);
@@ -245,5 +257,38 @@ describe('MenusComponent', () => {
     component.saveDishEdit(dish);
     expect(mockMenuService.updateDishMapping).toHaveBeenCalledWith(11, jasmine.objectContaining({ units_per_guest: 1.5, tray_quantity: 20, tray_price: null, tray_packaging: 'קופסה' }));
     expect(dish.tray_quantity).toBe(20);
+  });
+
+  it('sets the amounts of a sweet table in the menu, shared or missing', () => {
+    const kugel: any = { id: 1, dish_name: 'קוגל', units_per_guest: 1 / 3 }, cholent: any = { id: 2, dish_name: "צ'ולנט", units_per_guest: 0.5 };
+    const rice: any = { id: 3, dish_name: 'אורז' }, salad: any = { id: 4, dish_name: 'סלט' };
+    const hot = { dish_mappings: [kugel, cholent, rice] }, salads = { dish_mappings: [salad] };
+    component.selectedMenu = { calculation_kind: 'sweet', is_tray_menu: false, categories: [hot, salads] } as any;
+    expect(component.dishAmounts(kugel)).toBe('יחידה לכל 3 סועדים');
+    expect(component.missingAmount(rice, hot)).toBeTrue();
+    expect(component.missingAmount(salad, salads)).toBeFalse();  // no salad has an amount: they are made by the bowl
+    expect(component.shareOptions(cholent)).toEqual([kugel]);
+
+    mockMenuService.updateDishMapping.and.returnValue(of({} as any));
+    component.openDishEdit(cholent);
+    component.dishEditMap[2].shares_with_id = 1;
+    component.saveDishEdit(cholent);
+    expect(mockMenuService.updateDishMapping).toHaveBeenCalledWith(2, jasmine.objectContaining({ units_per_guest: 1 / 3, shares_with_id: 1 }));
+    expect(component.dishAmounts(cholent)).toBe('יחידה לכל 3 סועדים, מתחלק עם קוגל');
+
+    component.openDishEdit(kugel);
+    component.dishEditMap[1].units_per_guest = 0.25;
+    component.saveDishEdit(kugel);
+    expect(cholent.units_per_guest).toBe(0.25);
+  });
+
+  it('asks for units per guest only where they are used, or where an old amount still counts', () => {
+    const kind = (calculation_kind: string) => component.selectedMenu = { id: 1, calculation_kind, is_tray_menu: calculation_kind === 'tray', categories: [] } as any;
+    const shown = (key: string) => { kind(key); return component.countsPerGuest; };
+    expect(['regular', 'shabbat', 'sweet', 'tray'].map(shown)).toEqual([true, true, false, false]);
+    component.openCategoryEdit({ id: 3, name_hebrew: 'חמים', units_per_guest: 2 } as any);
+    expect(component.categoryHasUnits).toBeTrue();
+    component.openCategoryEdit({ id: 4, name_hebrew: 'קינוחים' } as any);
+    expect(component.categoryHasUnits).toBeFalse();
   });
 });

@@ -1,5 +1,6 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
+import { DeleteAllComponent } from '../../shared/delete-all/delete-all.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, EMPTY, forkJoin, of } from 'rxjs';
@@ -8,6 +9,7 @@ import { ExcelExportService } from '../../services/excel-export.service';
 import { catchError, finalize, map, takeUntil } from 'rxjs/operators';
 import { LoadingOverlayComponent } from '../../shared/loading-overlay/loading-overlay.component';
 import { ServingTemplatesComponent } from '../../shared/serving-templates/serving-templates.component';
+import { DishTypesListComponent } from '../../shared/dish-types/dish-types-list.component';
 import { TableSettingsEditorComponent } from '../../shared/table-settings/table-settings-editor.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Tool } from '../../core/models';
@@ -41,7 +43,7 @@ import { TextareaModule } from 'primeng/textarea';
   selector: 'app-tools',
   standalone: true,
   imports: [
-    ExcelImportComponent,
+    ExcelImportComponent, DeleteAllComponent,
     CommonModule,
     FormsModule,
     ButtonModule,
@@ -61,6 +63,7 @@ import { TextareaModule } from 'primeng/textarea';
     TextareaModule,
     LoadingOverlayComponent,
     ServingTemplatesComponent,
+    DishTypesListComponent,
     TableSettingsEditorComponent
   ],
   templateUrl: './tools.html',
@@ -73,7 +76,7 @@ export class ToolsComponent implements OnInit, OnDestroy {
     { key: 'inventory', label: 'מלאי', icon: 'pi pi-box', hint: 'כל הכלים והציוד: כמה יש, מינימום, ומחיר אריזה לחד פעמי.' },
     { key: 'templates', label: 'ערכות הגשה', icon: 'pi pi-th-large', hint: 'אילו כלים הולכים יחד להגשת מנה (למשל קערה + כף). במנה בוחרים ערכה.' },
     { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-users', hint: 'הכלים של כל סועד: עריכה בחד פעמי, עריכה בכלים אמיתיים, וחד פעמי ספייר לתפריט מגשים.' },
-    { key: 'defaults', label: 'ברירות מחדל לפי סוג מנה', icon: 'pi pi-sliders-h', hint: 'איזו ערכה מקבלת מנה שלא נבחרה לה ערכה, להגשה אישית ולהגשה מרכזית.' },
+    { key: 'defaults', label: 'ברירות מחדל לפי סוג מנה', icon: 'pi pi-sliders-h', hint: 'רשימת סוגי המנות, ואיזו ערכה מקבלת מנה שלא נבחרה לה ערכה, להגשה אישית ולהגשה מרכזית.' },
   ] as const;
   activeTab: string = 'inventory';
 
@@ -157,6 +160,14 @@ export class ToolsComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  /** The kits by dish type are read again after the list of types changes. */
+  dishTypeKitsShown = true;
+
+  reloadDishTypeKits(): void {
+    this.dishTypeKitsShown = false;
+    setTimeout(() => this.dishTypeKitsShown = true);
   }
 
   /** After an import of sets: the open tab is built again, so it shows what was saved. */
@@ -380,44 +391,7 @@ export class ToolsComponent implements OnInit, OnDestroy {
 
   editTool(tool: Tool): void {
     this.tool = { ...tool };
-    this.mergeTargetId = null;
     this.toolDialog = true;
-  }
-
-  mergeTargetId: number | null = null;
-  merging = false;
-
-  /** Tools this one can be merged into: same kind (disposable with disposable, real with real). */
-  mergeOptions(): { label: string; value: number }[] {
-    const current = this.tool;
-    return this.tools
-      .filter(t => t.id !== current.id && (!current.subCategory || !t.subCategory || t.subCategory === current.subCategory))
-      .map(t => ({ label: `${t.name}${t.quantityInStock ? ` (במלאי ${t.quantityInStock})` : ''}`, value: t.id }));
-  }
-
-  mergeTool(): void {
-    const source = this.tool;
-    const target = this.tools.find(t => t.id === this.mergeTargetId);
-    if (!source?.id || !target) return;
-    this.confirmationService.confirm({
-      message: `"${source.name}" יאוחד לתוך "${target.name}": המלאי של שניהם יתחבר, ו"${target.name}" יחליף אותו בכל המנות והאירועים. "${source.name}" יימחק מהרשימה.`,
-      header: 'איחוד כלים',
-      icon: 'pi pi-clone',
-      acceptLabel: 'איחוד',
-      rejectLabel: 'ביטול',
-      accept: () => {
-        this.merging = true;
-        this.toolService.mergeTool(source.id, target.id).pipe(takeUntil(this.destroy$), finalize(() => this.merging = false)).subscribe({
-          next: result => {
-            this.messageService.add({ severity: 'success', summary: 'הכלים אוחדו', detail: result.message, life: 4000 });
-            this.toolDialog = false;
-            this.loadTools();
-          },
-          error: err => this.messageService.add({ severity: 'error', summary: 'האיחוד נכשל',
-            detail: typeof err?.error?.detail === 'string' ? err.error.detail : (err?.error?.message || ''), life: 5000 }),
-        });
-      }
-    });
   }
 
   viewToolDetails(tool: Tool): void {

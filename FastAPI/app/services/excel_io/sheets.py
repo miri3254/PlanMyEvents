@@ -43,12 +43,12 @@ TABLE_GROUPS = {"חד פעמי": "disposable", "אמיתי": "real", "מגשים
 TABLE_BASES = {"לכל סועד": "place_setting", "כלי לכל שולחן": "serving_group"}
 KIT_BASES = {"אוטומטי לפי צורת ההגשה": "auto", "לכל מקום ערוך": "place_setting", "כלי לכל שולחן ערוך": "serving_group",
              "לכל סועד": "guest", "לכל שולחן": "table", "ליחידת מנה": "dish_unit", "פעם אחת באירוע": "event"}
-MENU_PROFILES = {"אירוע רגיל": "regular", "שבת": "shabbat", "שבת מפוצלת (שתי סעודות)": "shabbat_split", "שולחן מתוק": "sweet"}
+MENU_PROFILES = {"אירוע רגיל": "regular", "שבת": "shabbat", "שבת מפוצלת (שתי סעודות)": "shabbat", "תפריט מגשים": "tray", "שולחן מתוק": "sweet"}
 DRINKS = {"פפסי": "pepsi", "פפסי מקס": "pepsi_max", "מיץ": "orange_flavored", "מים": "water", "סודה": "soda"}
 EVENT_DISHWARE = {"חד פעמי": "חד פעמי", "כלים אמיתיים": "כלים אמיתיים"}
 STOCK_TIMES = {"לפני תחילת האירוע": "before", "בשעת תחילת האירוע": "at", "אחרי תחילת האירוע": "after", "ביום שאחרי האירוע": "next_day"}
 DESSERT_PRICING = {label: key for key, label in PRICING_LABELS.items()}
-LISTS = {"קטגוריות אירועים": "event_categories", "קטגוריות מוצרים": "product_categories", "יחידות תפוקה למנות": "dish_yield_units", "סוגי מנות": "dish_types", "הערות משלוח מוכנות": "delivery_notes",
+LISTS = {"סוגי שמחה": "event_categories", "קטגוריות מוצרים": "product_categories", "יחידות תפוקה למנות": "dish_yield_units", "סוגי מנות": "dish_types", "הערות משלוח מוכנות": "delivery_notes",
          **{title: key for key, (title, _lines) in DRIVER_SECTIONS.items()}}
 DRIVER_TEXTS = {title: key for key, (title, _html) in {**DRIVER_TEXT_SECTIONS, **WAITER_TEXT_SECTIONS}.items()}
 
@@ -68,7 +68,8 @@ GROUPS = {"products": "מוצרים", "tools": "כלים", "table_settings": "ס
           "menus": "תפריטים", "desserts": "קינוחים", "settings": "הגדרות", "events": "אירועים"}
 
 _MENU = C("שם התפריט", "menu", required=True, example="תפריט בשרי חגיגי")
-_MEAL = C("סעודה", "sub_meal", example="", hint="רק בתפריט עם כמה סעודות, למשל שבת. בתפריט רגיל משאירים ריק")
+# Files from before 2026-12-30: a menu could hold several meals. The meal is now part of the name of the category.
+_MEAL = C("סעודה", "sub_meal", legacy=True)
 
 SHEETS: tuple[Sheet, ...] = (
     Sheet("products", "מוצרים", "products", "product", "מוצרי המלאי. מוצר עם שם שכבר קיים מתעדכן, ושם אחר נוסף כחדש.", (
@@ -145,15 +146,14 @@ SHEETS: tuple[Sheet, ...] = (
         C("שם המוצר", "product", required=True, example="כרעיים עוף"),
         C("כמות", "quantity", "number", 12),
         C("יחידת מידה", "unit", "choice", "יחידות", choices=UNITS, hint="ריק = היחידה של המוצר"),
-        C("מרכיב להגשה", "is_serving_component", "bool", "לא", hint="כן = מוסיפים אותו בזמן ההגשה"),
         C("הערה", "note", example=""),
     )),
     Sheet("menus", "תפריטים", "menus", "menu", "התפריטים עצמם. הקטגוריות והמנות ממולאות בגיליונות הבאים.", (
         C("שם התפריט", "name", required=True, example="תפריט בשרי חגיגי"),
         C("כשרות", "kosher_type", "choice", "בשרי", choices=KOSHER, hint="ריק בתפריט חדש = פרווה"),
-        C("סוג חישוב כמויות", "tablecloth_profile", "choice", "אירוע רגיל", choices={}, open_list=True,
-          hint="שם של שורת חישוב מההגדרות: שתייה, לחמניות, מפות, מציות ומלצרים. ריק = שורת ברירת המחדל"),
-        C("תפריט מגשים", "is_tray_menu", "bool", "לא"),
+        C("קטגוריה", "tablecloth_profile", "choice", "אירוע רגיל", choices={}, open_list=True,
+          hint="הקטגוריה של התפריט מההגדרות, למשל שבת או תפריט מגשים. ריק = קטגוריית ברירת המחדל", old_header="סוג חישוב כמויות"),
+        C("תפריט מגשים", "is_tray_menu", "bool", legacy=True),
         C("מינימום אורחים", "min_guests", "int", 50),
         C("מחיר לסועד", "base_price_per_guest", "number", 180, hint="בתפריט מגשים משאירים ריק"),
         C("תוספת כלים אמיתיים לסועד", "real_dishes_extra_per_guest", "number", 25),
@@ -162,13 +162,6 @@ SHEETS: tuple[Sheet, ...] = (
         C("ספייר חד פעמי למגשים", "tray_setting", example="", hint="רק בתפריט מגשים. ריק = ברירת המחדל"),
         C("מספר מפות", "tray_tablecloths", "int", example="", hint="רק בתפריט מגשים. ריק = ברירת המחדל מההגדרות"),
         C("תיאור", "description", example=""),
-    )),
-    Sheet("menu_meals", "סעודות בתפריט", "menus", "menu_meal", "רק לתפריט עם כמה סעודות, למשל שבת.", (
-        C("שם התפריט", "menu", required=True, example="תפריט שבת"),
-        C("שם הסעודה", "name", required=True, example="ליל שבת"),
-        C("סדר הצגה", "display_order", "int", 1),
-        C("אפשר לפצל", "is_splittable", "bool", "לא"),
-        C("תוספת מחיר לפיצול", "split_extra_charge", "number", ""),
     )),
     Sheet("menu_categories", "קטגוריות בתפריט", "menus", "menu_category", "החלקים של כל תפריט, וכמה מנות בוחרים מכל חלק.", (
         _MENU, _MEAL,
@@ -212,7 +205,7 @@ SHEETS: tuple[Sheet, ...] = (
         C("ערך", "value", example=800),
     ), prefilled=tuple(GENERAL)),
     Sheet("lists", "רשימות", "settings", "list_value", "ערכים שנוספים לרשימות של ההגדרות. ערך שכבר קיים לא נוסף שוב.", (
-        C("הרשימה", "list", "choice", "קטגוריות אירועים", required=True, choices=LISTS),
+        C("הרשימה", "list", "choice", "סוגי שמחה", required=True, choices=LISTS),
         C("ערך", "value", required=True, example="בר מצווה"),
     )),
     Sheet("units", "המרות יחידות", "settings", "unit_conversion", "כמה שווה יחידה אחת ביחידה אחרת.", (
@@ -232,7 +225,7 @@ SHEETS: tuple[Sheet, ...] = (
         C("תאריך", "date", "date", "15/03/2027", hint="חובה באירוע חדש. יום/חודש/שנה"),
         C("שעה", "event_time", "time", "19:30"),
         C("מספר אורחים", "guest_count", "int", 120, hint="חובה באירוע חדש"),
-        C("קטגוריית אירוע", "event_category", "choice", "שבע ברכות", choices={}, open_list=True),
+        C("סוג השמחה", "event_category", "choice", "שבע ברכות", choices={}, open_list=True, old_header="קטגוריית אירוע"),
         C("סוג הכלים", "dishware_type", "choice", "חד פעמי", choices=EVENT_DISHWARE),
         C("מספר מפות", "tray_tablecloths", "int", hint="רק באירוע מגשים. ריק = ברירת המחדל מההגדרות"),
         C("שם בעל האירוע", "owner_name", example="משפחת לוי"),

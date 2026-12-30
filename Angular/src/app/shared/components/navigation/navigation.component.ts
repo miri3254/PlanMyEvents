@@ -222,12 +222,12 @@ type EventFormState = {
 
         <!-- Menu Type -->
         <div class="form-field">
-          <label for="eventCategory">קטגוריית אירוע *</label>
+          <label for="eventCategory">סוג השמחה *</label>
           <p-select
             id="eventCategory"
             [options]="eventCategories"
             [(ngModel)]="newEvent.eventCategory"
-            placeholder="בחר קטגוריית אירוע"
+            placeholder="בחירת סוג השמחה"
             class="w-full">
           </p-select>
         </div>

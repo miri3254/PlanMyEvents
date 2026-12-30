@@ -15,8 +15,6 @@ import { MessageService } from 'primeng/api';
 const makeStep = (overrides: Partial<WizardStep> = {}): WizardStep => ({
   index: 0,
   title: 'סלטים',
-  subMealId: null,
-  subMealName: null,
   categoryId: 1,
   categoryName: 'salads',
   categoryNameHebrew: 'סלטים',
@@ -43,7 +41,6 @@ describe('EventDishWizardComponent', () => {
   beforeEach(async () => {
     mockEventService = jasmine.createSpyObj('ApiEventService', [
       'getEvent',
-      'getDishServingSelections',
       'addEventDish',
       'removeEventDish',
       'getEventDishes', 'addDishToEvent', 'removeDishFromEvent', 'updateEventDish', 'getManualTools', 'updateManualTools',
@@ -57,7 +54,6 @@ describe('EventDishWizardComponent', () => {
     ]);
     mockDishService = jasmine.createSpyObj('ApiDishService', ['getDishes']);
 
-    mockEventService.getDishServingSelections.and.returnValue(of([]));
     mockEventService.getEvent.and.returnValue(of({
       id: 1,
       name: 'אירוע בדיקה',
@@ -98,15 +94,6 @@ describe('EventDishWizardComponent', () => {
     fixture = TestBed.createComponent(EventDishWizardComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
-  });
-
-  it('only offers alternatives for the event dishware', () => {
-    component.event = {is_real_dishes: true} as any;
-    component.servingSets.set(7, [
-      {id: 1, name: 'חד פעמי', set_type: 'serving', dishware_type: 'disposable', serving_mode: 'central', is_default: true, items: []},
-      {id: 2, name: 'אמיתי', set_type: 'serving', dishware_type: 'real', serving_mode: 'central', is_default: true, items: []}
-    ]);
-    expect(component.getServingSets(7, 'serving').map(row => row.id)).toEqual([2]);
   });
 
   it('should create', () => {
@@ -179,18 +166,6 @@ describe('EventDishWizardComponent', () => {
     });
     const count = component.getStandardDishCount(step);
     expect(count).toBe(2); // only standard dish IDs 1 and 2
-  });
-
-  it('should group steps by sub meal', () => {
-    component.steps = [
-      makeStep({ subMealId: 1, subMealName: 'ערב ראשון' }),
-      makeStep({ index: 1, subMealId: 1, subMealName: 'ערב ראשון' }),
-      makeStep({ index: 2, subMealId: 2, subMealName: 'ערב שני' })
-    ];
-    const groups = component.subMealGroups;
-    expect(groups.length).toBe(2);
-    expect(groups[0].steps.length).toBe(2);
-    expect(groups[1].steps.length).toBe(1);
   });
 
   it('adds a catalogue dish outside categories and prevents adding it twice', () => {

@@ -18,7 +18,7 @@ from app.schemas.dish import (
     ServingDishCreate, ServingDishUpdate,
 )
 from app.services import dish_type_list
-from app.services.calculation_config import CalculationConfigService, normalize
+from app.services.calculation_config import normalize
 from app.services.usage_service import UsageService, ensure_unused
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
@@ -142,7 +142,6 @@ class DishService:
                 sd = ServingDish(dish_id=db_dish.id, **sd_data.model_dump())
                 self.repo.add_serving_dish(sd)
 
-        CalculationConfigService(self.db).link_new_dish(db_dish)
         self.audit.log("dish", db_dish.id, AuditAction.CREATED.value)
         self.db.commit()
         self.db.refresh(db_dish)

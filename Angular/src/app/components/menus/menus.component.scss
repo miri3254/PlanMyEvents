@@ -208,11 +208,6 @@
     font-size: 0.9rem;
   }
 
-  .dish-price {
-    font-size: 0.85rem;
-    color: var(--text-color-secondary);
-    font-weight: 500;
-  }
 }
 
 .no-dishes-msg {
@@ -311,10 +306,6 @@
     font-weight: 500;
   }
 
-  .picker-dish-price {
-    color: var(--text-color-secondary);
-    font-size: 0.85rem;
-  }
 }
 
 .empty-picker-msg {
@@ -530,6 +521,7 @@
 .tray-yes { color: var(--success-dark); }
 
 .dish-amounts { color: var(--muted-foreground); font-size: .85rem; }
+.dish-amounts.missing { color: var(--danger); }
 .dish-edit-number { display: inline-flex; flex-direction: column; gap: .25rem; font-size: .85rem; }
 .dish-edit-number input { width: 7.5rem; }
 .dish-edit-number.upgrade { align-items: center; }

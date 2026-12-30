@@ -62,7 +62,6 @@ def test_blank_names_are_refused_and_spaces_trimmed(client):
         assert refused(client.put(f"/api/{path}", json={"name": "   "})) == "יש למלא שם."
     for path in ("products", "tools", "dishes", "menus"):
         assert "שם" in refused(client.post(f"/api/{path}", json={"name": "   "}))
-    refused(client.post("/api/menus/sub-meals", json={"template_id": menu["id"], "name": " "}))
     refused(client.post("/api/menus/categories", json={"template_id": menu["id"], "name": "k", "name_hebrew": " "}))
 
 

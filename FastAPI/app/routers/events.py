@@ -24,7 +24,7 @@ from app.schemas.calculation import (
 from app.schemas.event import (
     EventCreate, EventUpdate, EventStatusUpdate, EventPriceUpdate,
     EventDishCreate, EventDishUpdate, EventDishBulkRequest,
-    EventTrayCreate, EventTrayUpdate, MorningSplitUpdate,
+    EventTrayCreate, EventTrayUpdate,
     EventResponse, EventListResponse, EventMealCreate,
     DeliveryNoteTemplateResponse,
     EventPricePreviewRequest,
@@ -213,11 +213,6 @@ def set_dish_trays(event_id: int, dish_id: int, tray_count: int = Body(..., embe
 
 # ── Morning split ────────────────────────────────────────────────────
 
-@router.patch("/{event_id}/morning-split", response_model=EventResponse)
-def toggle_morning_split(event_id: int, data: MorningSplitUpdate, svc: EventService = Depends(_svc)):
-    return svc.toggle_morning_split(event_id, data.is_morning_split)
-
-
 @router.post("/{event_id}/restore-stock", response_model=SuccessResponse)
 def restore_stock(event_id: int, svc: EventService = Depends(_svc)):
     return svc.restore_stock(event_id)
@@ -295,13 +290,11 @@ def get_dish_serving_selections(event_id: int, db: Session = Depends(get_db)):
     event = _calculation_event(event_id, db)
     service = EventCalculationService(db)
     result = []
-    for kind in ("serving", "packaging"):
-        selected = service._selection_map(event_id, kind)
-        for ed in event.dishes:
-            selected_id = selected.get(("dish", ed.id)) or selected.get(("dish_id", ed.dish_id))
-            resolved = service._resolve_serving_set(event, ed.dish_id, selected_id, ed) if kind == "serving" else service._resolve_set(ed.dish_id, kind, selected_id)
-            if resolved:
-                result.append({"dish_id": ed.dish_id, "set_type": kind, "set_id": resolved.id})
+    selected = service._selection_map(event_id, "serving")
+    for ed in event.dishes:
+        resolved = service._resolve_serving_set(event, ed.dish_id, selected.get(("dish", ed.id)) or selected.get(("dish_id", ed.dish_id)), ed)
+        if resolved:
+            result.append({"dish_id": ed.dish_id, "set_type": "serving", "set_id": resolved.id})
     return result
 
 

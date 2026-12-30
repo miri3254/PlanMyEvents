@@ -27,7 +27,7 @@ LOOKUP_CATEGORIES = {
     "product_categories": "קטגוריות מוצרים",
     "inventory_statuses": "סטטוסי מלאי",
     "menu_types": "סוגי תפריט",  # Replaced event_types with menu_types
-    "event_categories": "קטגוריות אירוע",
+    "event_categories": "סוגי השמחה",
     "event_statuses": "סטטוסי אירוע",
     "tool_categories": "קטגוריות כלים",
     "tool_sub_categories": "תת-קטגוריות כלים",

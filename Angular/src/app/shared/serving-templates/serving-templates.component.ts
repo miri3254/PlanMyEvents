@@ -11,43 +11,27 @@ import { MessageService } from 'primeng/api';
 import { ApiServingTemplateService } from '../../services/api-serving-template.service';
 import { ApiToolService } from '../../services/api-tool.service';
 import { UndoBarComponent } from '../undo-bar/undo-bar.component';
-import { ApiTool, DishTypeDefault, QuantityBasis, ServingTemplate, ServingTemplateItem } from '../../core/models/api.models';
+import { TableSettingRowsComponent } from '../table-settings/table-setting-rows.component';
+import { ApiTool, DishTypeDefault, ServingTemplate, ServingTemplateItem } from '../../core/models/api.models';
 
 type Kind = 'disposable' | 'real';
-
-export const QUANTITY_BASIS_OPTIONS: { value: QuantityBasis; label: string }[] = [
-  { value: 'auto', label: 'אוטומטי לפי צורת ההגשה' },
-  { value: 'place_setting', label: 'לכל מקום ערוך' },
-  { value: 'serving_group', label: 'כלי לכל שולחן' },
-  { value: 'event', label: 'לאירוע' },
-  { value: 'guest', label: 'לכל סועד' },
-  { value: 'dish_unit', label: 'ליחידת מנה' },
-];
-
-/** Tool options for a searchable picker: the tools of this dishware kind (or with no kind set). */
-export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label: string; value: number }[] {
-  const material = kind === 'real' ? 'אמיתי' : kind === 'disposable' ? 'חד פעמי' : null;
-  return tools
-    .filter(t => !material || !t.sub_category || t.sub_category === material)
-    .map(t => ({ label: t.sub_category && !t.name.includes(t.sub_category) ? `${t.name} · ${t.sub_category}` : t.name, value: t.id }));
-}
 
 /**
  * Tools hub → "ערכות הגשה" (was Settings → צירופי כלים; user 2026-12-09). A kit lists inventory tools for
  * disposable and/or real dishware; dishes pick a kit per serving mode, and each dish type may have a
- * default kit for personal and for central serving. Quantities are automatic unless "מתקדם" sets a basis.
+ * default kit for personal and for central serving. Every tool shows its quantity: 1 for each guest or table.
  * section="templates" shows the kits, section="defaults" the per-type defaults.
  */
 @Component({
   selector: 'app-serving-templates',
   standalone: true,
-  imports: [CommonModule, FormsModule, ButtonModule, SelectModule, InputTextModule, TooltipModule, UndoBarComponent],
+  imports: [CommonModule, FormsModule, ButtonModule, SelectModule, InputTextModule, TooltipModule, UndoBarComponent, TableSettingRowsComponent],
   template: `
   <div class="st" dir="rtl">
   <ng-container *ngIf="section === 'templates'">
     <p class="st-intro">
       ערכת הגשה היא כלי הגשה + סכו״ם שהולכים יחד (למשל "קערה גלאס + כף יפה"), בחד פעמי ובכלים אמיתיים.
-      את הערכה בוחרים בכרטיס המנה. בהגשה אישית יוצא כלי לכל מקום ערוך, ובהגשה מרכזית כלי לכל שולחן.
+      את הערכה בוחרים בכרטיס המנה. הכמות כבר מלאה: בהגשה אישית 1 לכל סועד, ובהגשה מרכזית 1 לכל שולחן. משנים אותה רק כשצריך, למשל 2 כפות הגשה לכל שולחן.
     </p>
     <div class="st-toolbar">
       <input pInputText [(ngModel)]="search" placeholder="חיפוש ערכה לפי שם" class="st-search" />
@@ -70,22 +54,12 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
           pTooltip="לאיזו הגשה הערכה מיועדת בדרך כלל. מנה יכולה לבחור אותה לכל צורת הגשה."></p-select>
         <span class="st-used" *ngIf="t.used_by_dishes">בשימוש ב-{{ t.used_by_dishes }} מנות</span>
         <span class="st-used" *ngIf="t.dish_types?.length">ברירת מחדל ל: {{ t.dish_types!.join(', ') }}</span>
-        <label class="st-adv"><input type="checkbox" [(ngModel)]="advanced[key(t)]"> מתקדם</label>
         <span class="st-used">כל שינוי נשמר אוטומטית</span>
       </div>
       <div class="st-kinds">
         <div class="st-kind" *ngFor="let kind of kinds">
           <strong>{{ kind === 'real' ? 'כלים אמיתיים' : 'חד פעמי' }}</strong>
-          <div class="st-item" *ngFor="let item of itemsOf(t, kind)">
-            <p-select [options]="toolOptions(kind)" optionLabel="label" optionValue="value" [(ngModel)]="item.tool_id" (ngModelChange)="autosave(t)"
-              [filter]="true" filterBy="label" placeholder="בחירת כלי מהמלאי" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="st-tool"></p-select>
-            <ng-container *ngIf="advanced[key(t)]">
-              <input type="number" min="0" step="0.5" [(ngModel)]="item.quantity" (ngModelChange)="autosave(t)" class="st-qty" aria-label="כמות" />
-              <p-select [options]="basisOptions" optionLabel="label" optionValue="value" [(ngModel)]="item.quantity_basis" (ngModelChange)="autosave(t)" appendTo="body"></p-select>
-            </ng-container>
-            <p-button icon="pi pi-times" [text]="true" severity="danger" size="small" (onClick)="removeItem(t, item)" ariaLabel="הסרה"></p-button>
-          </div>
-          <p-button label="הוספת כלי" icon="pi pi-plus" [text]="true" size="small" (onClick)="addItem(t, kind)"></p-button>
+          <app-table-setting-rows [items]="itemsOf(t, kind)" [group]="kind" [mode]="t.serving_mode" [tools]="tools" (changed)="rowsChanged(t)"></app-table-setting-rows>
         </div>
       </div>
       <div class="st-row st-actions">
@@ -128,12 +102,9 @@ export function toolOptionsFor(tools: ApiTool[], kind?: string | null): { label:
     .st-search { min-width: 16rem; }
     .st-card { border: 1px solid var(--border); border-radius: var(--radius-md); padding: .75rem; margin-bottom: .75rem; background: var(--card-bg); }
     .st-name { min-width: 20rem; flex: 1; }
-    .st-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .75rem; }
-    .st-item { display: flex; gap: .35rem; align-items: center; margin: .25rem 0; flex-wrap: wrap; }
+    .st-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(26rem, 1fr)); gap: .75rem; }
     :host ::ng-deep .st-tool { min-width: 16rem; }
-    .st-qty { width: 5rem; }
     .st-used { font-size: .85rem; color: var(--muted-foreground); }
-    .st-adv { font-size: .85rem; margin-inline-start: auto; }
     .st-warn { color: var(--danger-dark); font-size: .9rem; }
     .st-type { min-width: 8rem; font-weight: 600; }
     .st-empty { color: var(--muted-foreground); }
@@ -169,7 +140,6 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
   defaults: DishTypeDefault[] = [];
   tools: ApiTool[] = [];
   search = '';
-  advanced: Record<string, boolean> = {};
   expanded: Record<string, boolean> = {};
   saving: ServingTemplate | null = null;
   confirmDelete: ServingTemplate | null = null;
@@ -177,9 +147,9 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
   private savedTimer?: ReturnType<typeof setTimeout>;
   private readonly autosaveTimers = new Map<ServingTemplate, ReturnType<typeof setTimeout>>();
   readonly kinds: Kind[] = ['disposable', 'real'];
-  readonly basisOptions = QUANTITY_BASIS_OPTIONS;
   readonly modeOptions = [{ value: 'central', label: 'הגשה מרכזית' }, { value: 'personal', label: 'הגשה אישית' }];
-  private readonly toolOptionCache = new Map<string, { label: string; value: number }[]>();
+  /** The rows of each dishware kind, edited in place; the kit gets them back on every change. */
+  private rows = new WeakMap<ServingTemplate, Record<Kind, ServingTemplateItem[]>>();
   private newKeys = new WeakMap<ServingTemplate, string>();
   private readonly destroy$ = new Subject<void>();
 
@@ -190,7 +160,7 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
     private readonly cdr: ChangeDetectorRef,
   ) {}
 
-  /** The Settings page is OnPush: async results must mark this view (and its parents) for check. */
+  /** A parent may be OnPush: async results must mark this view (and its parents) for check. */
   private refresh(): void {
     this.cdr.markForCheck();
   }
@@ -203,7 +173,6 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
           this.templates = templates;
           this.defaults = defaults;
           this.tools = tools;
-          this.toolOptionCache.clear();
           this.refresh();
         },
         error: () => this.messages.add({ severity: 'error', summary: 'טעינת ערכות ההגשה נכשלה' }),
@@ -211,7 +180,12 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.autosaveTimers.forEach(timer => clearTimeout(timer));
+    // Moving to another tab or page still saves what was typed in the last moment.
+    this.autosaveTimers.forEach((timer, t) => {
+      clearTimeout(timer);
+      if (this.isValid(t) && (t.id || this.saving !== t)) this.api.save(this.toSave(t)).subscribe({
+        error: () => this.messages.add({ severity: 'error', summary: 'הערכה לא נשמרה' }) });
+    });
     clearTimeout(this.savedTimer);
     this.destroy$.next();
     this.destroy$.complete();
@@ -234,11 +208,6 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
   visibleTemplates(): ServingTemplate[] {
     const term = this.search.trim();
     return term ? this.templates.filter(t => !t.id || t.name.includes(term)) : this.templates;
-  }
-
-  toolOptions(kind: Kind) {
-    if (!this.toolOptionCache.has(kind)) this.toolOptionCache.set(kind, toolOptionsFor(this.tools, kind));
-    return this.toolOptionCache.get(kind)!;
   }
 
   /** Kits for a mode's picker: kits meant for that mode first; any kit may be chosen. */
@@ -271,6 +240,7 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
     if (!t.id) { this.templates = this.templates.filter(row => row !== t); return; }
     if (!original) return;
     Object.assign(t, original);
+    this.rows.delete(t);
     this.saveTemplate(t);
   }
 
@@ -281,31 +251,31 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
   }
 
   toolSummary(t: ServingTemplate, kind: Kind): string {
-    const names = this.itemsOf(t, kind).map(i => i.tool_name || this.tools.find(tool => tool.id === i.tool_id)?.name).filter(Boolean)
-      .map(name => name!.replace(/ — (חד פעמי|אמיתי)$/, ''));
+    const names = this.itemsOf(t, kind).filter(i => i.quantity > 0).map(i => ({ quantity: i.quantity, name: i.tool_name || this.tools.find(tool => tool.id === i.tool_id)?.name }))
+      .filter(i => i.name).map(i => (i.quantity === 1 ? '' : i.quantity + ' ') + i.name!.replace(/ — (חד פעמי|אמיתי)$/, ''));
     return names.length ? names.join(' + ') : '—';
   }
 
   itemsOf(t: ServingTemplate, kind: Kind): ServingTemplateItem[] {
-    return t.items.filter(i => i.dishware_type === kind);
+    if (!this.rows.has(t)) {
+      this.rows.set(t, { disposable: t.items.filter(i => i.dishware_type === 'disposable'), real: t.items.filter(i => i.dishware_type === 'real') });
+    }
+    return this.rows.get(t)![kind];
+  }
+
+  /** The rows of the two kinds are the kit's tools. */
+  rowsChanged(t: ServingTemplate): void {
+    t.items = this.kinds.flatMap(kind => this.itemsOf(t, kind).map(item => Object.assign(item, {
+      dishware_type: kind, tool_name: this.tools.find(tool => tool.id === item.tool_id)?.name ?? null })));
+    this.autosave(t);
   }
 
   addTemplate(): void {
-    const t: ServingTemplate = { name: '', serving_mode: 'central', items: [] };
-    this.addItem(t, 'disposable');
-    this.addItem(t, 'real');
+    const t: ServingTemplate = { name: '', serving_mode: 'central',
+      items: this.kinds.map(kind => ({ tool_id: null, dishware_type: kind, quantity: 1, quantity_basis: 'auto' })) };
     this.templates = [t, ...this.templates];
     this.expanded[this.key(t)] = true;
     this.search = '';
-  }
-
-  addItem(t: ServingTemplate, kind: Kind): void {
-    t.items.push({ tool_id: null, dishware_type: kind, quantity: 1, quantity_basis: 'auto' });
-  }
-
-  removeItem(t: ServingTemplate, item: ServingTemplateItem): void {
-    t.items.splice(t.items.indexOf(item), 1);
-    this.autosave(t);
   }
 
   private isValid(t: ServingTemplate): boolean {
@@ -326,11 +296,15 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
     if (this.isValid(t)) this.saveTemplate(t);
   }
 
+  private toSave(t: ServingTemplate): ServingTemplate {
+    return { ...t, items: t.items.filter(i => i.tool_id).map(i => ({
+      tool_id: i.tool_id, dishware_type: i.dishware_type, quantity: i.quantity ?? 1, quantity_basis: i.quantity_basis })) };
+  }
+
   saveTemplate(t: ServingTemplate): void {
-    const items = t.items.filter(i => i.tool_id);
     if (!this.isValid(t)) return;
     this.saving = t;
-    this.api.save({ ...t, items }).pipe(takeUntil(this.destroy$)).subscribe({
+    this.api.save(this.toSave(t)).pipe(takeUntil(this.destroy$)).subscribe({
       next: saved => {
         // Keep the object being edited (its inputs stay bound); take the server's id and usage.
         const key = this.key(t);
@@ -339,7 +313,6 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
         t.used_by_dish_names = saved.used_by_dish_names;
         t.dish_types = saved.dish_types;
         if (this.expanded[key]) this.expanded[this.key(t)] = true;
-        if (this.advanced[key]) this.advanced[this.key(t)] = true;
         this.saving = null;
         this.noteSaved(`"${t.name}" נשמרה`);
       },

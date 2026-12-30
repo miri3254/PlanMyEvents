@@ -1,0 +1,61 @@
+<p-button label="מחיקת הכול" icon="pi pi-trash" [severity]="kind === 'system' ? 'danger' : null" [outlined]="true"
+  [ariaLabel]="'מחיקת כל ' + title" (onClick)="open()"></p-button>
+
+<p-dialog [(visible)]="visible" [modal]="true" [draggable]="false" [resizable]="false" [closable]="busy !== 'delete'"
+  [closeOnEscape]="busy !== 'delete'" [header]="'מחיקת כל ' + title" appendTo="body" [style]="{ width: '560px', maxWidth: '96vw' }"
+  (onHide)="closed()">
+  <div class="delete-all" dir="rtl">
+    <p class="waiting" *ngIf="busy" role="status"><i class="pi pi-spin pi-spinner"></i>
+      <span>{{ busy === 'check' ? 'בודק מה אפשר למחוק...' : 'שומר גיבוי ומוחק...' }}</span></p>
+    <p class="banner error" *ngIf="problem" role="alert"><i class="pi pi-times-circle"></i><span>{{ problem }}</span></p>
+
+    <ng-container *ngIf="!busy && !result">
+      <ng-container *ngIf="kind === 'system'">
+        <p class="banner error"><i class="pi pi-exclamation-triangle"></i>
+          <span>יימחקו כל האירועים, התפריטים, המנות, המוצרים, הכלים, ערכות ההגשה והסטים לסועד. המערכת תישאר ריקה.</span></p>
+        <label class="choice"><input type="checkbox" [(ngModel)]="resetSettings">
+          <span>למחוק גם את ההגדרות
+            <small>הכמויות, המחירים, הרשימות ונוסחי הדפים יחזרו למה שהיה במערכת חדשה. בלי הסימון הם נשארים כמו שהם.</small></span></label>
+        <label class="typed"><span>כדי לאשר, צריך לכתוב כאן: <strong>{{ confirmWord }}</strong></span>
+          <input pInputText [(ngModel)]="typed" autocomplete="off" (keydown.enter)="remove()" /></label>
+      </ng-container>
+
+      <ng-container *ngIf="preview">
+        <p class="banner error" *ngIf="preview.count"><i class="pi pi-exclamation-triangle"></i>
+          <span><strong>{{ preview.count }}</strong> {{ preview.count === 1 ? 'פריט יימחק' : 'פריטים יימחקו' }}. {{ note }}</span></p>
+        <p class="banner info" *ngIf="!preview.count"><i class="pi pi-info-circle"></i>
+          <span>{{ preview.kept.length ? 'אין מה למחוק כרגע, כי הכול בשימוש.' : 'הטבלה כבר ריקה.' }}</span></p>
+        <label class="choice" *ngIf="preview.took_stock"><input type="checkbox" [(ngModel)]="restoreStock">
+          <span>להחזיר למלאי את מה שכבר ירד בשביל אירועים שעוד לא התקיימו ({{ preview.took_stock }})</span></label>
+        <ng-container *ngTemplateOutlet="keptRows; context: { rows: preview.kept }"></ng-container>
+      </ng-container>
+      <p class="rule" *ngIf="kind === 'system' || preview?.count"><i class="pi pi-shield"></i>
+        <span>לפני המחיקה נשמר גיבוי. אפשר לחזור אליו במסך הגיבוי, והוא מחזיר את כל המערכת למצב שלפני המחיקה.</span></p>
+    </ng-container>
+
+    <ng-container *ngIf="!busy && result">
+      <p class="banner success" role="status"><i class="pi pi-check-circle"></i>
+        <span>{{ kind === 'system' ? 'כל המידע נמחק.' : result.deleted === 1 ? 'פריט אחד נמחק.' : result.deleted + ' פריטים נמחקו.' }}
+          המצב שלפני המחיקה נשמר במסך הגיבוי.</span></p>
+      <ng-container *ngTemplateOutlet="keptRows; context: { rows: result.kept || [] }"></ng-container>
+    </ng-container>
+  </div>
+
+  <ng-template #keptRows let-rows="rows">
+    <details class="kept" *ngIf="rows.length">
+      <summary><strong>{{ rows.length }}</strong> {{ rows.length === 1 ? 'פריט נשאר, כי הוא בשימוש' : 'פריטים נשארים, כי הם בשימוש' }}</summary>
+      <ul><li *ngFor="let row of rows"><strong>{{ row.name }}</strong><span>{{ row.used_in }}</span></li></ul>
+    </details>
+    <p class="rule" *ngIf="rows.length && first"><i class="pi pi-info-circle"></i>
+      <span>כדי למחוק גם אותם, מוחקים קודם {{ first }}.</span></p>
+  </ng-template>
+
+  <ng-template pTemplate="footer">
+    <div class="delete-all-footer" dir="rtl">
+      <p-button *ngIf="!result && (kind === 'system' || preview?.count)"
+        [label]="preview?.kept?.length ? (preview?.count === 1 ? 'מחיקת פריט אחד' : 'מחיקת ' + preview?.count + ' פריטים') : 'מחיקת כל ' + title" icon="pi pi-trash" severity="danger"
+        [loading]="busy === 'delete'" [disabled]="!canDelete" (onClick)="remove()"></p-button>
+      <p-button [label]="result ? 'סיום' : 'ביטול'" severity="secondary" [outlined]="true" [disabled]="busy === 'delete'" (onClick)="visible = false"></p-button>
+    </div>
+  </ng-template>
+</p-dialog>

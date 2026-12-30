@@ -1420,7 +1420,6 @@
 .set-chip.linked { color: var(--primary); }
 .serving-default-note { color: var(--muted-foreground); }
 .settings-link { font-size: .9rem; color: var(--primary); }
-.advanced-toggle { font-size: .85rem; }
 
 /* Serving per mode (2026-12-09) */
 .serving-intro { color: var(--muted-foreground); }
@@ -1431,7 +1430,6 @@
 .serving-mode-summary { margin-top: .4rem; font-size: .9rem; }
 .serving-mode-summary .muted { color: var(--muted-foreground); }
 .serving-own { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .75rem; margin-top: .5rem; }
-.serving-own .advanced-toggle { grid-column: 1 / -1; font-size: .85rem; }
 .link-btn { border: 0; background: transparent; color: var(--primary); cursor: pointer; padding: .2rem .3rem; font-weight: 600; }
 .link-btn:disabled { opacity: .5; cursor: default; }
 .serving-advanced { margin: .75rem 0 1rem; }
@@ -1460,8 +1458,7 @@
 
   .ing-field { display: grid; gap: 0.3rem; min-width: 0; }
   .ing-field label { font-size: 0.8rem; color: var(--muted-foreground); }
-  .serving-component-field { justify-items: center; align-content: space-between; min-height: 4rem; }
-  .price-info { align-self: center; }
+  .price-info { grid-column: -3 / -2; align-self: center; }
   .remove-field { grid-column: -2 / -1; align-self: center; }
   .ing-conversion-warning { grid-column: 1 / -1; order: 1; }
 

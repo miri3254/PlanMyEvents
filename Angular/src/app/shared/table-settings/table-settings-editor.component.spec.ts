@@ -16,9 +16,9 @@ describe('TableSettingsEditorComponent', () => {
   const api = jasmine.createSpyObj('ApiTableSettingService', ['list', 'create', 'update', 'remove']);
   const kind = (id: number, group: string, extra = {}) => ({ id, name: `סט ${id}`, group, is_default: true, items: [], menu_names: [], default_profiles: [], ...extra });
 
-  const row = (key: string, name: string, rowKind = key, split_to = '') => ({ key, name, kind: rowKind, split_to });
+  const row = (key: string, name: string, rowKind = key) => ({ key, name, kind: rowKind });
   const calculations = jasmine.createSpyObj('ApiCalculationSettingsService', ['load']);
-  const original = [row('regular', 'אירוע רגיל'), row('sweet', 'שולחן מתוק'), row('shabbat', 'שבת', 'shabbat', 'shabbat_split'), row('shabbat_split', 'שבת מפוצלת')];
+  const original = [row('regular', 'אירוע רגיל'), row('sweet', 'שולחן מתוק'), row('shabbat', 'שבת'), row('tray', 'מגשים')];
 
   beforeEach(async () => {
     calculations.load.and.returnValue(of({ config: { menu_rows: original } }));
@@ -71,15 +71,15 @@ describe('TableSettingsEditorComponent', () => {
     expect(component.defaultOf('disposable', original[2] as any)).toBeUndefined();
   });
 
-  it('shows a row that was added in another subject, and forgets a deleted one', () => {
+  it('shows a category that was added in Settings, and forgets a deleted one', () => {
     component.kinds.push(kind(4, 'disposable', { is_default: false, default_profiles: ['shabbat', 'row_old'] }) as any);
     const holiday = row('row_1', 'חג', 'shabbat');
     calculations.load.and.returnValue(of({ config: { menu_rows: [...original, holiday] } }));
-    component.visible = true;
+    component.ngOnInit();
     fixture.detectChanges();
     const labels = [...fixture.nativeElement.querySelectorAll('.ts-defaults')].map((box: any) =>
       [...box.querySelectorAll('label span')].map((span: any) => span.textContent));
-    expect(labels).toEqual(Array(2).fill(['ברירת מחדל', 'אירוע רגיל', 'שולחן מתוק', 'שבת', 'שבת מפוצלת', 'חג']));
+    expect(labels).toEqual(Array(2).fill(['ברירת מחדל', 'אירוע רגיל', 'שולחן מתוק', 'שבת', 'חג']));
     expect(component.kinds[3].default_profiles).toEqual(['shabbat']);
     expect(component.inherited('disposable', holiday as any)).toBe('ברירת המחדל: סט 4');
     expect(component.inherited('disposable', original[0] as any)).toBe('ברירת המחדל: סט 1');

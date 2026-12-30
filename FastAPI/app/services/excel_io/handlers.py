@@ -18,14 +18,13 @@ from app.core.enums import EventStatus
 from app.models.calculation import DishServingSet, ServingTemplate
 from app.models.dish import Dish, DishIngredient
 from app.models.event import DeliveryNoteTemplate, Event, EventDish, EventTraySelection
-from app.models.menu import DishMenuMapping, MenuCategory, MenuSubMeal, MenuTemplate
+from app.models.menu import DishMenuMapping, MenuCategory, MenuTemplate
 from app.models.product import Product
 from app.models.tool import Tool
 from app.models.unit_conversion import UnitConversion
 from app.routers.lookup import LookupValuePayload, add_lookup_value, get_lookup_data
 from app.routers.menus import (DishMappingCreateSchema, DishMappingUpdateSchema, MenuCategoryCreateSchema,
-                               MenuCategoryUpdateSchema, MenuTemplateCreateSchema, MenuTemplateUpdateSchema,
-                               SubMealCreateSchema, SubMealUpdateSchema)
+                               MenuCategoryUpdateSchema, MenuTemplateCreateSchema, MenuTemplateUpdateSchema)
 from app.routers.serving_templates import ServingTemplateIn
 from app.schemas.calculation import DessertConfigPayload
 from app.schemas.dish import DishCreate, DishIngredientCreate, DishIngredientUpdate, DishUpdate
@@ -274,7 +273,7 @@ class Handlers:
             if ("product", name_key(name)) in self.failed:
                 raise self._missing("product", name, "product")
             self.warnings.append(f"המוצר '{name}' לא נמצא במלאי, ולכן המרכיב יישמר כטקסט בלי קישור למלאי")
-        values = {key: row[key] for key in ("quantity", "unit", "is_serving_component", "note") if key in row}
+        values = {key: row[key] for key in ("quantity", "unit", "note") if key in row}
         if "unit" not in values and product_id:
             values["unit"] = _value(self.db.get(Product, product_id).unit)
         service = DishService(self.db)
@@ -343,7 +342,7 @@ class Handlers:
         old = {clean(label): key for label, key in MENU_PROFILES.items() if any(row["key"] == key for row in rows)}
         key = by_name.get(clean(name)) or old.get(clean(name))
         if not key:
-            raise RowError(f"אין בהגדרות שורת חישוב בשם '{name}'. אפשר לבחור: {', '.join(row['name'] for row in rows)}", "tablecloth_profile")
+            raise RowError(f"אין בהגדרות קטגוריה בשם '{name}'. אפשר לבחור: {', '.join(row['name'] for row in rows)}", "tablecloth_profile")
         return key
 
     def menu(self, row: dict) -> str:
@@ -366,61 +365,35 @@ class Handlers:
         created = service.create_template(MenuTemplateCreateSchema(**values).model_dump())
         return self._added("menu", row["name"], created["id"])
 
-    def _meals(self, menu_id: int) -> list[MenuSubMeal]:
-        return self.db.query(MenuSubMeal).filter(MenuSubMeal.template_id == menu_id, MenuSubMeal.is_deleted == False).all()  # noqa: E712
+    @staticmethod
+    def _part_name(row: dict, field: str) -> str:
+        """An older file may say to which meal of the menu the category belongs."""
+        return f"{row['sub_meal']} – {row[field]}" if row.get("sub_meal") else row[field]
 
-    def _find_meal(self, menu_id: int, name: str) -> MenuSubMeal | None:
-        return next((m for m in self._meals(menu_id) if name_key(m.name) == name_key(name)), None)
-
-    def _need_meal(self, menu_id: int, row: dict) -> MenuSubMeal | None:
-        if not row.get("sub_meal"):
-            return None
-        meal = self._find_meal(menu_id, row["sub_meal"])
-        if not meal:
-            raise RowError(f"אין בתפריט הזה סעודה בשם '{row['sub_meal']}'. צריך להוסיף אותה בגיליון סעודות בתפריט.", "sub_meal")
-        return meal
-
-    def _find_category(self, menu_id: int, meal: MenuSubMeal | None, name: str, field: str) -> MenuCategory | None:
-        """Without a meal in the row: the category of the menu itself, else the only meal that has this name."""
-        meal_ids = [meal.id] if meal else [m.id for m in self._meals(menu_id)]
-        rows = [c for c in self.db.query(MenuCategory).filter(
-            MenuCategory.is_deleted == False,  # noqa: E712
-            (MenuCategory.sub_meal_id.in_(meal_ids)) | ((MenuCategory.template_id == menu_id) & MenuCategory.sub_meal_id.is_(None)))
-            if name_key(c.name_hebrew) == name_key(name)]
-        if meal:
-            rows = [c for c in rows if c.sub_meal_id == meal.id]
-        else:
-            rows = [c for c in rows if c.sub_meal_id is None] or rows
+    def _find_category(self, menu_id: int, name: str, field: str) -> MenuCategory | None:
+        rows = [c for c in self.db.query(MenuCategory).filter(MenuCategory.is_deleted == False, MenuCategory.template_id == menu_id)  # noqa: E712
+                if name_key(c.name_hebrew) == name_key(name)]
         if len(rows) > 1:
-            raise RowError(f"הקטגוריה '{name}' מופיעה יותר מפעם אחת בתפריט הזה. צריך למלא גם את העמודה סעודה.",
-                           "sub_meal" if not meal else field)
+            raise RowError(f"הקטגוריה '{name}' מופיעה יותר מפעם אחת בתפריט הזה. צריך לתת לכל אחת שם אחר.", field)
         return rows[0] if rows else None
 
     def _need_category(self, menu_id: int, row: dict) -> MenuCategory:
-        category = self._find_category(menu_id, self._need_meal(menu_id, row), row["category"], "category")
+        name = self._part_name(row, "category")
+        category = self._find_category(menu_id, name, "category")
         if not category:
-            raise RowError(f"אין בתפריט הזה קטגוריה בשם '{row['category']}'. צריך להוסיף אותה בגיליון קטגוריות בתפריט.", "category")
+            raise RowError(f"אין בתפריט הזה קטגוריה בשם '{name}'. צריך להוסיף אותה בגיליון קטגוריות בתפריט.", "category")
         return category
-
-    def menu_meal(self, row: dict) -> str:
-        menu_id = self._need("menu", row.pop("menu"), "menu")
-        meal, service = self._find_meal(menu_id, row["name"]), MenuService(self.db)
-        if meal:
-            service.update_sub_meal(meal.id, SubMealUpdateSchema(**row).model_dump(exclude_unset=True))
-            return UPDATED
-        service.create_sub_meal(SubMealCreateSchema(**{"display_order": len(self._meals(menu_id)), **row, "template_id": menu_id}).model_dump())
-        return CREATED
 
     def menu_category(self, row: dict) -> str:
         menu_id = self._need("menu", row.pop("menu"), "menu")
-        meal = self._need_meal(menu_id, row)
+        name = self._part_name(row, "name")
         row.pop("sub_meal", None)
-        name = row.pop("name")
-        category, service = self._find_category(menu_id, meal, name, "name"), MenuService(self.db)
+        row.pop("name")
+        category, service = self._find_category(menu_id, name, "name"), MenuService(self.db)
         if category:
             service.update_category(category.id, MenuCategoryUpdateSchema(**row).model_dump(exclude_unset=True))
             return UPDATED
-        parent = {"sub_meal_id": meal.id} if meal else {"template_id": menu_id}
+        parent = {"template_id": menu_id}
         order = self.db.query(MenuCategory).filter_by(**parent, is_deleted=False).count()
         service.create_category(MenuCategoryCreateSchema(
             **{"display_order": order, **row, **parent, "name": name.replace(" ", "_"), "name_hebrew": name}).model_dump())
@@ -646,15 +619,13 @@ class Handlers:
         menu = service._template_for(str(event.menu_type))
         if not menu:
             raise RowError(f"התפריט של האירוע ('{event.menu_type}') לא קיים.", "event")
-        meal = self._need_meal(menu.id, row)
         links = [link for link in self.db.query(DishMenuMapping).filter(
             DishMenuMapping.dish_id == dish_id, DishMenuMapping.is_deleted == False)  # noqa: E712
-            if link.category and (link.category.template_id == menu.id
-                                  or (link.category.sub_meal and link.category.sub_meal.template_id == menu.id))]
+            if link.category and link.category.template_id == menu.id]
         if row.get("category"):
             category = self._need_category(menu.id, row)
         else:
-            options = {link.category_id: link.category for link in links if not meal or link.category.sub_meal_id == meal.id}
+            options = {link.category_id: link.category for link in links}
             if len(options) != 1:
                 raise RowError("המנה לא משויכת לתפריט של האירוע. צריך למלא קטגוריה, או לשייך אותה בגיליון מנות בתפריט." if not options
                                else "המנה נמצאת בכמה קטגוריות בתפריט. צריך למלא את העמודה קטגוריה.", "category")
@@ -673,7 +644,7 @@ class Handlers:
             values = {"is_upgrade": bool(link and link.is_upgrade), "extra_charge": link.extra_charge if link and link.is_upgrade else None}
         values.update({key: row[key] for key in fields if key in row})
         answer = service.bulk_save_dishes(event.id, [EventDishCreate(
-            **values, dish_id=dish_id, category_id=category.id, sub_meal_id=category.sub_meal_id)], is_draft=False)
+            **values, dish_id=dish_id, category_id=category.id)], is_draft=False)
         self.warnings += answer.get("warnings") or []
         return UPDATED if same else CREATED
 
@@ -694,7 +665,7 @@ class Handlers:
             if not same:
                 self._require(row, ("quantity", "כמות (מספר המגשים)"))
             answer = service.bulk_save_dishes(event.id, [EventDishCreate(
-                dish_id=dish_id, category_id=category.id, sub_meal_id=category.sub_meal_id)], is_draft=False)
+                dish_id=dish_id, category_id=category.id)], is_draft=False)
             self.warnings += answer.get("warnings") or []
         if same:
             service.update_tray(event.id, same.id, EventTrayUpdate(**values))

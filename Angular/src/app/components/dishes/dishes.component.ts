@@ -1,6 +1,7 @@
 import { MeatKind, WorkbookPreset } from '../../core/models/api.models';
 import { Component, OnInit, OnDestroy, ViewChild, inject } from '@angular/core';
 import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
+import { DeleteAllComponent } from '../../shared/delete-all/delete-all.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -9,7 +10,7 @@ import { map, takeUntil, catchError, finalize, switchMap } from 'rxjs/operators'
 import { LoadingOverlayComponent } from '../../shared/loading-overlay/loading-overlay.component';
 import { ApiDishService } from '../../services/api-dish.service';
 import { ApiServingTemplateService } from '../../services/api-serving-template.service';
-import { QUANTITY_BASIS_OPTIONS } from '../../shared/serving-templates/serving-templates.component';
+import { TableSettingRowsComponent, ToolRow } from '../../shared/table-settings/table-setting-rows.component';
 import { ApiProductService } from '../../services/api-product.service';
 import { ApiToolService } from '../../services/api-tool.service';
 import { ApiLookupService } from '../../services/api-lookup.service';
@@ -18,7 +19,7 @@ import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiEventService } from '../../services/api-event.service';
 import { ApiMenuService } from '../../services/api-menu.service';
 import { UnitConversionService } from '../../core/services/unit-conversion.service';
-import { ApiDish, ApiProduct, ApiTool, ApiEvent, DishCreate, DishUpdate, EventDishCreate, DishServingSet, DishCalculationRule, ServingTemplate, DishTypeDefault, ServingMode } from '../../core/models/api.models';
+import { ApiDish, ApiProduct, ApiTool, ApiEvent, DishCreate, DishUpdate, EventDishCreate, DishServingSet, DishCalculationRule, ServingTemplate, DishTypeDefault, QuantityBasis, ServingMode } from '../../core/models/api.models';
 import { UndoBarComponent } from '../../shared/undo-bar/undo-bar.component';
 import { Dish, DishIngredient, ServingDish, Product, Tool, Event, DishMenuMappingInfo, UnitConversion } from '../../core/models';
 import { KOSHER_TYPES, UNIT_TYPES, KosherType } from '../../core/models/enums';
@@ -50,7 +51,8 @@ type EditedRule = DishCalculationRule & { params: Record<string, any>; _saving?:
   selector: 'app-dishes',
   standalone: true,
   imports: [
-    ExcelImportComponent,
+    ExcelImportComponent, DeleteAllComponent,
+    TableSettingRowsComponent,
     CommonModule,
     FormsModule,
     ButtonModule,
@@ -139,6 +141,8 @@ export class DishesComponent implements OnInit, OnDestroy {
   selectedDishIds: Set<number> = new Set();
   products: Product[] = [];
   tools: Tool[] = [];
+  /** The same tools, as the shared rows of tools read them. */
+  apiTools: ApiTool[] = [];
   originalIngredients: DishIngredient[] = [];
   originalServingDishes: any[] = [];
   dishServingSets: DishServingSet[] = [];
@@ -150,12 +154,15 @@ export class DishesComponent implements OnInit, OnDestroy {
   private pendingOpenDish: { id: number; tab: string } | null = null;
   readonly servingModes: ServingMode[] = ['personal', 'central'];
   servingBusy = false;
-  private advancedModes: Partial<Record<ServingMode, boolean>> = {};
   private autosaveTimers = new Map<DishServingSet, ReturnType<typeof setTimeout>>();
   @ViewChild('servingUndo') servingUndo?: UndoBarComponent;
   dishTypes: string[] = [];
   templateToApply: number | null = null;
-  readonly quantityBasisOptions = QUANTITY_BASIS_OPTIONS;
+  /** Only for tools that were set for the dish in the past. */
+  readonly quantityBasisOptions: { value: QuantityBasis; label: string }[] = [
+    { value: 'auto', label: 'אוטומטי לפי צורת ההגשה' }, { value: 'place_setting', label: 'לכל סועד' }, { value: 'serving_group', label: 'לכל שולחן' },
+    { value: 'event', label: 'לכל האירוע' }, { value: 'guest', label: 'לכל המוזמנים' }, { value: 'dish_unit', label: 'לפי הכמות של המנה' },
+  ];
   private readonly toolOptionCache = new Map<string, { label: string; value: number }[]>();
   workbookPresets: WorkbookPreset[] = [];
   meatKinds: MeatKind[] = [];
@@ -236,6 +243,7 @@ export class DishesComponent implements OnInit, OnDestroy {
 
     this.tools$.pipe(takeUntil(this.destroy$)).subscribe(tools => {
       this.tools = tools;
+      this.apiTools = tools.map(t => ({ id: t.id, name: t.name, sub_category: t.subCategory }) as ApiTool);
       this.toolOptionCache.clear();
     });
 
@@ -736,13 +744,9 @@ export class DishesComponent implements OnInit, OnDestroy {
     this.isDialogOpen = true;
   }
 
-  addDishServingSet(type: 'serving' | 'packaging'): void {
-    this.dishServingSets.push({ name: '', set_type: type, dishware_type: type === 'serving' ? 'disposable' : undefined, serving_mode: type === 'serving' ? 'central' : undefined, is_default: this.dishServingSets.every(s => s.set_type !== type), items: [] });
-  }
-
   addDishServingSetItem(set: DishServingSet): void {
     // Serving: quantity follows the serving mode (personal = per set place, central = 1 per 8).
-    set.items.push({ quantity: 1, quantity_basis: set.set_type === 'packaging' ? 'tray' : 'auto' });
+    set.items.push({ quantity: 1, quantity_basis: 'auto' });
   }
 
   /** Searchable tool options; a serving option offers the tools of its dishware kind. */
@@ -771,9 +775,9 @@ export class DishesComponent implements OnInit, OnDestroy {
     return this.dishServingSets.filter(s => s.set_type === 'serving' && s.serving_mode === mode);
   }
 
-  /** Packaging and old sets without a serving mode: kept under "מתקדם". */
-  get advancedSets(): DishServingSet[] {
-    return this.dishServingSets.filter(s => s.set_type === 'packaging' || !s.serving_mode);
+  /** Old sets without a serving mode: shown only on a dish that has them. */
+  get oldServingSets(): DishServingSet[] {
+    return this.dishServingSets.filter(s => !s.serving_mode);
   }
 
   isOwnMode(mode: ServingMode): boolean {
@@ -808,8 +812,8 @@ export class DishesComponent implements OnInit, OnDestroy {
   }
 
   private kitSummary(template: ServingTemplate): string {
-    const names = (kind: string) => template.items.filter(i => i.dishware_type === kind)
-      .map(i => (i.tool_name || this.tools.find(t => t.id === i.tool_id)?.name || '').replace(/ — (חד פעמי|אמיתי)$/, '')).filter(Boolean).join(' + ') || '—';
+    const names = (kind: string) => template.items.filter(i => i.dishware_type === kind && i.quantity > 0)
+      .map(i => (i.quantity === 1 ? '' : i.quantity + ' ') + (i.tool_name || this.tools.find(t => t.id === i.tool_id)?.name || '').replace(/ — (חד פעמי|אמיתי)$/, '')).filter(Boolean).join(' + ') || '—';
     return `חד פעמי: ${names('disposable')} · אמיתי: ${names('real')}`;
   }
 
@@ -892,7 +896,7 @@ export class DishesComponent implements OnInit, OnDestroy {
   /** Own tools are saved as they are edited; a row without a chosen tool waits until one is picked. */
   autosaveOwnSet(set: DishServingSet): void {
     const dishId = this.editingDish?.id;
-    if (!dishId || set.items.some(item => !item.tool_id)) return;
+    if (!dishId || set.items.some(item => !item.tool_id || item.quantity == null)) return;
     clearTimeout(this.autosaveTimers.get(set));
     this.autosaveTimers.set(set, setTimeout(() => {
       this.autosaveTimers.delete(set);
@@ -904,20 +908,10 @@ export class DishesComponent implements OnInit, OnDestroy {
     }, 300));
   }
 
-  removeOwnItem(set: DishServingSet, index: number): void {
-    const [removed] = set.items.splice(index, 1);
-    this.autosaveOwnSet(set);
-    const name = this.tools.find(t => t.id === removed.tool_id)?.name || 'הכלי';
-    this.servingUndo?.offer(`${name} הוסר`, () => { set.items.splice(index, 0, removed); this.autosaveOwnSet(set); });
-  }
-
-  isAdvancedMode(mode: ServingMode): boolean {
-    return !!this.advancedModes[mode];
-  }
-
-  toggleAdvancedMode(mode: ServingMode): void {
-    this.advancedModes[mode] = !this.advancedModes[mode];
-    this.ownSets(mode).forEach(set => (set as any)._advanced = this.advancedModes[mode]);
+  offerUndoRemove(set: DishServingSet, { item, index }: { item: ToolRow; index: number }): void {
+    if (!item.tool_id) return;
+    const name = this.tools.find(t => t.id === item.tool_id)?.name || 'הכלי';
+    this.servingUndo?.offer(`${name} הוסר`, () => { set.items.splice(index, 0, item as DishServingSet['items'][number]); this.autosaveOwnSet(set); });
   }
 
   get servingTemplateOptions(): { label: string; value: number }[] {
@@ -953,14 +947,6 @@ export class DishesComponent implements OnInit, OnDestroy {
 
   servingToolNames(set: DishServingSet): string {
     return set.items.map(item => item.name || this.tools.find(t => t.id === item.tool_id)?.name || '').filter(Boolean).join(' + ');
-  }
-
-  isAdvancedSet(set: DishServingSet): boolean {
-    return !!(set as any)._advanced || set.set_type === 'packaging';
-  }
-
-  toggleAdvancedSet(set: DishServingSet): void {
-    (set as any)._advanced = !(set as any)._advanced;
   }
 
   saveDishServingSet(set: DishServingSet): void {
@@ -1456,7 +1442,8 @@ export class DishesComponent implements OnInit, OnDestroy {
   // Set upgrade setting for a category
   setCategoryIsUpgrade(categoryId: number, isUpgrade: boolean): void {
     const current = this.categoryUpgradeSettings.get(categoryId) || { isUpgrade: false, extraCharge: null };
-    this.categoryUpgradeSettings.set(categoryId, { ...current, isUpgrade });
+    // The dish's own price is the starting surcharge; each menu can change it (user 2026-12-30).
+    this.categoryUpgradeSettings.set(categoryId, { isUpgrade, extraCharge: current.extraCharge ?? this.editingDish?.clientPrice ?? null });
     // Clear extra charge if not an upgrade
     if (!isUpgrade) {
       this.categoryUpgradeSettings.set(categoryId, { isUpgrade: false, extraCharge: null });

@@ -9,7 +9,6 @@ from app.services.calculation_config import row_tables
 Amount = Annotated[float, Field(ge=0, le=1_000_000)]
 Positive = Annotated[float, Field(gt=0, le=1_000_000)]
 Key = Annotated[str, Field(max_length=60)]
-FixedMenu = Literal["regular", "sweet", "shabbat", "tray"]
 
 
 class Strict(BaseModel):
@@ -21,11 +20,10 @@ RowAmounts = dict[RowKey, Amount]  # one number per calculation row; 0 = not cal
 
 
 class MenuRow(Strict):
-    """One calculation row: the menus linked to it are counted by its numbers."""
+    """One category: the menus that belong to it are counted by its numbers."""
     key: RowKey
     name: RequiredName = Field(max_length=60)
-    kind: Literal["regular", "sweet", "shabbat", "shabbat_split"] = "regular"
-    split_to: str = Field("", max_length=30)  # the row of an event with a split morning meal
+    kind: Literal["regular", "sweet", "shabbat", "tray"] = "regular"
 
 
 class TablesConfig(Strict):
@@ -58,26 +56,19 @@ class DrinksConfig(Strict):
 
 
 class TableclothsConfig(Strict):
-    portions_per_cloth: RowAmounts
-    multipliers: RowAmounts
+    multipliers: RowAmounts  # tablecloths for each table; 0 = none
     spare_per: Amount
 
 
 class RollsConfig(Strict):
     per_portion: RowAmounts
+    multipliers: RowAmounts
     product_id: Optional[int] = None
 
 
 class CrackersConfig(Strict):
     portions_per_pack: RowAmounts
     product_id: Optional[int] = None
-
-
-class SweetDish(Strict):
-    key: Key = ""
-    name: RequiredName = Field(max_length=100)
-    dish_ids: list[int] = Field(default_factory=list, max_length=500)
-    portions_per_unit: Amount
 
 
 class Garnish(Strict):
@@ -160,10 +151,10 @@ class FixedItem(Strict):
     unit: str = Field("יחידות", max_length=30)
     basis: Literal["event", "table", "waiter", "guest", "beyond_setting"] = "event"
     per: Positive = 1
-    menus: list[FixedMenu] = []  # empty = every menu
-    menu_ids: list[int] = Field(default_factory=list, max_length=500)  # only these menus; replaces the kinds above
+    menus: list[RowKey] = Field(default_factory=list, max_length=40)  # keys of categories; empty = every menu
+    menu_ids: list[int] = Field(default_factory=list, max_length=500)  # only these menus; replaces the categories above
     dish_ids: list[int] = Field(default_factory=list, max_length=2000)  # only when one of these dishes is served
-    keywords: str = Field("", max_length=300)  # or when a dish with such a name is served
+    with_dishes: bool = False  # only with dish_ids, also while none was chosen
     kosher: list[str] = Field(default_factory=list, max_length=3)
     product_id: Optional[int] = None  # a stock product, or a tool; never both
     tool_id: Optional[int] = None
@@ -190,7 +181,6 @@ class CalculationConfigPayload(Strict):
     tablecloths: TableclothsConfig
     rolls: RollsConfig
     crackers: CrackersConfig
-    sweet_dishes: list[SweetDish] = Field(max_length=100)
     garnishes: list[Garnish] = Field(max_length=200)
     meat: list[MeatKind] = Field(max_length=50)
     rounding: RoundingConfig
@@ -205,43 +195,33 @@ class CalculationConfigPayload(Strict):
 
     @model_validator(mode="after")
     def _unique_names(self):
-        lists = (("שורות החישוב", self.menu_rows), ("משקאות", self.drinks.items), ("מנות של שולחן מתוק", self.sweet_dishes), ("תוספות וסלטים", self.garnishes),
+        lists = (("הקטגוריות", self.menu_rows), ("משקאות", self.drinks.items), ("תוספות וסלטים", self.garnishes),
                  ("בשר", self.meat))
         for title, rows in lists:
             names = [row.name for row in rows]
             twice = next((name for name in names if names.count(name) > 1), None)
             if twice:
                 raise ValueError(f"'{twice}' מופיע פעמיים ברשימת {title}")
-        rows_of: dict[int, str] = {}
-        for row in self.sweet_dishes:
-            row.dish_ids = list(dict.fromkeys(row.dish_ids))
-            for dish_id in row.dish_ids:
-                if dish_id in rows_of:
-                    raise ValueError(f"אותה מנה נבחרה בשתי שורות של שולחן מתוק: '{rows_of[dish_id]}' ו'{row.name}'")
-                rows_of[dish_id] = row.name
         return self
 
     @model_validator(mode="after")
     def _rows_fit(self):
         rows = {row.key: row for row in self.menu_rows}
         if len(rows) != len(self.menu_rows):
-            raise ValueError("שתי שורות חישוב נשמרו עם אותו מזהה. יש לרענן את הדף ולנסות שוב")
+            raise ValueError("שתי קטגוריות נשמרו עם אותו מזהה. יש לרענן את הדף ולנסות שוב")
         if self.default_row not in rows:
-            raise ValueError("יש לבחור איזו שורה היא ברירת המחדל")
-        for row in self.menu_rows:
-            if row.split_to and (row.split_to not in rows or row.split_to == row.key):
-                raise ValueError(f"בשורה '{row.name}' צריך לבחור מחדש לפי מה מחשבים סעודת בוקר מפוצלת")
+            raise ValueError("יש לבחור איזו קטגוריה היא ברירת המחדל")
         for table in row_tables(self.model_dump()):
             missing = next((row.name for key, row in rows.items() if key not in table), None)
             if missing:
-                raise ValueError(f"חסרים מספרים בשורה '{missing}'")
+                raise ValueError(f"חסרים מספרים בקטגוריה '{missing}'")
         return self
 
     def with_keys(self) -> dict:
         """Rows added in the screen get a key of their own; it is never reused for another row."""
         payload = self.model_dump()
         payload.pop("menu_links", None)
-        for rows in (payload["drinks"]["items"], payload["sweet_dishes"], payload["garnishes"], payload["fixed_items"],
+        for rows in (payload["drinks"]["items"], payload["garnishes"], payload["fixed_items"],
                      payload["meat"]):
             used: set[str] = set()
             number = max((int(row["key"][5:]) for row in rows if row["key"].startswith("added") and row["key"][5:].isdigit()), default=0)

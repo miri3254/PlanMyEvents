@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, Input, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -19,7 +19,7 @@ import { TableSettingRowsComponent, rowsToSave } from './table-setting-rows.comp
 interface GroupView { key: TableSettingGroup; title: string; hint: string; icon: string }
 
 /**
- * Settings / Tools → "עריכת שולחן לסועד" (user 2026-12-27): the tools of every guest, regardless of the
+ * Tools → "עריכת שולחן לסועד" (user 2026-12-27): the tools of every guest, regardless of the
  * dishes. One default set for disposable, one for real dishware, and one of spare disposables for tray
  * menus. More kinds can be added to each group; a menu uses the default until another kind is chosen in it.
  */
@@ -30,7 +30,7 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
   template: `
   <div class="ts" dir="rtl">
     <p class="ts-intro">הכלים שעורכים לכל סועד, לפי סוג התפריט. אפשר לבחור סט אחר בתפריט מסוים או באירוע מסוים. השינויים נשמרים מיד, ואירועים מאושרים לא משתנים.</p>
-    <p class="ts-intro">הכמות היא מספר כלים, למשל 2 מזלגות "לכל מקום ערוך": באירוע של 100 מקומות יוצאים 200. "לכל שולחן" הוא כלי שמשותף לכל השולחן.</p>
+    <p class="ts-intro">הכמות היא מספר כלים, למשל 2 מזלגות "לכל סועד": באירוע של 100 סועדים יוצאים 200. "לכל שולחן" הוא כלי שמשותף לכל השולחן.</p>
     <p *ngIf="loaded && !tools.length" class="ts-note"><i class="pi pi-info-circle"></i>
       עדיין אין כלים במלאי. קודם מוסיפים כלים ב<a routerLink="/tools" [queryParams]="{ tab: 'inventory' }">מלאי הכלים</a>, ואז בוחרים אותם כאן.</p>
     <section class="ts-group" *ngFor="let group of loaded ? groups : []">
@@ -42,7 +42,7 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
         <p-button label="סט נוסף" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addKind(group.key)"></p-button>
       </header>
       <div class="ts-defaults" *ngIf="group.key !== 'tray'">
-        <strong>איזה סט יוצא בכל סוג תפריט</strong>
+        <strong>איזה סט יוצא בכל קטגוריה</strong>
         <label><span>ברירת מחדל</span>
           <select [ngModel]="defaultOf(group.key, null)?.id ?? null" (ngModelChange)="setDefault(group.key, null, $event)"
             [attr.aria-label]="group.title + ', ברירת מחדל'">
@@ -52,7 +52,7 @@ interface GroupView { key: TableSettingGroup; title: string; hint: string; icon:
             [attr.aria-label]="group.title + ', ' + row.name">
             <option [ngValue]="null">{{ inherited(group.key, row) }}</option>
             <option *ngFor="let kind of kindsOf(group.key)" [ngValue]="kind.id">{{ kind.name }}</option></select></label>
-        <small>הרשימה מתעדכנת לבד לפי השורות שבנושא <a routerLink="/settings" fragment="drinks">"שתייה, לחמניות ומפות"</a>. סוג שלא נבחר לו סט מקבל את ברירת המחדל שכתובה אצלו.</small>
+        <small>הרשימה מתעדכנת לבד לפי הנושא <a routerLink="/settings" fragment="categories">"קטגוריות התפריטים"</a>. קטגוריה שלא נבחר לה סט מקבלת את ברירת המחדל שכתובה אצלה.</small>
       </div>
       <div class="ts-card" *ngFor="let kind of kindsOf(group.key); trackBy: byId">
         <div class="ts-head">
@@ -137,14 +137,6 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
     private readonly cdr: ChangeDetectorRef,
   ) {}
 
-  /** Settings keeps a subject that was opened, so rows added in another subject are read when coming back. */
-  @Input() set visible(visible: boolean) {
-    if (visible && this.loaded) this.calculations.load().pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ config }) => { this.setRows(config.menu_rows); this.cdr.markForCheck(); },
-      error: () => this.messages.add({ severity: 'warn', summary: 'סוגי התפריטים לא התעדכנו' }),
-    });
-  }
-
   ngOnInit(): void {
     forkJoin({ kinds: this.api.list(), tools: this.toolService.getAllTools(), calculations: this.calculations.load() })
       .pipe(takeUntil(this.destroy$))
@@ -174,12 +166,12 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
     return this.kinds.filter(k => k.group === group);
   }
 
-  // ── which set each calculation row gets ──
+  // ── which set each category gets ──
   readonly byKey = (_: number, row: MenuCalculationRow) => row.key;
 
   /** A row that was deleted is no longer anybody's; the server forgot it too. */
   private setRows(rows: MenuCalculationRow[]): void {
-    this.rows = rows;
+    this.rows = rows.filter(row => row.kind !== 'tray'); // trays have their own spare set
     const known = new Set(['sweet', 'shabbat', ...rows.map(row => row.key)]);
     this.kinds.forEach(kind => kind.default_profiles = kind.default_profiles.filter(key => known.has(key)));
   }
@@ -190,7 +182,6 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
 
   /** What a row without a choice gets. */
   inherited(group: TableSettingGroup, row: MenuCalculationRow): string {
-    if (this.rows.some(other => other.split_to === row.key)) return 'כמו בשבת שלא פוצלה';
     return `ברירת המחדל: ${inheritedSetting(this.kindsOf(group), row)?.name ?? ''}`;
   }
 

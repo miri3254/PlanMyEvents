@@ -68,8 +68,8 @@ def test_tray_menu_counts_only_its_spare_per_guest(client, empty_defaults):
     plate, spare = create_tool(client, name="ts-plate"), create_tool(client, name="ts-spare")
     client.put(f"/api/table-settings/{kinds(client, 'disposable')[0]['id']}", json={"items": [{"tool_id": plate["id"], "quantity": 1}]})
     client.put(f"/api/table-settings/{kinds(client, 'tray')[0]['id']}", json={"items": [{"tool_id": spare["id"], "quantity": 1}]})
-    # Sweet halves the set places, never the spares; and a tray event has no real dishware spare.
-    assert_ok(client.put(f"/api/menus/{menu['id']}", json={"tablecloth_profile": "sweet"}), 200)
+    # A tray event has no real dishware spare.
+    assert menu["is_tray_menu"] is True and menu["calculation_kind"] == "tray"
     e = create_event(client, name="ts-tray-event", menu_type="ts-trays", guest_count=30, is_real_dishes=True)
     assert tools_of(client, e["id"], "table_setting")[0] == {}
     assert tools_of(client, e["id"], "tray_spare")[0] == {"ts-spare": 30}

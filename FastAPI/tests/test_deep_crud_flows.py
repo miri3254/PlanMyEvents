@@ -54,7 +54,7 @@ def assert_ok(response, *statuses):
     return None
 
 
-def test_drink_product_and_split_round_trip(client):
+def test_drink_product_round_trip(client):
     product = create_product(client, name='pooled-juice-api', drink_type='orange_flavored', unit=UnitType.UNIT.value, quantity_in_stock=10)
     assert product['drink_type'] == 'orange_flavored'
     duplicate = client.post('/api/products', json={'name':'another-juice','drink_type':'orange_flavored'})
@@ -64,13 +64,9 @@ def test_drink_product_and_split_round_trip(client):
     before=assert_ok(client.get(f'/api/events/{eid}/calculations/summary'),200)
     juice=next(r for r in before['product_requirements'] if r['product_id']==product['id'])
     assert (juice['quantity'],juice['need_to_buy_quantity'])==(18,8)
-    assert_ok(client.patch(f'/api/events/{eid}/morning-split',json={'is_morning_split':True}),200)
-    after=assert_ok(client.get(f'/api/events/{eid}/calculations/summary'),200)
-    juice=next(r for r in after['product_requirements'] if r['product_id']==product['id'])
-    assert (juice['quantity'],juice['need_to_buy_quantity'])==(24,14)
     disabled=assert_ok(client.put(f'/api/events/{eid}/calculations/settings',json={'drink_types':{'soda':False}}),200)
     assert not any(r['source_type']=='drink' and r['name']=='סודה' for r in disabled['product_requirements'])
-    assert next(r for r in disabled['product_requirements'] if r['product_id']==product['id'])['quantity']==24
+    assert next(r for r in disabled['product_requirements'] if r['product_id']==product['id'])['quantity']==18
     assert_ok(client.delete(f"/api/products/{product['id']}"),200)
 
 
@@ -328,14 +324,14 @@ def test_dish_nested_crud_for_ingredients_equipment_sets_and_rules(client):
             f"/api/dishes/{dish_id}/serving-sets/{serving_set['id']}",
             json={
                 "name": "deep serving set updated",
-                "set_type": "packaging",
+                "set_type": "serving",
                 "is_default": False,
                 "items": [{"tool_id": tool["id"], "name": tool["name"], "quantity": 2, "quantity_basis": "event"}],
             },
         ),
         200,
     )
-    assert serving_set["set_type"] == "packaging"
+    assert serving_set["set_type"] == "serving"
 
     rule = assert_ok(
         client.post(
@@ -375,7 +371,7 @@ def test_dish_nested_crud_for_ingredients_equipment_sets_and_rules(client):
     assert_ok(client.get(f"/api/dishes/{dish_id}"), 404)
 
 
-def test_menu_template_submeal_category_mapping_full_crud(client):
+def test_menu_template_category_mapping_full_crud(client):
     dish = create_dish(client, "deep-menu-dish")
     template = create_menu_template(client, "deep-menu-a", kosher_type=KosherType.MEAT.value)
 
@@ -383,26 +379,11 @@ def test_menu_template_submeal_category_mapping_full_crud(client):
     by_type = assert_ok(client.get(f"/api/menus/by-type/{template['menu_type']}"), 200)
     assert by_type["id"] == template["id"]
 
-    sub_meal = assert_ok(
-        client.post(
-            "/api/menus/sub-meals",
-            json={"template_id": template["id"], "name": "deep sub meal", "display_order": 1, "is_splittable": True},
-        ),
-        201,
-    )
-    assert_ok(client.get(f"/api/menus/sub-meals/{sub_meal['id']}"), 200)
-    sub_meal = assert_ok(
-        client.put(f"/api/menus/sub-meals/{sub_meal['id']}", json={"name": "deep sub meal updated", "split_extra_charge": 7.5}),
-        200,
-    )
-    assert sub_meal["split_extra_charge"] == 7.5
-
     category = assert_ok(
         client.post(
             "/api/menus/categories",
             json={
                 "template_id": template["id"],
-                "sub_meal_id": sub_meal["id"],
                 "name": "deep category",
                 "name_hebrew": "deep category he",
                 "display_order": 1,
@@ -448,7 +429,6 @@ def test_menu_template_submeal_category_mapping_full_crud(client):
     )
     assert category["quota"] == 3
     assert_ok(client.delete(f"/api/menus/categories/{category['id']}"), 200)
-    assert_ok(client.delete(f"/api/menus/sub-meals/{sub_meal['id']}"), 200)
 
     template = assert_ok(client.put(f"/api/menus/{template['id']}", json={"description": "updated", "min_guests": 20}), 200)
     assert template["min_guests"] == 20
@@ -488,8 +468,6 @@ def test_event_full_crud_with_dishes_trays_calculations_lists_and_pdfs(client):
         200,
     )
     assert event["guest_count"] == 90
-    event = assert_ok(client.patch(f"/api/events/{event_id}/morning-split", json={"is_morning_split": True}), 200)
-    assert event["is_morning_split"] is True
 
     event = assert_ok(client.post(f"/api/events/{event_id}/dishes", json={"dish_id": dish["id"], "quantity": 12, "notes": "added"}), 200)
     event_dish = event["dishes"][-1]

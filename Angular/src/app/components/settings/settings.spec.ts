@@ -2,8 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
-import { MessageService } from 'primeng/api';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { ConfirmationService, MessageService } from 'primeng/api';
+import { of } from 'rxjs';
 import { SettingsComponent } from './settings';
 
 describe('SettingsComponent saving (2026-12-27)', () => {
@@ -60,9 +61,36 @@ describe('SettingsComponent saving (2026-12-27)', () => {
   it('keeps the calculations alive between their subjects and hides them elsewhere', () => {
     component.selectSection('rounding');
     expect(component.calculationTab).toBe('rounding');
-    component.selectSection('kits');
+    component.selectSection('units');
     expect(component.calculationTab).toBeNull();
     expect(component.calculationsOpened).toBeTrue();
+  });
+
+  it('asks before leaving only when something waits for a save button, and names it', () => {
+    const answers: boolean[] = [];
+    const confirm = spyOn((component as any).confirmationService as ConfirmationService, 'confirm');
+    component.confirmLeave().subscribe(leave => answers.push(leave));
+    expect(answers).toEqual([true]);
+    component.setUnsaved(['prices']);
+    component.desserts = { dirty: true } as any;
+    component.stockTiming.mode = 'at';
+    component.driverTextSections['waiter'] = [{ key: 'a', title: 'נהלים', html: 'ישן' } as any];
+    component.driverTextDrafts['a'] = 'חדש';
+    expect(component.unsavedSubjects()).toEqual(['קינוחים', 'מחירים ועמלות', 'מלאי וקניות', 'מלצר וסיכום אירוע']);
+    const refresh = new Event('beforeunload', { cancelable: true });
+    component.onBeforeUnload(refresh as BeforeUnloadEvent);
+    expect(refresh.defaultPrevented).toBeTrue();
+    component.confirmLeave().subscribe(leave => answers.push(leave));
+    expect(answers.length).toBe(1);
+    confirm.calls.mostRecent().args[0].reject!();
+    expect(answers).toEqual([true, false]);
+  });
+
+  it('opens the Tools page for an old link to a tools subject', () => {
+    const navigate = spyOn(TestBed.inject(Router), 'navigate');
+    (TestBed.inject(ActivatedRoute) as any).fragment = of('table-setting');
+    component.ngOnInit();
+    expect(navigate).toHaveBeenCalledWith(['/tools'], { queryParams: { tab: 'table-setting' }, replaceUrl: true });
   });
 
   it('saves a limit once, on leaving the field, and only when it changed', () => {

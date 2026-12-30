@@ -45,6 +45,7 @@
         </div>
         <div class="header-actions">
           <app-excel-import group="dishes" title="מנות" (imported)="loadDishes()"></app-excel-import>
+          <app-delete-all kind="dishes" title="המנות" (deleted)="loadDishes()"></app-delete-all>
           <p-button
             label="מנה חדשה"
             icon="pi pi-plus"
@@ -326,7 +327,7 @@
                 </div>
 
                 <div class="form-field">
-                  <label for="clientPrice" class="field-label">מחיר ללקוח (₪) <i class="pi pi-question-circle field-help" [pTooltip]="'המחיר לסועד כשמוסיפים את המנה לאירוע מעבר לתפריט. מנה מתוך התפריט כבר כלולה במחיר התפריט.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
+                  <label for="clientPrice" class="field-label">מחיר ללקוח (₪) <i class="pi pi-question-circle field-help" [pTooltip]="'המחיר לסועד כשהמנה היא תוספת. הוא מתמלא לבד כשמסמנים את המנה כשדרוג בתפריט, ואפשר לשנות אותו בכל תפריט. הוא נגבה גם כשמוסיפים לאירוע את המנה מחוץ לתפריט. מנה רגילה כלולה במחיר התפריט.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <p-inputNumber id="clientPrice" [(ngModel)]="editingDish.clientPrice"
                     mode="decimal" [minFractionDigits]="0" [maxFractionDigits]="2"
                     styleClass="field-input w-full"></p-inputNumber>
@@ -359,7 +360,7 @@
                   </div>
 
                   <div class="form-field full-width">
-                    <label for="description" class="field-label">תיאור כללי <i class="pi pi-eye field-help" [pTooltip]="'מוצג מתחת לשם המנה כשבוחרים מנות לאירוע. אם אין תיאור הגשה, הוא מוצג גם בדף המלצרים.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
+                    <label for="description" class="field-label">תיאור כללי <i class="pi pi-eye field-help" [pTooltip]="'מוצג מתחת לשם המנה כשבוחרים מנות לאירוע. לא מודפס בדף המלצר.'" tooltipPosition="top" tabindex="0" aria-label="איפה זה מופיע"></i></label>
                     <textarea pTextarea id="description" [(ngModel)]="editingDish.description"
                       rows="2" class="field-textarea w-full" placeholder="תיאור המנה..."></textarea>
                   </div>
@@ -433,17 +434,6 @@
               <div class="ing-field" *ngIf="ingredient.note">
                 <label>הערה</label>
                 <small>{{ ingredient.note }}</small>
-              </div>
-
-              <!-- Is Serving Component -->
-              <div class="ing-field serving-component-field">
-                <label>רכיב הגשה</label>
-                <p-checkbox
-                  [binary]="true"
-                  [ngModel]="ingredient.isServingComponent"
-                  (ngModelChange)="handleUpdateIngredient(i, 'isServingComponent', $event)"
-                  pTooltip="סמן אם המוצר הוא חלק מהגשת המנה ולא מרכיב גלם">
-                </p-checkbox>
               </div>
 
               <!-- Missing unit conversion -->
@@ -558,7 +548,7 @@
         <p-tabpanel value="4">
           <div class="calculation-admin" *ngIf="editingDish.id; else saveDishFirst">
             <h3>כלי הגשה למנה</h3>
-            <p class="serving-intro">באילו כלים מגישים את המנה. בהגשה אישית יוצא כלי לכל מקום ערוך, ובהגשה מרכזית כלי לכל שולחן.
+            <p class="serving-intro">באילו כלים מגישים את המנה. בהגשה אישית יוצא כלי לכל סועד, ובהגשה מרכזית כלי לכל שולחן.
               <a routerLink="/tools" [queryParams]="{ tab: 'templates' }" class="settings-link">ניהול הערכות במסך כלים</a></p>
             <app-undo-bar #servingUndo></app-undo-bar>
 
@@ -591,33 +581,17 @@
               <div class="serving-own" *ngIf="isOwnMode(mode)">
                 <div class="serving-own-kind" *ngFor="let set of ownSets(mode)">
                   <strong>{{ set.dishware_type === 'real' ? 'כלים אמיתיים' : 'חד פעמי' }}</strong>
-                  <div class="calculation-admin-row" *ngFor="let item of set.items; let itemIndex = index">
-                    <p-select [options]="toolOptionsFor(set.dishware_type)" optionLabel="label" optionValue="value"
-                      [(ngModel)]="item.tool_id" (ngModelChange)="autosaveOwnSet(set)" [filter]="true" filterBy="label"
-                      placeholder="בחירת כלי מהמלאי" emptyFilterMessage="לא נמצא כלי" appendTo="body" styleClass="tool-picker"></p-select>
-                    <ng-container *ngIf="isAdvancedSet(set)">
-                      <input type="number" min="0" [(ngModel)]="item.quantity" (change)="autosaveOwnSet(set)" aria-label="כמות">
-                      <select [(ngModel)]="item.quantity_basis" (change)="autosaveOwnSet(set)" aria-label="בסיס כמות">
-                        <option *ngFor="let basis of quantityBasisOptions" [value]="basis.value">{{ basis.label }}</option>
-                      </select>
-                    </ng-container>
-                    <button type="button" class="link-btn" (click)="removeOwnItem(set, itemIndex)">הסרה</button>
-                  </div>
-                  <button type="button" class="link-btn" (click)="addDishServingSetItem(set)">+ הוספת כלי</button>
+                  <app-table-setting-rows [items]="set.items" [group]="set.dishware_type === 'real' ? 'real' : 'disposable'" [mode]="mode" [tools]="apiTools"
+                    (changed)="autosaveOwnSet(set)" (removed)="offerUndoRemove(set, $event)"></app-table-setting-rows>
                 </div>
-                <label class="advanced-toggle"><input type="checkbox" [ngModel]="isAdvancedMode(mode)" (ngModelChange)="toggleAdvancedMode(mode)"> מתקדם (כמות חריגה)</label>
               </div>
             </div>
 
-            <details class="serving-advanced" [open]="advancedSets.length > 0">
-              <summary>מתקדם: אריזה למגשים והגדרות ישנות</summary>
-              <div class="tab-header-actions">
-                <p-button label="הוסף סט אריזה" icon="pi pi-plus" [outlined]="true" (onClick)="addDishServingSet('packaging')"></p-button>
-              </div>
-              <div class="calculation-admin-card" *ngFor="let set of advancedSets">
+            <details class="serving-advanced" *ngIf="oldServingSets.length" open>
+              <summary>כלים שהוגדרו למנה בעבר</summary>
+              <div class="calculation-admin-card" *ngFor="let set of oldServingSets">
                 <div class="calculation-admin-row">
                   <input pInputText [(ngModel)]="set.name" placeholder="שם האפשרות (לא חובה)">
-                  <select [(ngModel)]="set.set_type"><option value="serving">כלי הגשה</option><option value="packaging">אריזה</option></select>
                   <label><input type="checkbox" [(ngModel)]="set.is_default"> ברירת מחדל</label>
                 </div>
                 <div class="calculation-admin-row" *ngFor="let item of set.items; let itemIndex = index">
@@ -628,7 +602,7 @@
                   <input type="number" min="0" [(ngModel)]="item.quantity" aria-label="כמות">
                   <select [(ngModel)]="item.quantity_basis" aria-label="בסיס כמות">
                     <option *ngFor="let basis of quantityBasisOptions" [value]="basis.value">{{ basis.label }}</option>
-                    <option value="table">לשולחן (הגדרה ישנה)</option><option value="tray">למגש</option>
+                    <option value="table">לשולחן (הגדרה ישנה)</option>
                   </select>
                   <button type="button" (click)="set.items.splice(itemIndex, 1)">הסר כלי</button>
                 </div>

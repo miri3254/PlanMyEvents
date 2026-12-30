@@ -2,6 +2,7 @@ import { EventTableSettingComponent } from '../../shared/table-settings/event-ta
 import { EquipmentListComponent } from '../../shared/equipment-list/equipment-list.component';
 import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
+import { DeleteAllComponent } from '../../shared/delete-all/delete-all.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
@@ -125,11 +126,9 @@ function mapApiEventToEvent(apiEvent: ApiEvent): Event {
     address: apiEvent.address,
     city: apiEvent.city,
     isRealDishes: apiEvent.is_real_dishes,
-    isMorningSplit: apiEvent.is_morning_split,
     stockDeductedAt: apiEvent.stock_deducted_at ?? null,
     stockDifference: apiEvent.stock_difference || [],
     source: apiEvent,
-    splitExtraCharge: apiEvent.split_extra_charge,
     // Pricing fields
     basePricePerGuest: apiEvent.base_price_per_guest,
     realDishesExtraPerGuest: apiEvent.real_dishes_extra_per_guest ?? 0,
@@ -313,7 +312,7 @@ interface CalendarRange {
   selector: 'app-events',
   standalone: true,
   imports: [
-    ExcelImportComponent,
+    ExcelImportComponent, DeleteAllComponent,
     EquipmentListComponent,
     EventTableSettingComponent,
     RouterLink,
@@ -1077,6 +1076,7 @@ export class EventsComponent implements OnInit, OnDestroy {
   }
 
   private prepareCalculationSummary(summary: EventCalculationSummary): void {
+    this.calculationSummary = summary; // the amounts of the kinds of rolls are read from it below
     this.normalizeTableclothSplit(summary.settings);
     if (summary.settings) {
       summary.settings.drink_types ??= {};
@@ -1086,7 +1086,6 @@ export class EventsComponent implements OnInit, OnDestroy {
       summary.settings.roll_splits.forEach(split => this.normalizeRollSplit(split));
       this.syncAllRollSplitQuantities(summary.settings.roll_splits);
     }
-    this.calculationSummary = summary;
     this.extraProducts = (summary.settings?.extra_products || []).map(row => ({ ...row }));
     this.installmentOptions = Array.from({ length: Math.max(1, summary.max_installments || 1) }, (_, i) => i + 1);
     this.manualCalculationTools = summary.tool_requirements
@@ -1157,11 +1156,9 @@ export class EventsComponent implements OnInit, OnDestroy {
   }
 
   getRollTotal(): number {
-    const calculatedTotal = this.calculationSummary?.product_requirements
-      ?.filter(row => row.source_type === 'rolls')
-      .reduce((sum, row) => sum + Number(row.quantity || 0), 0) || 0;
-
-    return calculatedTotal;
+    // The amount of the menu; the kinds chosen in the event may add up to more than it.
+    const rows = this.calculationSummary?.product_requirements?.filter(row => row.source_type === 'rolls') || [];
+    return Number(rows[0]?.details?.['total'] ?? rows.reduce((sum, row) => sum + Number(row.quantity || 0), 0));
   }
 
   getRollFormula(): string {
@@ -1173,12 +1170,13 @@ export class EventsComponent implements OnInit, OnDestroy {
       ?.reduce((sum, split) => sum + Number(split.quantity || 0), 0) || 0;
   }
 
-  getRollSplitRemaining(): number {
-    return this.getRollTotal() - this.getRollSplitQuantityTotal();
+  getRollPercentTotal(): number {
+    return this.roundRollPercent((this.calculationSummary?.settings?.roll_splits || []).reduce((sum, split) => sum + Number(split.percent || 0), 0));
   }
 
   hasInvalidRollSplits(): boolean {
     const splits = this.calculationSummary?.settings?.roll_splits || [];
+    if (splits.length && this.getRollPercentTotal() < 100) return true;
     return splits.some(split => {
       const source = split.source || (split.product_id ? 'product' : 'manual');
       if (source === 'product') {
@@ -1515,7 +1513,7 @@ export class EventsComponent implements OnInit, OnDestroy {
     if (!form) return [];
     const missing: string[] = [];
     if (!form.name?.trim()) missing.push('שם משפחה');
-    if (!form.eventCategory?.trim()) missing.push('קטגוריית אירוע');
+    if (!form.eventCategory?.trim()) missing.push('סוג השמחה');
     if (!form.eventDate || !form.hebrewParts?.day) missing.push('תאריך');
     if (!form.menuType) missing.push('תפריט');
     if (!(form.guestCount > 0)) missing.push('מספר אורחים');
@@ -1524,11 +1522,12 @@ export class EventsComponent implements OnInit, OnDestroy {
 
   fieldInvalid(field: 'name' | 'category' | 'date' | 'menu' | 'guests'): boolean {
     if (!this.eventFormShowErrors) return false;
-    const labels = { name: 'שם משפחה', category: 'קטגוריית אירוע', date: 'תאריך', menu: 'תפריט', guests: 'מספר אורחים' };
+    const labels = { name: 'שם משפחה', category: 'סוג השמחה', date: 'תאריך', menu: 'תפריט', guests: 'מספר אורחים' };
     return this.missingRequiredFields().includes(labels[field]);
   }
 
   private resetEventFormUiState(): void {
+    this.eventMenuCategory = this.menuCategoryOf(this.eventForm?.menuType)?.category_key ?? null;
     this.lastAutoSeating = null;
     this.applySeatingDefaults();
     this.eventFormTab = 'basic';
@@ -2738,12 +2737,13 @@ export class EventsComponent implements OnInit, OnDestroy {
   // ── another meal of the same event (user 2026-12-09: e.g. ליל שבת + שבת יום) ──
   mealDialogVisible = false;
   mealSaving = false;
-  mealForm: { menuType: string | null; guestCount: number | null; date: string; time: string } =
-    { menuType: null, guestCount: null, date: '', time: '' };
+  mealForm: { category: string | null; menuType: string | null; guestCount: number | null; date: string; time: string } =
+    { category: null, menuType: null, guestCount: null, date: '', time: '' };
 
   openMealDialog(event: Event): void {
     const day = event.date ? new Date(event.date) : new Date();
     this.mealForm = {
+      category: null,
       menuType: null,
       guestCount: event.guestCount || null,
       date: `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`,
@@ -2781,11 +2781,38 @@ export class EventsComponent implements OnInit, OnDestroy {
   }
 
   get menuTemplateSelectItems(): { label: string; value: string; template: MenuTemplate }[] {
-    return this.menuTemplates.map(t => ({
-      label: t.name,
-      value: t.name,
-      template: t
-    }));
+    return this.menuItemsOf(this.eventMenuCategory);
+  }
+
+  // ── category first, then a menu of that category (user 2026-12-30) ──
+  eventMenuCategory: string | null = null;
+
+  menuItemsOf(category: string | null): { label: string; value: string; template: MenuTemplate }[] {
+    return this.menuTemplates.filter(t => !category || t.category_key === category).map(t => ({ label: t.name, value: t.name, template: t }));
+  }
+
+  get menuCategoryOptions(): { label: string; value: string }[] {
+    return [...new Map(this.menuTemplates.map(t => [t.category_key || '', t.category_name || ''])).entries()]
+      .map(([value, label]) => ({ value, label }));
+  }
+
+  menuCategoryOf(menuType: string | null | undefined): MenuTemplate | undefined {
+    return this.menuTemplates.find(t => t.name === menuType);
+  }
+
+  /** A menu of another category is not kept; a category with one menu chooses it. */
+  onMenuCategoryChange(category: string | null): void {
+    this.eventMenuCategory = category;
+    const menus = this.menuItemsOf(category);
+    if (menus.some(menu => menu.value === this.eventForm.menuType)) return;
+    this.eventForm.menuType = menus.length === 1 ? menus[0].value : '';
+    this.onMenuChange();
+  }
+
+  onMealCategoryChange(category: string | null): void {
+    this.mealForm.category = category;
+    const menus = this.menuItemsOf(category);
+    if (!menus.some(menu => menu.value === this.mealForm.menuType)) this.mealForm.menuType = menus.length === 1 ? menus[0].value : null;
   }
 
   loadMenuTemplates(): void {
@@ -2795,6 +2822,7 @@ export class EventsComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (templates: MenuTemplate[]) => {
           this.menuTemplates = templates;
+          this.eventMenuCategory ??= this.menuCategoryOf(this.eventForm?.menuType)?.category_key ?? null;
           this.loadingMenuTemplates = false;
         },
         error: () => {

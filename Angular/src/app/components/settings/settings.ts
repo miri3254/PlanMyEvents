@@ -1,14 +1,15 @@
-import { Component, OnDestroy, OnInit, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, ViewChild, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Observable, Subject, firstValueFrom, from } from 'rxjs';
+import { Observable, Subject, firstValueFrom, from, of } from 'rxjs';
 import { take, takeUntil } from 'rxjs/operators';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { SelectModule } from 'primeng/select';
 import { ToastModule } from 'primeng/toast';
-import { MessageService } from 'primeng/api';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { ConfirmationService, MessageService } from 'primeng/api';
 import { TooltipModule } from 'primeng/tooltip';
 import { ThemeService, Theme } from '../../core/services/theme.service';
 import { UnitConversionService, UnitConversionCreate } from '../../core/services/unit-conversion.service';
@@ -22,11 +23,10 @@ import { InstructionTextComponent } from '../../shared/instruction-text/instruct
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CalculationSettingsComponent, CalculationTab, CALCULATION_TABS } from '../../shared/calculation-settings/calculation-settings.component';
 import { DessertSettingsComponent } from '../../shared/dessert-settings/dessert-settings.component';
+import { DeleteAllComponent } from '../../shared/delete-all/delete-all.component';
 import { ExcelSettingsComponent } from '../../shared/excel-import/excel-settings.component';
-import { ServingTemplatesComponent } from '../../shared/serving-templates/serving-templates.component';
-import { TableSettingsEditorComponent } from '../../shared/table-settings/table-settings-editor.component';
 
-type OtherSection = 'desserts' | 'kits' | 'table-setting' | 'dish-types' | 'units' | 'waiter' | 'delivery' | 'excel';
+type OtherSection = 'desserts' | 'units' | 'waiter' | 'delivery' | 'excel';
 type SettingsSectionKey = CalculationTab | OtherSection;
 type TextGroup = 'driver' | 'waiter';
 interface SettingsSection {
@@ -47,13 +47,14 @@ interface SettingsGroup { label: string; sections: SettingsSection[]; }
     InputNumberModule,
     SelectModule,
     ToastModule,
+    ConfirmDialogModule,
     TooltipModule,
     InstructionTextComponent, RouterLink, DessertSettingsComponent, CalculationSettingsComponent,
-    ExcelSettingsComponent, ServingTemplatesComponent, TableSettingsEditorComponent
+    ExcelSettingsComponent, DeleteAllComponent
   ],
   templateUrl: './settings.html',
   styleUrls: ['./settings.scss'],
-  providers: [MessageService],
+  providers: [MessageService, ConfirmationService],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class SettingsComponent implements OnInit, OnDestroy {
@@ -61,14 +62,14 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   readonly groups: SettingsGroup[] = [
     { label: 'חישובים לאירוע', sections: [
+      { key: 'categories', label: 'קטגוריות התפריטים', icon: 'pi pi-tags', hint: 'שבת, שולחן מתוק, אירוע רגיל ומגשים, ואיזה תפריט שייך לכל קטגוריה',
+        topics: ['קטגוריות של תפריטים', 'הוספת קטגוריה', 'קטגוריה לתפריט חדש'] },
       { key: 'waiters', label: 'שולחנות ומלצרים', icon: 'pi pi-users', hint: 'כמה סועדים בשולחן וכמה מלצרים באירוע',
         topics: ['סועדים לשולחן', 'מקומות ערוכים בשולחן מתוק', 'מספר מלצרים', 'מלצרים בשבת'] },
       { key: 'portions', label: 'מנות לאדם', icon: 'pi pi-user-plus', hint: 'כמה מנות יוצאות לכל אדם בשולחן מתוק ובמגשים',
         topics: ['מנות לאדם בשולחן מתוק', 'מנות לאדם בתפריט מגשים'] },
       { key: 'drinks', label: 'שתייה, לחמניות ומפות', icon: 'pi pi-shopping-bag', hint: 'כמה סועדים מספיק להם בקבוק, וכמה לחמניות, מפות ומציות יוצאות',
         topics: ['שתייה, בקבוק לכמה סועדים', 'לחמניות לסועד', 'מפות', 'ספייר למפות', 'מפות באירוע מגשים', 'מציות', 'הכפלה בשבת'] },
-      { key: 'sweet', label: 'שולחן מתוק', icon: 'pi pi-heart', hint: 'כמה יחידות מכינים מכל סוג מנה',
-        topics: ['יחידה לכל כמה סועדים', `פשטידות, בלינצ'ס, קוגל וסיגרים`] },
       { key: 'garnish', label: 'תוספות, סלטים ובשר', icon: 'pi pi-list', hint: 'כמה מכינים מכל תוספת, רוטב, סלט ובשר',
         topics: ['תוספות ורטבים', 'סלטים חיים', 'סלט לשליחה', 'בשר, רולדה וחזה עוף'] },
       { key: 'desserts', label: 'קינוחים', icon: 'pi pi-star', hint: 'רשימת הקינוחים, סטים ואחוזים, ומה הלקוח משלם',
@@ -80,17 +81,9 @@ export class SettingsComponent implements OnInit, OnDestroy {
       { key: 'prices', label: 'מחירים ועמלות', icon: 'pi pi-credit-card', hint: 'תוספת עריכה בתשלום ועמלת אשראי',
         topics: ['תוספת עריכה במגשים', 'עריכה מלאה בשולחן מתוק', 'עמלת אשראי', 'מע"מ', 'תשלומים'] },
     ] },
-    { label: 'כלים', sections: [
-      { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-clone', hint: 'סט הכלים של כל סועד, ואיזה סט יוצא בכל סוג תפריט',
-        topics: ['סט עריכה', 'ברירת מחדל לשולחן מתוק ולשבת', 'כלים אמיתיים וחד פעמי', 'ספייר למגשים'] },
-      { key: 'kits', label: 'ערכות הגשה', icon: 'pi pi-th-large', hint: 'הכלים שבהם מגישים את המנות',
-        topics: ['כלי הגשה למנה', 'הגשה מרכזית והגשה אישית'] },
-      { key: 'dish-types', label: 'סוגי מנות', icon: 'pi pi-sliders-h', hint: 'רשימת סוגי המנות, וערכת ההגשה שכל סוג מקבל',
-        topics: ['רשימת סוגי המנות', 'ערכה לכל סוג מנה'] },
-    ] },
     { label: 'אירועים ומלאי', sections: [
-      { key: 'events', label: 'אירועים', icon: 'pi pi-calendar', hint: 'קטגוריות אירועים ואזהרות',
-        topics: ['קטגוריות אירועים', 'אזהרה על מספר אורחים חריג', 'אזהרה על שינוי מספר הסועדים'] },
+      { key: 'events', label: 'אירועים', icon: 'pi pi-calendar', hint: 'סוגי השמחות ואזהרות',
+        topics: ['סוגי השמחות', 'אזהרה על מספר אורחים חריג', 'אזהרה על שינוי מספר הסועדים'] },
       { key: 'stock', label: 'מלאי וקניות', icon: 'pi pi-box', hint: 'מתי המלאי יורד, אזהרה על כמות חריגה, קטגוריות ורזרבה',
         topics: ['מתי יורד המלאי', 'אזהרה על מלאי חריג', 'קטגוריות מוצרים', 'רזרבה ברשימת הקניות'] },
       { key: 'units', label: 'יחידות מידה', icon: 'pi pi-calculator', hint: 'יחידות תפוקה למנות והמרות בין יחידות',
@@ -103,8 +96,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
         topics: ['הערות משלוח', 'הוראות למוביל', 'פריטים שחוזרים לקייטרינג'] },
     ] },
     { label: 'מערכת', sections: [
-      { key: 'display', label: 'תצוגה וגיבוי', icon: 'pi pi-palette', hint: 'מצב בהיר או כהה, מסך הבית וגיבויים',
-        topics: ['מצב כהה', 'אירועים קרובים במסך הבית', 'גרף ההכנסות', 'כמה גיבויים לשמור'] },
+      { key: 'display', label: 'תצוגה וגיבוי', icon: 'pi pi-palette', hint: 'מצב בהיר או כהה, מסך הבית, גיבויים ומחיקת כל המידע',
+        topics: ['מצב כהה', 'אירועים קרובים במסך הבית', 'גרף ההכנסות', 'כמה גיבויים לשמור', 'מחיקת כל המידע'] },
       { key: 'excel', label: 'ייבוא מאקסל', icon: 'pi pi-file-excel', hint: 'הורדת תבניות מוכנות והעלאת נתונים מאקסל, לכל נושא או לכל המערכת יחד',
         topics: ['תבניות אקסל', 'העלאת נתונים'] },
     ] },
@@ -119,7 +112,10 @@ export class SettingsComponent implements OnInit, OnDestroy {
   unsavedTabs: CalculationTab[] = [];
   search = '';
   /** Links from other screens, and names from before the page was split (2026-12-28). */
-  private readonly oldNames: Record<string, SettingsSectionKey> = { calculations: 'waiters', tools: 'kits' };
+  private readonly oldNames: Record<string, SettingsSectionKey> = { calculations: 'waiters' };
+  /** Subjects that are only in the Tools page since 2026-12-30; an old link opens the tab there. */
+  private readonly movedToTools: Record<string, string> = {
+    tools: 'templates', kits: 'templates', 'table-setting': 'table-setting', 'dish-types': 'defaults' };
 
   /** The menu: everything, or what fits the search with the topics that fit. */
   visibleGroups: { label: string; sections: { section: SettingsSection; found: string[] }[] }[] = [];
@@ -137,6 +133,45 @@ export class SettingsComponent implements OnInit, OnDestroy {
   setUnsaved(tabs: CalculationTab[]): void {
     this.unsavedTabs = tabs;
     this.cdr.markForCheck();
+  }
+
+  @ViewChild(DessertSettingsComponent) desserts?: DessertSettingsComponent;
+
+  /** The subjects with changes that wait for a save button. */
+  private everythingDeleted = false;
+
+  unsavedSubjects(): string[] {
+    if (this.everythingDeleted) return []; // drafts of data that is gone
+    const keys = new Set<SettingsSectionKey>(this.unsavedTabs);
+    if (this.desserts?.dirty) keys.add('desserts');
+    if (this.stockTimingChanged) keys.add('stock');
+    if (this.driverTextSections['waiter'].some(text => this.isDriverTextDirty(text))) keys.add('waiter');
+    if (this.driverTextSections['driver'].some(text => this.isDriverTextDirty(text))) keys.add('delivery');
+    return this.sections.filter(section => keys.has(section.key)).map(section => section.label);
+  }
+
+  /** Moving to another page: asks before throwing away unsaved changes; answers true at once when there are none. */
+  confirmLeave(): Observable<boolean> {
+    const subjects = this.unsavedSubjects();
+    if (!subjects.length) return of(true);
+    return new Observable<boolean>(observer => {
+      const answer = (leave: boolean) => { observer.next(leave); observer.complete(); };
+      this.confirmationService.confirm({
+        header: 'שינויים שלא נשמרו',
+        message: `יש שינויים שלא נשמרו: ${subjects.join(' · ')}. לצאת בלי לשמור?`,
+        icon: 'pi pi-exclamation-triangle',
+        acceptLabel: 'יציאה בלי שמירה',
+        rejectLabel: 'חזרה להגדרות',
+        accept: () => answer(true),
+        reject: () => answer(false),
+      });
+    });
+  }
+
+  /** Refresh or closing the browser tab: the browser shows its own question. */
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.unsavedSubjects().length) event.preventDefault();
   }
 
   isDarkMode = false;
@@ -170,7 +205,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef,
     private saveCheckService: ApiSaveCheckService,
     private route: ActivatedRoute,
-    private router: Router
+    private router: Router,
+    private confirmationService: ConfirmationService
   ) {
     this.isDarkMode = this.themeService.getCurrentTheme() === 'dark';
   }
@@ -372,6 +408,16 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.saveDeliveryNotes(this.deliveryNotes.filter((_, i) => i !== index));
   }
 
+  /** Everything was deleted: the page starts again, so no list or draft of before the deletion stays anywhere. */
+  reloadAfterDelete(): void {
+    this.everythingDeleted = true;
+    this.restartPage();
+  }
+
+  protected restartPage(): void {
+    window.location.reload();
+  }
+
   /** An import may change any setting: the other sections are built again when they are opened. */
   reloadAfterImport(): void {
     this.opened = { excel: true };
@@ -395,6 +441,11 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.filterSections();
     // The event screen links to /settings#desserts
     this.route.fragment.pipe(takeUntil(this.destroy$)).subscribe(fragment => {
+      const toolsTab = this.movedToTools[fragment || ''];
+      if (toolsTab) {
+        this.router.navigate(['/tools'], { queryParams: { tab: toolsTab }, replaceUrl: true });
+        return;
+      }
       const found = this.sections.find(s => s.key === (this.oldNames[fragment || ''] || fragment));
       if (found || !fragment) this.show(found?.key || this.section);
     });
@@ -413,8 +464,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
       hint: 'מודפסים בדף החזור, והמוביל מסמן מה חזר.' },
     { key: 'product_categories', group: 'stock', title: 'קטגוריות מוצרים', item: 'קטגוריה',
       hint: 'רשימת הקניות מחולקת לפי הקטגוריות, בסדר שמופיע כאן. שינוי שם משנה אותו גם במוצרים. קטגוריה שיש בה מוצרים לא נמחקת.' },
-    { key: 'dish_types', group: 'dish-types', title: 'רשימת סוגי המנות', item: 'סוג מנה',
-      hint: 'הסוגים שבוחרים בכרטיס המנה. שינוי שם משנה אותו גם במנות. סוג שיש בו מנות לא נמחק.' },
     { key: 'event_summary_questions', group: 'waiter', title: 'שאלות בדף סיכום האירוע', item: 'שאלה',
       hint: 'השאלות שעונים עליהן אחרי האירוע, עם שורה לכתיבת התשובה.' },
   ];
@@ -456,16 +505,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
   }
 
   driverTexts: Record<string, string[]> = {};
-  /** The kits by dish type are read again after the list of types changes. */
-  dishTypeDefaultsShown = true;
-
-  private linesChanged(key: string): void {
-    if (key !== 'dish_types') return;
-    this.dishTypeDefaultsShown = false;
-    this.cdr.markForCheck();
-    setTimeout(() => { this.dishTypeDefaultsShown = true; this.cdr.markForCheck(); });
-  }
-
   newDriverLine: Record<string, string> = {};
 
   private applyDriverTexts(data: Record<string, string[] | undefined>): void {
@@ -484,7 +523,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     const value = (this.newDriverLine[key] || '').trim();
     if (!value) return;
     this.changeList(() => this.apiLookupService.addLookupValue(key, value)).subscribe({
-      next: () => { this.newDriverLine[key] = ''; this.reloadDriverTexts(); this.linesChanged(key); },
+      next: () => { this.newDriverLine[key] = ''; this.reloadDriverTexts(); },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן להוסיף (אולי השורה כבר קיימת).')
     });
   }
@@ -493,7 +532,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     const value = (this.driverTexts[key]?.[index] || '').trim();
     if (!value) { this.reloadDriverTexts(); return; }
     this.changeList(() => this.apiLookupService.updateLookupValue(key, index, value)).subscribe({
-      next: () => { this.notify('success', 'נשמר', 'השורה עודכנה.'); this.linesChanged(key); },
+      next: () => { this.notify('success', 'נשמר', 'השורה עודכנה.'); },
       error: err => { this.notify('error', 'לא עודכן', this.reason(err)); this.reloadDriverTexts(); }
     });
   }
@@ -504,7 +543,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   deleteDriverLine(key: string, index: number): void {
     this.changeList(() => this.apiLookupService.deleteLookupValue(key, index)).subscribe({
-      next: () => { this.reloadDriverTexts(); this.linesChanged(key); },
+      next: () => { this.reloadDriverTexts(); },
       error: err => this.notify('error', 'לא נמחק', this.reason(err))
     });
   }
@@ -557,7 +596,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.loadingEventCategories = false;
-        this.notify('error', 'שגיאה', 'לא ניתן לטעון את קטגוריות האירועים.');
+        this.notify('error', 'שגיאה', 'לא ניתן לטעון את סוגי השמחות.');
         this.cdr.markForCheck();
       }
     });
@@ -578,7 +617,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.changeList(() => this.apiLookupService.addLookupValue('event_categories', value)).subscribe({
       next: () => {
         this.newEventCategory = '';
-        this.notify('success', 'נוסף בהצלחה', 'קטגוריית האירוע נוספה.');
+        this.notify('success', 'נוסף בהצלחה', 'סוג השמחה נוסף.');
         this.reloadEventCategories();
       },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן להוסיף את הקטגוריה.')
@@ -593,7 +632,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     }
     this.changeList(() => this.apiLookupService.updateLookupValue('event_categories', index, value)).subscribe({
       next: () => {
-        this.notify('success', 'נשמר', 'קטגוריית האירוע עודכנה.');
+        this.notify('success', 'נשמר', 'סוג השמחה עודכן.');
       },
       error: () => {
         this.notify('error', 'שגיאה', 'לא ניתן לעדכן את הקטגוריה.');

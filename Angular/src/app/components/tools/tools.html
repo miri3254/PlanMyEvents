@@ -43,6 +43,7 @@
                   tooltipPosition="bottom">
               </p-button>
               <app-excel-import group="tools" title="כלים" (imported)="loadTools()"></app-excel-import>
+              <app-delete-all kind="tools" title="הכלים" (deleted)="loadTools()"></app-delete-all>
           </ng-container>
           <ng-template #stockCountActions>
               <p-button
@@ -71,6 +72,8 @@
         </div>
         <div class="header-actions" *ngIf="activeTab !== 'inventory'">
           <app-excel-import group="table_settings" title="סטים של עריכה והגשה" (imported)="reloadTab()"></app-excel-import>
+          <app-delete-all *ngIf="activeTab === 'templates'" kind="serving_templates" title="ערכות ההגשה" (deleted)="reloadTab()"></app-delete-all>
+          <app-delete-all *ngIf="activeTab === 'table-setting'" kind="table_settings" title="הסטים לסועד" (deleted)="reloadTab()"></app-delete-all>
         </div>
       </div>
     </div>
@@ -161,7 +164,10 @@
 
   <div class="tools-tab-panel" *ngIf="activeTab === 'templates'"><app-serving-templates section="templates"></app-serving-templates></div>
   <div class="tools-tab-panel" *ngIf="activeTab === 'table-setting'"><app-table-settings-editor></app-table-settings-editor></div>
-  <div class="tools-tab-panel" *ngIf="activeTab === 'defaults'"><app-serving-templates section="defaults"></app-serving-templates></div>
+  <div class="tools-tab-panel" *ngIf="activeTab === 'defaults'">
+    <app-dish-types-list (changed)="reloadDishTypeKits()"></app-dish-types-list>
+    <app-serving-templates *ngIf="dishTypeKitsShown" section="defaults"></app-serving-templates>
+  </div>
 
   <!-- תצוגת טבלה -->
     <ng-container *ngIf="activeTab === 'inventory'">
@@ -458,17 +464,6 @@
                         </div>
                     </div>
                 </div>
-            </div>
-        </div>
-
-        <!-- איחוד כלי כפול (2026-12-09): אותו כלי רשום פעמיים מפצל את המלאי -->
-        <div class="merge-box" *ngIf="tool.id">
-            <div class="merge-title"><i class="pi pi-clone"></i> הכלי הזה רשום פעמיים?</div>
-            <p class="merge-hint">בוחרים את הכלי שנשאר. המלאי של שניהם מתחבר, הוא מחליף את הכלי הזה בכל המנות והאירועים, והכלי הזה נמחק.</p>
-            <div class="merge-row">
-                <p-select [options]="mergeOptions()" optionLabel="label" optionValue="value" [(ngModel)]="mergeTargetId"
-                    [filter]="true" filterBy="label" [showClear]="true" placeholder="הכלי שנשאר" appendTo="body" styleClass="merge-select"></p-select>
-                <p-button label="איחוד" icon="pi pi-clone" severity="warn" size="small" [disabled]="!mergeTargetId" [loading]="merging" (onClick)="mergeTool()"></p-button>
             </div>
         </div>
 

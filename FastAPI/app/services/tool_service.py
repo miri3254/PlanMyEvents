@@ -11,8 +11,6 @@ from app.repositories.audit_repo import AuditRepository
 from app.models.tool import Tool
 from app.core.enums import AuditAction
 from app.schemas.tool import ToolCreate, ToolUpdate, ToolResponse
-from app.services.table_setting_service import TableSettingService
-from app.services.calculation_config import CalculationConfigService
 from app.services.usage_service import UsageService, bulk_delete_message, ensure_unused
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
@@ -76,104 +74,11 @@ class ToolService:
 
     def delete_tool(self, tool_id: int) -> dict:
         tool = self._get_or_404(tool_id)
-        ensure_unused(tool.name, UsageService(self.db).tool(tool_id), "להחליף אותו שם קודם, או לאחד אותו עם כלי אחר.")
+        ensure_unused(tool.name, UsageService(self.db).tool(tool_id), "להחליף אותו שם קודם.")
         self.repo.soft_delete(tool)
         self.audit.log("tool", tool_id, AuditAction.DELETED.value)
         self.db.commit()
         return {"success": True, "message": "הכלי נמחק בהצלחה"}
-
-    # ── MERGE (user 2026-12-09: one physical item listed twice splits the stock) ──
-
-    def merge_into(self, source_id: int, target_id: int) -> dict:
-        """Fold a duplicate tool into the one that stays: its stock is added, every kit, dish, menu
-        table setting, event row and reservation that used it now uses the kept tool, and the duplicate
-        is deleted (soft). Approved events keep their frozen amounts; only the tool they point at changes."""
-        from app.models.calculation import (DishServingSetItem, EventCalculationSettings, EventManualToolRow,
-                                            ServingTemplateItem, ToolReservation)
-        from app.models.dish import ServingDish
-
-        if source_id == target_id:
-            raise AppException(422, "יש לבחור כלי אחר לאיחוד")
-        source, target = self._get_or_404(source_id), self._get_or_404(target_id)
-        if source.sub_category and target.sub_category and source.sub_category != target.sub_category:
-            raise AppException(422, "אפשר לאחד רק כלים מאותו סוג (חד פעמי עם חד פעמי, אמיתי עם אמיתי)")
-
-        target.quantity_in_stock = (target.quantity_in_stock or 0) + (source.quantity_in_stock or 0)
-        if not target.price_per_unit and source.price_per_unit:
-            target.price_per_unit = source.price_per_unit
-            target.package_price = source.package_price
-            target.package_quantity = source.package_quantity
-        for field in ("brand", "color", "size", "description"):
-            if not getattr(target, field) and getattr(source, field):
-                setattr(target, field, getattr(source, field))
-
-        moved = 0
-        for model in (DishServingSetItem, EventManualToolRow, ToolReservation, ServingDish, ServingTemplateItem):
-            moved += self.db.query(model).filter(model.tool_id == source_id).update(
-                {model.tool_id: target_id}, synchronize_session=False)
-        moved += self.db.query(EventCalculationSettings).filter(EventCalculationSettings.tablecloth_tool_id == source_id).update(
-            {EventCalculationSettings.tablecloth_tool_id: target_id}, synchronize_session=False)
-
-        # A kit that now lists the kept tool twice for the same dishware keeps one row.
-        seen = set()
-        for item in self.db.query(ServingTemplateItem).filter(ServingTemplateItem.tool_id == target_id).order_by(ServingTemplateItem.id):
-            key = (item.template_id, item.dishware_type)
-            if key in seen:
-                self.db.delete(item)
-            seen.add(key)
-
-        def repoint(rows, keys):
-            changed = False
-            for row in rows or []:
-                for key in keys:
-                    if isinstance(row, dict) and row.get(key) == source_id:
-                        row[key] = target_id
-                        changed = True
-            return changed
-
-        moved += TableSettingService(self.db).repoint_tool(source_id, target_id)
-        moved += CalculationConfigService(self.db).repoint_tool(source_id, target_id)
-        for settings in self.db.query(EventCalculationSettings).filter(EventCalculationSettings.event_tool_set_items.isnot(None)):
-            items = [dict(row) for row in settings.event_tool_set_items or []]
-            if repoint(items, ("tool_id",)):
-                settings.event_tool_set_items = items
-                moved += 1
-
-        self._repoint_events(source_id, target_id)
-        self.repo.soft_delete(source)
-        self.audit.log("tool", source_id, AuditAction.DELETED.value)
-        self.audit.log("tool", target_id, AuditAction.UPDATED.value)
-        self.db.commit()
-        logger.info(f"כלי אוחד: {source.name} (ID={source_id}) → {target.name} (ID={target_id}), {moved} קישורים")
-        return {"success": True, "message": f'"{source.name}" אוחד לתוך "{target.name}"', "count": moved}
-
-    def _repoint_events(self, source_id: int, target_id: int) -> None:
-        """Approved events froze which tools they will take: from now on that is the kept tool, otherwise
-        its stock would never go down (and 'החזר מלאי' would return units to the deleted one)."""
-        from app.models.calculation import EventCalculationSnapshot
-        from app.models.event import Event
-
-        def moved(tools: dict | None) -> dict | None:
-            if not tools or str(source_id) not in tools:
-                return tools
-            result = {k: v for k, v in tools.items() if k != str(source_id)}
-            result[str(target_id)] = result.get(str(target_id), 0) + tools[str(source_id)]
-            return result
-
-        for event in self.db.query(Event).filter(Event.stock_plan.isnot(None)):
-            plan = dict(event.stock_plan or {})
-            if "tools" in plan:
-                plan["tools"] = moved(plan["tools"])
-            if plan.get("deducted"):
-                plan["deducted"] = {**plan["deducted"], "tools": moved(plan["deducted"].get("tools"))}
-            if plan != (event.stock_plan or {}):
-                event.stock_plan = plan
-        for snapshot in self.db.query(EventCalculationSnapshot).filter(
-                EventCalculationSnapshot.calculation_type == "tool_requirements"):
-            rows = [dict(row) for row in snapshot.payload or []]
-            if any(row.get("tool_id") == source_id for row in rows):
-                snapshot.payload = [{**row, "tool_id": target_id} if row.get("tool_id") == source_id else row for row in rows]
-        self.db.flush()
 
     # ── BULK ──────────────────────────────────────────────────────────
 

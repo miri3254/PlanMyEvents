@@ -119,22 +119,6 @@
   gap: 2px;
 }
 
-.sub-meal-divider {
-  padding: 0.5rem 0.75rem 0.25rem;
-  margin-top: 0.5rem;
-
-  &:first-child {
-    margin-top: 0;
-  }
-
-  span {
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: var(--primary);
-  }
-}
 
 .step-item {
   display: flex;
@@ -216,27 +200,6 @@
   min-height: 500px;
 }
 
-/* Sub-meal header — shown at change of sub-meal group */
-.sub-meal-header {
-  margin-bottom: 1rem;
-
-  h2 {
-    font-size: 1.4rem;
-    color: var(--primary);
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-
-    &::before {
-      content: '';
-      display: inline-block;
-      width: 4px;
-      height: 1.2em;
-      background: var(--primary);
-      border-radius: var(--radius-xs);
-    }
-  }
-}
 
 /* Category header */
 .category-header {
@@ -600,9 +563,6 @@
     padding-bottom: 0.25rem;
   }
 
-  .sub-meal-divider {
-    display: none;
-  }
 
   .step-item {
     white-space: nowrap;
