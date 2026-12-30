@@ -61,11 +61,6 @@
         <div class="cs-sentence">לחשב לכל אדם <input type="number" min="0.1" max="50" step="any" [(ngModel)]="c.portions.sweet" (ngModelChange)="changed()" aria-label="מנות לאדם בשולחן מתוק"> מנות.</div>
         <p class="cs-hint">הרגיל הוא 3 מנות לאדם: אחת ראשונה ושתיים אחרונות. מספר גדול יותר מגדיל את הכמויות של כל המנות באירוע, ומספר קטן יותר מקטין אותן.</p>
       </section>
-      <section class="cs-card">
-        <h3>תפריט מגשים</h3>
-        <div class="cs-sentence">לחשב לכל אדם <input type="number" min="0" max="50" step="any" [(ngModel)]="c.portions.tray" (ngModelChange)="changed()" aria-label="מנות לאדם בתפריט מגשים"> מנות. 0 אומר בלי חישוב.</div>
-        <p class="cs-hint">מנה היא יחידה אחת מתוך המגש. הכמות מתחלקת שווה בין המנות שנבחרו לאירוע, ובאירוע אפשר לבחור כמה מגשים יוצאים מכל מנה.</p>
-      </section>
       <p class="cs-hint">בכל אירוע אפשר לשנות את המספר רק לאותו אירוע, בלשונית "חישובי כמויות" או בבחירת המנות.</p>
     </ng-container>
 

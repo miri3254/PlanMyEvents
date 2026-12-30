@@ -47,7 +47,7 @@ from app.schemas.event import (
 )
 from app.utils.errors import AppException
 from app.utils.app_logging import logger
-from app.services.event_calculation_service import EventCalculationService, tray_value
+from app.services.event_calculation_service import EventCalculationService, is_tray_dish, tray_value
 from app.services.table_setting_service import TableSettingService
 from app.services.document_text_service import DocumentTextService
 from app.services.calculation_config import DEFAULTS, CalculationConfigService, number, rounded
@@ -916,6 +916,8 @@ class EventService:
             return ed.quantity or 0
         if order["product_id"]:
             return 0  # the prepared dish itself is a stock product and is taken as such, not its recipe too
+        if order.get("whole_trays"):
+            return order["quantity"]  # the recipe is of one tray
         serving = (ed.dish.serving_size if ed.dish else None) or 1
         return self._whole_units(order["quantity"], serving, self.calculations.config(event))
 
@@ -936,6 +938,9 @@ class EventService:
 
     def _warn_missing_serving_size(self, event: Event, dish: Dish) -> None:
         """Item 20: a dish without "serves how many" is counted as 1 unit per guest — say so."""
+        template = self.calculations._template(event)
+        if is_tray_dish(dish) or (template and template.is_tray_menu):
+            return  # counted by the trays that are ordered
         if not dish.serving_size:
             message = (f"למנה '{dish.name}' לא הוגדר לכמה סועדים מנה אחת מספיקה; "
                        f"הכמות חושבה כיחידה אחת לכל סועד. כדאי להשלים בכרטיס המנה.")

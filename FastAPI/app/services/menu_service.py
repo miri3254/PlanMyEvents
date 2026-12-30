@@ -88,6 +88,9 @@ class MenuService:
                             "tray_packaging": m.tray_packaging,
                             "base_price": dish.base_price,
                             "dish_client_price": dish.client_price,
+                            "dish_type": dish.dish_type,
+                            "tray_guests": dish.tray_guests,
+                            "tray_portions": dish.tray_portions,
                         })
                 categories.append({
                     "id": cat.id,
@@ -136,6 +139,9 @@ class MenuService:
                             "tray_packaging": m.tray_packaging,
                             "base_price": dish.base_price,
                             "dish_client_price": dish.client_price,
+                            "dish_type": dish.dish_type,
+                            "tray_guests": dish.tray_guests,
+                            "tray_portions": dish.tray_portions,
                         })
                 direct_categories.append({
                     "id": cat.id,
@@ -246,6 +252,9 @@ class MenuService:
                     "tray_packaging": m.tray_packaging,
                     "base_price": dish.base_price,
                     "dish_client_price": dish.client_price,
+                            "dish_type": dish.dish_type,
+                            "tray_guests": dish.tray_guests,
+                            "tray_portions": dish.tray_portions,
                     "dish_serving_size": dish.serving_size if hasattr(dish, 'serving_size') else None,
                     "dish_description": dish.description if hasattr(dish, 'description') else None,
                     "display_order": m.display_order,

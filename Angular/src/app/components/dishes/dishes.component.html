@@ -292,7 +292,19 @@
                   </p-select>
                 </div>
 
-                <div class="form-field">
+                <ng-container *ngIf="isTrayDish">
+                  <div class="form-field">
+                    <label for="trayGuests" class="field-label">לכמה סועדים מגש מספיק</label>
+                    <input pInputText id="trayGuests" [(ngModel)]="editingDish.trayGuests" maxlength="30" placeholder="למשל 12-15" class="field-input w-full" />
+                  </div>
+                  <div class="form-field">
+                    <label for="trayPortions" class="field-label">כמה מנות מגש מכיל</label>
+                    <p-inputNumber inputId="trayPortions" [(ngModel)]="editingDish.trayPortions" [min]="1" placeholder="למשל 20" styleClass="field-input w-full"></p-inputNumber>
+                    <small>מספיק למלא אחד מהשניים. באירוע כותבים רק כמה מגשים מזמינים.</small>
+                  </div>
+                </ng-container>
+
+                <div class="form-field" *ngIf="!isTrayDish">
                   <label for="servingSize" class="field-label">מספיק ל- (מספר סועדים) <i class="pi pi-question-circle field-help" [pTooltip]="'לכמה סועדים מספיקה מנה אחת (מתכון אחד). למשל 10: לאירוע של 100 סועדים מכינים 10. אם השדה ריק, מנה אחת לכל סועד.'" tooltipPosition="top" tabindex="0" aria-label="הסבר"></i></label>
                   <p-inputNumber id="servingSize" [(ngModel)]="editingDish.servingSize" [min]="0" [maxFractionDigits]="2" placeholder="לא הוגדר" styleClass="field-input w-full"></p-inputNumber>
                 </div>

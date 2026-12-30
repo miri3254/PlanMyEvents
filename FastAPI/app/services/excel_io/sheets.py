@@ -129,6 +129,8 @@ SHEETS: tuple[Sheet, ...] = (
         C("סוג המנה", "dish_type", "choice", "מנה עיקרית", choices={t: t for t in DISH_TYPES}, open_list=True),
         C("כשרות", "kosher_type", "choice", "בשרי", choices=KOSHER, hint="כשיש מתכון עם מוצרים מקושרים, הכשרות נקבעת לפיהם"),
         C("יחידה אחת מספיקה לכמה סועדים", "serving_size", "number", 1),
+        C("מגש אירוח: לכמה סועדים מספיק", "tray_guests", example="", hint="רק במנה מסוג מגש אירוח, למשל 12-15"),
+        C("מגש אירוח: כמה מנות מכיל", "tray_portions", "int", "", hint="רק במנה מסוג מגש אירוח"),
         C("כמות שיוצאת מהמתכון", "yield_quantity", "number", 2),
         C("יחידת הכמות שיוצאת", "yield_unit", example="גסטרונום"),
         C("עלות לסועד", "base_price", "number", 18, hint="מחושבת לבד כשיש מתכון מלא עם מחירים"),

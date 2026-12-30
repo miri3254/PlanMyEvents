@@ -78,6 +78,9 @@ export interface DishMenuMapping {
   // Joined fields from response
   dish_name?: string;
   dish_kosher_type?: KosherType;
+  dish_type?: string | null;
+  tray_guests?: string | null;      // מהמנה: לכמה סועדים מגש מספיק
+  tray_portions?: number | null;    // מהמנה: כמה מנות מגש מכיל
   dish_client_price?: number;
   dish_serving_size?: number;
   dish_description?: string;

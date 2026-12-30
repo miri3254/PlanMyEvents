@@ -229,7 +229,7 @@
                       <label class="dish-edit-number" *ngIf="!dishEditMap[$any(dish.id)].shares_with_id">יחידה אחת לכל כמה סועדים <input type="number" min="0" step="any" [ngModel]="guestsPerUnit(dishEditMap[$any(dish.id)].units_per_guest)" (ngModelChange)="dishEditMap[$any(dish.id)].units_per_guest = unitsPerGuest($event)" [placeholder]="cat.units_per_guest != null ? 'לפי קטגוריה' : 'לא נקבע'"><small>למשל 3: ב־120 סועדים יוצאות 40 יחידות. 0 = מקלידים את הכמות באירוע</small></label>
                     </ng-container>
                   <ng-container *ngIf="selectedMenu?.is_tray_menu">
-                    <label class="dish-edit-number">יחידות במגש <input type="number" min="0" step="1" [(ngModel)]="dishEditMap[$any(dish.id)].tray_quantity" placeholder="לפי קטגוריה"></label>
+                    <label class="dish-edit-number" *ngIf="dish.dish_type !== trayDishType">יחידות במגש <input type="number" min="0" step="1" [(ngModel)]="dishEditMap[$any(dish.id)].tray_quantity" placeholder="לפי קטגוריה"></label>
                     <label class="dish-edit-number">מחיר למגש ₪ <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].tray_price" placeholder="לפי קטגוריה"></label>
                     <label class="dish-edit-number">עלות למגש ₪ <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].tray_cost" placeholder="לפי קטגוריה"></label>
                     <label class="dish-edit-number">אריזה <input type="text" maxlength="255" [(ngModel)]="dishEditMap[$any(dish.id)].tray_packaging"></label>

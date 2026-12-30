@@ -166,7 +166,7 @@ class EventDocumentsService:
             rows.append({
                 "order": order, "category": f"{sub_meal} – {category}" if sub_meal else category,
                 "name": dish.name + (f" ({', '.join(flags)})" if flags else ""),
-                "quantity": f"{_fmt(dish_orders[ed.id]['quantity'])} יחידות" if ed.id in dish_orders else f"{_fmt(ed.quantity)} יחידות" + (f"\n(יחידה = {_fmt(serving_size)} סועדים)" if serving_size != 1 else ""),
+                "quantity": f"{_fmt(dish_orders[ed.id]['quantity'])} {'מגשים' if dish_orders[ed.id].get('whole_trays') else 'יחידות'}" if ed.id in dish_orders else f"{_fmt(ed.quantity)} יחידות" + (f"\n(יחידה = {_fmt(serving_size)} סועדים)" if serving_size != 1 else ""),
                 "mode": {"personal": "אישי", "central": "מרכזי"}.get(mode or "", ""),
                 "vessels": "\n".join(vessels), "cutlery": "\n".join(cutlery),
                 "instructions": "\n".join(p for p in [dish.serving_description, dish.waiter_notes] if p),

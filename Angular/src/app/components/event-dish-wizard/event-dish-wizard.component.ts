@@ -22,6 +22,7 @@ import { ApiToolService } from '../../services/api-tool.service';
 import { ApiDessertService } from '../../services/api-dessert.service';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiMenuService } from '../../services/api-menu.service';
+import { TRAY_DISH_TYPE } from '../../core/models/enums';
 import { ApiEvent, EventDishCreate, ApiEventDish, ApiDish, ApiTool, EventCalculationSummary, EventDessertOption, EventDessertsUpdate, OtherDrink } from '../../core/models/api.models';
 import { MenuTemplate, MenuCategory, DishMenuMapping, CategoryDishesResponse } from '../../models/menu.model';
 
@@ -161,9 +162,15 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     return this.event?.tray_selections?.find(tray => tray.dish_id === dishId)?.tray_count ?? null;
   }
 
-  /** Trays that hold the portions of all the guests; offered until a number of trays is set. */
-  suggestedTrays(dishId: number): number | null {
-    return (this.orderRow(dishId)?.details?.['suggested_trays'] as number | null) ?? null;
+  /** Ordered by the number of trays only: every dish of a tray menu, and a dish of the type "מגש אירוח" in any menu. */
+  countsTrays(dish: DishMenuMapping): boolean {
+    return this.isTrayMenu || dish.dish_type === TRAY_DISH_TYPE;
+  }
+
+  /** What one tray is, as it was filled in on the dish; else the units that were set in the menu. */
+  trayInfo(dish: DishMenuMapping, step: WizardStep): string {
+    const portions = dish.tray_portions ?? (dish.dish_type === TRAY_DISH_TYPE ? null : dish.tray_quantity ?? step.trayQuantity);
+    return [portions ? `${portions} מנות במגש` : '', dish.tray_guests ? `מספיק ל-${dish.tray_guests} סועדים` : ''].filter(Boolean).join(', ');
   }
 
   /** Portions for each guest in this event; empty = the number of Settings. */

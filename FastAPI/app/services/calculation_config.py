@@ -76,8 +76,8 @@ DEFAULTS: dict = {
     "rolls": {"per_portion": _profiles(1.5, 0.375, 1.5), "multipliers": _profiles(1, 1, 2), "product_id": None},
     "crackers": {"portions_per_pack": _profiles(0, 16, 0), "product_id": None},  # 0 = not in this kind of event
     # How many portions one guest eats. The amounts of a sweet table menu are built for SWEET_LIST_PORTIONS (the
-    # workbook: 1 first + 2 last), so another number scales them all. Trays: 3 by the user (not in the workbook), 0 = off.
-    "portions": {"sweet": 3, "tray": 3},
+    # workbook: 1 first + 2 last), so another number scales them all. Trays are typed in the event (user 2026-12-30).
+    "portions": {"sweet": 3},
     "garnishes": [
         *[_garnish(key, name, factor, 8, unit, "תוספות ורטבים") for key, name, factor, unit in [
             ("pecan", "פקאן", 60, "גרם"), ("gala", "געלה", 55, "גרם"), ("cranberry_almond", "חמוציות ושקדים", 35, "גרם"),

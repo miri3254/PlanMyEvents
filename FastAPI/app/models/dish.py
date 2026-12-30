@@ -39,6 +39,9 @@ class Dish(BaseModel):
     # default serving template. Menu categories stay per menu.
     dish_type = Column(String(30), nullable=True)
     waiter_notes = Column(Text, nullable=True)
+    # Only of the type "מגש אירוח" (user 2026-12-30). Information about one tray; no quantity is calculated from them.
+    tray_guests = Column(String(30), nullable=True)   # enough for how many guests, as the caterer writes it: "12-15"
+    tray_portions = Column(Integer, nullable=True)    # how many portions one tray holds
 
     is_active = Column(Boolean, default=True, nullable=False)
 

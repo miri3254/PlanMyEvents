@@ -1,3 +1,4 @@
+import { TRAY_DISH_TYPE } from '../../core/models/enums';
 import { MenuCalculationRow } from '../../core/models/api.models';
 import { settingOfRow } from '../../shared/table-settings/default-setting.util';
 import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
@@ -91,6 +92,7 @@ interface MenuFormModel {
 })
 export class MenusComponent implements OnInit, OnDestroy {
   menus: MenuTemplate[] = [];
+  readonly trayDishType = TRAY_DISH_TYPE;  // its units are set on the dish itself
   settingOptions: ByGroup<{ label: string; value: number | null }[]> = { disposable: [], real: [], tray: [] };
   settingKinds: TableSettingKind[] = [];
   /** Tools changed here for this menu; saved together with the menu. */

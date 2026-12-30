@@ -57,3 +57,6 @@ export const INVENTORY_STATUS_DISPLAY: Record<string, StatusDisplay> = {
   'מלאי נמוך': { value: 'מלאי נמוך', label: 'מלאי נמוך', severity: 'warn', icon: 'pi pi-exclamation-triangle' },
   'אין במלאי': { value: 'אין במלאי', label: 'אין במלאי', severity: 'danger', icon: 'pi pi-times' }
 };
+
+/** A dish of this type is ordered in whole trays. The same name as TRAY in FastAPI/app/core/dish_types.py. */
+export const TRAY_DISH_TYPE = 'מגש אירוח';

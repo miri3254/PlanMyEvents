@@ -344,6 +344,8 @@ export interface DishCreate {
   serving_description?: string | null;
   waiter_notes?: string | null;
   dish_type?: string | null;      // סוג מנה (המוציא / סלט / ...) – ברירת מחדל לצירוף כלים
+  tray_guests?: string | null;    // מגש אירוח: לכמה סועדים מספיק, למשל "12-15"
+  tray_portions?: number | null;  // מגש אירוח: כמה מנות מכיל
   is_active?: boolean;
 }
 
@@ -375,6 +377,8 @@ export interface ApiDish extends BaseEntity {
   kosher_warning?: string | null;  // the recipe holds both meat and dairy products
   waiter_notes?: string;
   dish_type?: string | null;
+  tray_guests?: string | null;
+  tray_portions?: number | null;
   is_active: boolean;
   ingredients?: DishIngredient[];
   equipment?: DishEquipment[];
@@ -861,7 +865,7 @@ export interface CalculationConfig {
   menu_rows: MenuCalculationRow[];
   default_row: string;
   tables: { guests_per_table: number | null; sweet_share: number | null };
-  portions: { sweet: number | null; tray: number | null };   // מנות לאדם; במגשים 0 = לא מחושב
+  portions: { sweet: number | null };   // מנות לאדם בשולחן מתוק
   waiters: Record<string, WaiterRule>;
   drinks: { items: DrinkRule[]; multipliers: RowAmounts };
   tablecloths: { multipliers: RowAmounts; spare_per: number | null };
@@ -956,8 +960,8 @@ export interface EventDessertsUpdate {
 export interface EventCalculationSummary {
   desserts?: EventDessertsSummary | null;
   table_setting?: EventTableSettingView | null;
-  /** Sweet table and tray menus only. */
-  portions_per_guest?: { kind: 'sweet' | 'tray'; value: number; default: number; typed: boolean } | null;
+  /** Sweet table only. */
+  portions_per_guest?: { kind: 'sweet'; value: number; default: number; typed: boolean } | null;
   event_id: number;
   event_name: string;
   settings?: EventCalculationSettings;
