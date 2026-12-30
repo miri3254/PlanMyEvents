@@ -37,13 +37,11 @@ def excel_value(ref, guests):
 
 
 @pytest.mark.parametrize('guests', [0, 1, 8, 9, 15, 40, 70, 80, 250, 300])
-@pytest.mark.parametrize('category,split,row', [
-    ('אירוע רגיל', False, 6), ('שולחן מתוק', False, 7),
-    ('שבת', False, 8), ('שבת', True, 9),
+@pytest.mark.parametrize('category,row', [
+    ('אירוע רגיל', 6), ('שולחן מתוק', 7), ('שבת', 8),
 ])
-def test_all_workbook_cells_and_totals(db, guests, category, split, row):
+def test_all_workbook_cells_and_totals(db, guests, category, row):
     e = event(db, guests, category)
-    e.is_morning_split = split
     summary = EventCalculationService(db).summarize(e)
     actual = {r.name: r for r in summary.product_requirements if r.source_type == 'drink'}
     expected = {}
@@ -62,9 +60,9 @@ def test_all_workbook_cells_and_totals(db, guests, category, split, row):
         assert sum(excel_value(f'{c}{row}', guests) for c in 'CDE') == excel_value(f'I{row}', guests)
 
 
-@pytest.mark.parametrize('category,split', [('אירוע רגיל', False), ('שולחן מתוק', False), ('שבת', False), ('שבת', True)])
-def test_disabled_drink_never_redistributes(db, category, split):
-    e = event(db, 70, category); e.is_morning_split = split
+@pytest.mark.parametrize('category', ['אירוע רגיל', 'שולחן מתוק', 'שבת'])
+def test_disabled_drink_never_redistributes(db, category):
+    e = event(db, 70, category)
     svc = EventCalculationService(db)
     before = {r.name:r.quantity for r in svc.summarize(e).product_requirements if r.source_type=='drink'}
     svc.update_settings(e.id, EventCalculationSettingsUpdate(drink_types={'soda':False}))

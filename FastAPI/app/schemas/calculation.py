@@ -65,8 +65,8 @@ class EventCalculationSettingsUpdate(EventCalculationSettingsBase):
     def validate_roll_splits(self):
         if self.roll_splits:
             total = sum(float(row.get("percent") or 0) for row in self.roll_splits)
-            if round(total, 4) != 100:
-                raise ValueError("סכום האחוזים של סוגי הלחמניות חייב להיות 100")
+            if round(total, 4) < 100:
+                raise ValueError("סכום האחוזים של סוגי הלחמניות חייב להיות 100 או יותר")
         return self
 
 

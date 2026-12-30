@@ -67,7 +67,7 @@ def build_template(db: Session, group: str | None = None) -> bytes:
         ws.sheet_view.rightToLeft = True
         ws.freeze_panes = "B2"
         ws.row_dimensions[1].height = 32
-        for number, (column, example) in enumerate(zip(sheet.columns, sheet.example), start=1):
+        for number, (column, example) in enumerate(((c, e) for c, e in zip(sheet.columns, sheet.example) if not c.legacy), start=1):
             letter = get_column_letter(number)
             header = ws.cell(1, number, column.title)
             header.font = Font(bold=True, color="FFFFFF")

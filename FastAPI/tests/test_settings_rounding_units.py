@@ -142,8 +142,10 @@ def test_a_custom_conversion_reaches_the_calculated_quantities(db, units):
 
 def test_rolls_are_not_taken_as_packages(db, units):
     e = event(db, 100)
-    _product(db, "לחמניות", UnitType.BUNDLE, quantity_in_stock=500)
+    rolls = _product(db, "לחמניות", UnitType.BUNDLE, quantity_in_stock=500)
     db.commit()
+    assert _row(_summary(db, e), "לחמניות").product_id is None  # chosen in Settings, never by its name
+    _save(db, lambda config: config["rolls"].update(product_id=rolls.id))
     s = _summary(db, e)
     assert _row(s, "לחמניות").product_id is None and any("לחמניות" in w for w in s.warnings)
     units.create(UnitConversionCreate(from_unit="חבילה", to_unit="יחידות", factor=30))

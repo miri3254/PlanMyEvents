@@ -42,12 +42,29 @@ def _dish(db, e, name, category=None, **values):
     dish = Dish(name=name, **{"serving_size": 1, **values})
     db.add(dish)
     db.flush()
-    CalculationConfigService(db).link_new_dish(dish)  # as the dish screen and the Excel import do
     row = EventDish(event_id=e.id, dish_id=dish.id, category_id=category.id if category else None, quantity=e.guest_count)
     db.add(row)
     db.commit()
     db.refresh(e)
     return dish, row
+
+
+def sweet_menu(db, amounts, menu_type="שולחן מתוק"):
+    """A sweet table menu with "one unit for every X guests" per dish; None = no amount set, 0 = typed in the event.
+    A pair (dish, leader) shares the amount of the leader."""
+    menu = MenuTemplate(name=menu_type, menu_type=menu_type, tablecloth_profile="sweet")
+    db.add(menu)
+    db.flush()
+    category = MenuCategory(template_id=menu.id, name="hot", name_hebrew="חמות")
+    db.add(category)
+    db.flush()
+    rows = {}
+    for dish, guests in amounts.items():
+        rows[dish.id] = DishMenuMapping(dish_id=dish.id, category_id=category.id,
+                                        units_per_guest=None if guests is None else 1 / guests if guests else 0)
+        db.add(rows[dish.id])
+    db.commit()
+    return menu, category, rows
 
 
 def test_the_defaults_are_valid_and_change_nothing(db):
@@ -70,7 +87,7 @@ def test_settings_change_every_draft_at_once(db):
         config["tablecloths"]["spare_per"] = 0
         config["drinks"]["items"][0]["portions_per_bottle"]["regular"] = 20
         config["drinks"]["items"].append({"key": "", "name": "לימונדה", "round": "up", "portions_per_bottle": {
-            "regular": 25, "sweet": 0, "shabbat": 0, "shabbat_split": 0}, "product_id": None})
+            "regular": 25, "sweet": 0, "shabbat": 0, "tray": 0}, "product_id": None})
         config["crackers"]["portions_per_pack"]["regular"] = 50
 
     _save(db, change)
@@ -165,24 +182,18 @@ def test_quantities_set_in_the_menu(db):
     assert [_row(s, n).quantity for n in ("קציצות", "עוף", "דג")] == [20, 150, 50]
 
 
-def test_the_menu_wins_over_the_sweet_table_list(db):
+def test_the_amount_of_the_dish_wins_over_its_category(db):
     menu, category = _menu(db, "sweet")
     e = event(db, 90, "בדיקה")
     dish, _ = _dish(db, e, "סיגרים", category)
-    db.add(DishMenuMapping(dish_id=dish.id, category_id=category.id))
-    db.commit()
-    assert _row(_summary(db, e), "סיגרים").quantity == 45
     category.units_per_guest = 2
+    mapping = DishMenuMapping(dish_id=dish.id, category_id=category.id)
+    db.add(mapping)
     db.commit()
     assert _row(_summary(db, e), "סיגרים").quantity == 180
-
-
-def test_a_sweet_dish_added_in_settings(db):
-    e = event(db, 100, "שולחן מתוק")
-    dish, _ = _dish(db, e, "פיצה אישית")
-    assert _row(_summary(db, e), "פיצה אישית") is None
-    _save(db, lambda config: config["sweet_dishes"].append({"key": "", "name": "פיצות", "dish_ids": [dish.id], "portions_per_unit": 4}))
-    assert _row(_summary(db, e), "פיצה אישית").quantity == 25
+    mapping.units_per_guest = 0.5
+    db.commit()
+    assert _row(_summary(db, e), "סיגרים").quantity == 45
 
 
 def test_recipe_stock_follows_the_order_quantity(db):
@@ -191,6 +202,7 @@ def test_recipe_stock_follows_the_order_quantity(db):
     db.add(flour)
     db.flush()
     dish, _ = _dish(db, e, "סיגרים", serving_size=10)
+    sweet_menu(db, {dish: 2})
     db.add(DishIngredient(dish_id=dish.id, product_id=flour.id, quantity=100, unit=UnitType.GRAM))
     db.commit()
     db.refresh(dish)
@@ -208,6 +220,7 @@ def test_a_prepared_dish_in_stock_is_not_taken_twice(db):
     db.add_all([flour, ready])
     db.flush()
     dish, _ = _dish(db, e, "סיגרים")
+    sweet_menu(db, {dish: 2})
     db.add(DishIngredient(dish_id=dish.id, product_id=flour.id, quantity=100, unit=UnitType.GRAM))
     db.commit()
     db.refresh(dish)
@@ -377,10 +390,11 @@ def test_food_cost_follows_the_order_quantity(db):
     """User 2026-12-28: on a sweet table a dish costs the portions that are ordered, not one for every guest."""
     from app.services.dashboard_service import DashboardService
     e = event(db, 250, "שולחן מתוק")
-    _dish(db, e, "אורז", base_price=10)
-    _dish(db, e, "סיגרים", base_price=2)
+    rice, _ = _dish(db, e, "אורז", base_price=10)
+    cigars, _ = _dish(db, e, "סיגרים", base_price=2)
     pie, _ = _dish(db, e, "פשטידת בצל", base_price=5)
     _dish(db, e, "סלט ירוק", base_price=1)  # no rule: for every guest
+    sweet_menu(db, {rice: 3, cigars: 2, pie: 0})
     assert _summary(db, e).production_cost == 84 * 10 + 125 * 2 + 0 + 250
     typed = _summary(db, e, dish_order_quantities={str(pie.id): 40}).production_cost
     assert typed == 84 * 10 + 125 * 2 + 40 * 5 + 250
@@ -389,9 +403,11 @@ def test_food_cost_follows_the_order_quantity(db):
 
 def test_food_cost_of_an_approved_event_uses_its_approved_quantities(db):
     e = event(db, 90, "שולחן מתוק")
-    _dish(db, e, "אורז", base_price=10)
+    rice, _ = _dish(db, e, "אורז", base_price=10)
+    _, _, rows = sweet_menu(db, {rice: 3})
     EventService(db).change_status(e.id, EventStatus.APPROVED.value)
-    _save(db, lambda config: next(r for r in config["sweet_dishes"] if r["key"] == "rice").update(portions_per_unit=1))
+    rows[rice.id].units_per_guest = 1
+    db.commit()
     assert EventService(db).calculations.summarize(e).production_cost == 300
 
 
@@ -404,8 +420,9 @@ def test_food_cost_of_a_regular_menu_stays_per_guest(db):
 def test_portions_per_guest_on_a_sweet_table(db):
     """User 2026-12-28: a number in Settings, and another one for a single event. 3 = the workbook."""
     e = event(db, 90, "שולחן מתוק")
-    _dish(db, e, "אורז", base_price=10)
+    rice, _ = _dish(db, e, "אורז", base_price=10)
     pie, _ = _dish(db, e, "פשטידת בצל")
+    sweet_menu(db, {rice: 3, pie: 0})
     s = _summary(db, e, dish_order_quantities={str(pie.id): 20})
     assert s.portions_per_guest == {"kind": "sweet", "value": 3, "default": 3, "typed": False}
     assert _row(s, "אורז").quantity == 30

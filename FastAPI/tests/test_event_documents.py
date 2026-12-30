@@ -1,6 +1,7 @@
 """Branded event documents (caterer instructions 2026-11, docs/catering-todo/sources/)."""
 import pytest
 
+from tests.test_calculation_config import _save, sweet_menu
 from tests.test_event_calculations import db, event  # noqa: F401 - fixture reuse
 from app.models.dessert import DessertConfig
 from app.services import dessert_rules
@@ -38,13 +39,31 @@ def test_documents_render_branded_and_small(db, method):
     assert len(pdf) < 1_000_000  # downscaled letterhead, not the 3.6 MB source PNG
 
 
+def _tools_of(db, e):
+    svc = EventDocumentsService(db)
+    return svc._waiter_tools(e, svc._context(e))
+
+
+def _goes_with(db, **dishes):
+    """Chooses in Settings the dish that each fixed item goes out with."""
+    ids = {name: dish_id for dish_id, name in db.query(Dish.id, Dish.name)}
+
+    def change(config):
+        for item in config["fixed_items"]:
+            if dishes.get(item["key"]):
+                item["dish_ids"] = [ids[dishes[item["key"]]]]
+    _save(db, change)
+
+
 def test_waiter_tools_follow_dishes_and_kosher(db):
     e = _event_with_dishes(db)
+    assert not any("מצקת למרק" in n for n, _, _ in _tools_of(db, e)[0])  # no dish was chosen for it yet, whatever the names are
+    _goes_with(db, cholent_spoon="צ'ולנט בשרי", soup_ladle="מרק כתום", steel_tray=None)
     svc = EventDocumentsService(db)
     ctx = svc._context(e)
     per_event, per_waiter = svc._waiter_tools(e, ctx)
     names = [n for n, _, _ in per_event]
-    assert "כף לצ'ולנט" in names and "מצקת למרק" in names  # only because those dishes exist
+    assert "כף לצ'ולנט" in names and "מצקת למרק" in names  # only because those dishes are served
     assert not any("נירוסטה" in n for n, _, _ in per_waiter)  # meat event, but no schnitzel/fish dish
     assert all(q == str(ctx["waiters"]) for _, q, _ in per_waiter)
 
@@ -57,8 +76,8 @@ def test_schnitzel_tray_only_with_schnitzel(db):
     db.add(EventDish(event_id=e.id, dish_id=dish.id, quantity=80))
     db.commit()
     db.refresh(e)
-    svc = EventDocumentsService(db)
-    _, per_waiter = svc._waiter_tools(e, svc._context(e))
+    _goes_with(db, steel_tray="שניצל")
+    _, per_waiter = _tools_of(db, e)
     assert any("נירוסטה" in n for n, _, _ in per_waiter)
 
 
@@ -222,13 +241,14 @@ def test_sweet_pies_default_zero_and_cigars_order_only(db):
     # User 2026-12-07 + workbook "חישוב מנות שולחן מתוק" C13:D14: cigars = portions/2 to order,
     # 0 portions in the calculation; pies are orderable but default to 0 and take no share.
     e = event(db, 250, "שולחן מתוק")
+    dishes = {}
     for name in ("נודלס", "אורז", "סיגרים", "פשטידת קישואים"):
         dish = Dish(name=name, serving_size=1)
         db.add(dish)
         db.flush()
-        CalculationConfigService(db).link_new_dish(dish)
+        dishes[name] = dish
         db.add(EventDish(event_id=e.id, dish_id=dish.id, quantity=1))
-    db.commit()
+    sweet_menu(db, {dishes["נודלס"]: 3, dishes["אורז"]: 3, dishes["סיגרים"]: 2, dishes["פשטידת קישואים"]: 0})
     db.refresh(e)
     rows = {r.name: r for r in EventService(db).calculations.summarize(e).product_requirements if str(r.source_type).startswith("sweet_hot")}
     assert rows["סיגרים"].quantity == 125

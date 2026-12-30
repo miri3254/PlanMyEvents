@@ -27,10 +27,9 @@ def default_profile(profile: str | None) -> str | None:
     return profile if profile in SHARED_PROFILES else None
 
 
-def profile_keys(row: dict, base: dict | None = None) -> list[str]:
-    """Whose default set counts, in order: the row, the row it was split from, the kind of the row."""
-    keys = [row["key"], base["key"] if base else None, default_profile(row["kind"])]
-    return list(dict.fromkeys(key for key in keys if key))
+def profile_keys(row: dict) -> list[str]:
+    """Whose default set counts, in order: the category, the kind of the category."""
+    return list(dict.fromkeys(key for key in (row["key"], default_profile(row["kind"])) if key))
 
 
 def group_for(is_tray_menu: bool, is_real_dishes: bool) -> str:

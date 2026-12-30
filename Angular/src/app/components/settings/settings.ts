@@ -61,14 +61,14 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   readonly groups: SettingsGroup[] = [
     { label: 'חישובים לאירוע', sections: [
+      { key: 'categories', label: 'קטגוריות התפריטים', icon: 'pi pi-tags', hint: 'שבת, שולחן מתוק, אירוע רגיל ומגשים, ואיזה תפריט שייך לכל קטגוריה',
+        topics: ['קטגוריות של תפריטים', 'הוספת קטגוריה', 'קטגוריה לתפריט חדש'] },
       { key: 'waiters', label: 'שולחנות ומלצרים', icon: 'pi pi-users', hint: 'כמה סועדים בשולחן וכמה מלצרים באירוע',
         topics: ['סועדים לשולחן', 'מקומות ערוכים בשולחן מתוק', 'מספר מלצרים', 'מלצרים בשבת'] },
       { key: 'portions', label: 'מנות לאדם', icon: 'pi pi-user-plus', hint: 'כמה מנות יוצאות לכל אדם בשולחן מתוק ובמגשים',
         topics: ['מנות לאדם בשולחן מתוק', 'מנות לאדם בתפריט מגשים'] },
       { key: 'drinks', label: 'שתייה, לחמניות ומפות', icon: 'pi pi-shopping-bag', hint: 'כמה סועדים מספיק להם בקבוק, וכמה לחמניות, מפות ומציות יוצאות',
         topics: ['שתייה, בקבוק לכמה סועדים', 'לחמניות לסועד', 'מפות', 'ספייר למפות', 'מפות באירוע מגשים', 'מציות', 'הכפלה בשבת'] },
-      { key: 'sweet', label: 'שולחן מתוק', icon: 'pi pi-heart', hint: 'כמה יחידות מכינים מכל סוג מנה',
-        topics: ['יחידה לכל כמה סועדים', `פשטידות, בלינצ'ס, קוגל וסיגרים`] },
       { key: 'garnish', label: 'תוספות, סלטים ובשר', icon: 'pi pi-list', hint: 'כמה מכינים מכל תוספת, רוטב, סלט ובשר',
         topics: ['תוספות ורטבים', 'סלטים חיים', 'סלט לשליחה', 'בשר, רולדה וחזה עוף'] },
       { key: 'desserts', label: 'קינוחים', icon: 'pi pi-star', hint: 'רשימת הקינוחים, סטים ואחוזים, ומה הלקוח משלם',
@@ -81,7 +81,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
         topics: ['תוספת עריכה במגשים', 'עריכה מלאה בשולחן מתוק', 'עמלת אשראי', 'מע"מ', 'תשלומים'] },
     ] },
     { label: 'כלים', sections: [
-      { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-clone', hint: 'סט הכלים של כל סועד, ואיזה סט יוצא בכל סוג תפריט',
+      { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-clone', hint: 'סט הכלים של כל סועד, ואיזה סט יוצא בכל קטגוריה',
         topics: ['סט עריכה', 'ברירת מחדל לשולחן מתוק ולשבת', 'כלים אמיתיים וחד פעמי', 'ספייר למגשים'] },
       { key: 'kits', label: 'ערכות הגשה', icon: 'pi pi-th-large', hint: 'הכלים שבהם מגישים את המנות',
         topics: ['כלי הגשה למנה', 'הגשה מרכזית והגשה אישית'] },
@@ -89,8 +89,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
         topics: ['רשימת סוגי המנות', 'ערכה לכל סוג מנה'] },
     ] },
     { label: 'אירועים ומלאי', sections: [
-      { key: 'events', label: 'אירועים', icon: 'pi pi-calendar', hint: 'קטגוריות אירועים ואזהרות',
-        topics: ['קטגוריות אירועים', 'אזהרה על מספר אורחים חריג', 'אזהרה על שינוי מספר הסועדים'] },
+      { key: 'events', label: 'אירועים', icon: 'pi pi-calendar', hint: 'סוגי השמחות ואזהרות',
+        topics: ['סוגי השמחות', 'אזהרה על מספר אורחים חריג', 'אזהרה על שינוי מספר הסועדים'] },
       { key: 'stock', label: 'מלאי וקניות', icon: 'pi pi-box', hint: 'מתי המלאי יורד, אזהרה על כמות חריגה, קטגוריות ורזרבה',
         topics: ['מתי יורד המלאי', 'אזהרה על מלאי חריג', 'קטגוריות מוצרים', 'רזרבה ברשימת הקניות'] },
       { key: 'units', label: 'יחידות מידה', icon: 'pi pi-calculator', hint: 'יחידות תפוקה למנות והמרות בין יחידות',
@@ -557,7 +557,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.loadingEventCategories = false;
-        this.notify('error', 'שגיאה', 'לא ניתן לטעון את קטגוריות האירועים.');
+        this.notify('error', 'שגיאה', 'לא ניתן לטעון את סוגי השמחות.');
         this.cdr.markForCheck();
       }
     });
@@ -578,7 +578,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.changeList(() => this.apiLookupService.addLookupValue('event_categories', value)).subscribe({
       next: () => {
         this.newEventCategory = '';
-        this.notify('success', 'נוסף בהצלחה', 'קטגוריית האירוע נוספה.');
+        this.notify('success', 'נוסף בהצלחה', 'סוג השמחה נוסף.');
         this.reloadEventCategories();
       },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן להוסיף את הקטגוריה.')
@@ -593,7 +593,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     }
     this.changeList(() => this.apiLookupService.updateLookupValue('event_categories', index, value)).subscribe({
       next: () => {
-        this.notify('success', 'נשמר', 'קטגוריית האירוע עודכנה.');
+        this.notify('success', 'נשמר', 'סוג השמחה עודכן.');
       },
       error: () => {
         this.notify('error', 'שגיאה', 'לא ניתן לעדכן את הקטגוריה.');
