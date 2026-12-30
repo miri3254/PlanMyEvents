@@ -30,9 +30,9 @@ def world(db):
     """One event of every kind, with a dish for every rule of Settings."""
     events = {}
     for name, profile, tray, real in (("regular", "regular", False, False), ("real", "regular", False, True),
-                                      ("sweet", "sweet", False, False), ("sweet_full", "sweet", False, False), ("sweet_real", "sweet", False, True), ("split_real", "shabbat", False, True),
+                                      ("sweet", "sweet", False, False), ("sweet_full", "sweet", False, False), ("sweet_real", "sweet", False, True), ("tray_real", "tray", True, True),
                                       ("shabbat", "shabbat", False, False), ("shabbat_real", "shabbat", False, True),
-                                      ("split", "shabbat", False, False), ("tray", "regular", True, False),
+                                      ("tray", "tray", True, False),
                                       ("rules", "regular", False, False)):
         menu = MenuTemplate(name=f"תפריט {name}", menu_type=name, tablecloth_profile=profile, is_tray_menu=tray, setting_surcharge=True, kosher_type="בשרי")
         db.add(menu)
@@ -40,7 +40,7 @@ def world(db):
         category = MenuCategory(template_id=menu.id, name="all", name_hebrew="הכול")
         db.add(category)
         e = event(db, GUESTS, name)
-        e.is_real_dishes, e.is_morning_split = real, name.startswith("split")
+        e.is_real_dishes = real
         db.commit()
         EventService(db).calculations.update_settings(e.id, EventCalculationSettingsUpdate(
             credit_card_enabled=True, credit_card_amount=100_000, full_setting=name == "sweet_full"))
@@ -88,7 +88,9 @@ def _numbers(node, path=()):
 
 
 # Numbers that are not part of the event's quantities; each has its own test below or in test_calculation_config.
-ELSEWHERE = {("fees", "max_installments"), ("fees", "vat_percent"), ("shopping", "reserve_percent"), ("events", "guest_change_days")}
+ELSEWHERE = {("fees", "max_installments"), ("fees", "vat_percent"), ("shopping", "reserve_percent"), ("events", "guest_change_days"),
+             # A tray event has its own number of tablecloths (test_table_setting_kinds).
+             ("tablecloths", "portions_per_cloth", "tray"), ("tablecloths", "multipliers", "tray")}
 
 
 def _base() -> dict:
@@ -117,7 +119,7 @@ def test_every_number_of_settings_changes_a_result(db, world):
         checked += 1
         light = [name for name in world if name != "rules"]
         only = {"garnishes": ("rules",), "meat": ("rules",),
-                "fixed_items": ("regular", "sweet"), "drinks": ("regular", "sweet", "shabbat", "split")}.get(path[0], light)
+                "fixed_items": ("regular", "sweet"), "drinks": ("regular", "sweet", "shabbat", "tray")}.get(path[0], light)
         after = _results(db, {name: world[name] for name in only}, config)
         if all(after[name] == before[name] for name in only):
             dead.append((path, old))
@@ -260,22 +262,22 @@ def test_table_setting_by_kind_of_menu_then_menu_then_event(client):
     assert_ok(client.put(f"/api/table-settings/{second['id']}", json={"default_profiles": []}), 200)
 
 
-def test_shabbat_default_also_covers_the_split_shabbat():
+def test_a_category_without_a_set_of_its_own():
     from app.services.table_setting_rules import default_profile
-    assert [default_profile(p) for p in ("shabbat_split", "shabbat", "sweet", "regular", None)] == ["shabbat", "shabbat", "sweet", None, None]
+    assert [default_profile(p) for p in ("shabbat", "sweet", "regular", None)] == ["shabbat", "sweet", None, None]
 
 
 def test_a_row_added_in_settings_gets_a_table_setting_of_its_own(client):
     url = "/api/app-settings/calculations"
     before = assert_ok(client.get(url), 200)["config"]
-    tools = {key: create_tool(client, name=f"row-{key}") for key in ("shabbat", "holiday", "split")}
+    tools = {key: create_tool(client, name=f"row-{key}") for key in ("shabbat", "holiday")}
     sets = {key: assert_ok(client.post("/api/table-settings", json={
         "name": f"row {key}", "group": "disposable", "items": [{"tool_id": tool["id"], "quantity": 1}]}), 201) for key, tool in tools.items()}
     choose = lambda key, rows: client.put(f"/api/table-settings/{sets[key]['id']}", json={"default_profiles": rows})  # noqa: E731
     assert choose("holiday", ["row_holiday"]).status_code == 422  # not saved in Settings yet
 
     config = deepcopy(before)
-    config["menu_rows"].append({"key": "row_holiday", "name": "חג", "kind": "shabbat", "split_to": "shabbat_split"})
+    config["menu_rows"].append({"key": "row_holiday", "name": "חג", "kind": "shabbat"})
     for table in row_tables(config):
         table["row_holiday"] = deepcopy(table["shabbat"])
     ensure_menu(client, "row-menu")
@@ -288,17 +290,11 @@ def test_a_row_added_in_settings_gets_a_table_setting_of_its_own(client):
     assert name() == "row shabbat"  # no choice of its own: the set of its kind
     assert_ok(choose("holiday", ["row_holiday"]), 200)
     assert _setting(client, e["id"])[0] == {"row-holiday": 20}
-    assert_ok(client.put(f"/api/events/{e['id']}", json={"is_morning_split": True}), 200)
-    assert name() == "row holiday"  # the split meal keeps the set of its menu
-    assert_ok(choose("split", ["shabbat_split"]), 200)
-    assert name() == "row split"
-    assert_ok(client.put(f"/api/events/{e['id']}", json={"is_morning_split": False}), 200)
 
     assert_ok(client.put(url, json={**before, "menu_links": {}}), 200)  # the row is deleted
     by_name = {k["name"]: k for k in assert_ok(client.get("/api/table-settings"), 200)}
     assert by_name["row holiday"]["default_profiles"] == [] and name() == by_name[name()]["name"] != "row holiday"
-    for key in ("shabbat", "split"):
-        assert_ok(choose(key, []), 200)
+    assert_ok(choose("shabbat", []), 200)
 
 
 def test_dish_types_are_a_list_in_settings(client):

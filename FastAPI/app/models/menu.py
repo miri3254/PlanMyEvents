@@ -61,8 +61,6 @@ class MenuSubMeal(BaseModel):
     template_id = Column(Integer, ForeignKey("menu_templates.id", ondelete="CASCADE"), nullable=False)
     name = Column(String(255), nullable=False)         # "ליל שבת"
     display_order = Column(Integer, default=0, nullable=False)
-    is_splittable = Column(Boolean, default=False, nullable=False)
-    split_extra_charge = Column(Float, nullable=True)  # extra per-guest if split
 
     # relationships
     template = relationship("MenuTemplate", back_populates="sub_meals")

@@ -32,11 +32,11 @@ class MenuTemplateCreateSchema(BaseModel):
     min_guests: int = Field(1, ge=0)
     base_price_per_guest: Optional[float] = Field(None, ge=0)
     real_dishes_extra_per_guest: Optional[float] = Field(None, ge=0)  # was silently dropped before
-    is_tray_menu: bool = False
+    is_tray_menu: Optional[bool] = None  # follows the category; only older files say it
     kosher_type: Literal["פרווה", "בשרי", "חלבי"] = "פרווה"
     setting_surcharge: Optional[bool] = None  # null = only in a tray menu
     tray_tablecloths: Optional[int] = Field(None, ge=0, le=MAX_TABLECLOTHS)  # tray menu; null = the Settings default
-    # regular / sweet / shabbat / shabbat_split — drives drinks, rolls and tablecloths
+    # The key of its category in Settings: the quantities, and whether it is a menu of trays
     tablecloth_profile: Optional[str] = None
 
 
@@ -117,21 +117,6 @@ class DishMappingUpdateSchema(BaseModel):
     display_order: Optional[int] = None
 
 
-class SubMealCreateSchema(BaseModel):
-    template_id: int
-    name: RequiredName
-    display_order: int = 0
-    is_splittable: bool = False
-    split_extra_charge: Optional[float] = Field(None, ge=0)
-
-
-class SubMealUpdateSchema(BaseModel):
-    name: Optional[RequiredName] = None
-    display_order: Optional[int] = None
-    is_splittable: Optional[bool] = None
-    split_extra_charge: Optional[float] = Field(None, ge=0)
-
-
 # ── Templates ─────────────────────────────────────────────────────────
 
 @router.get("")
@@ -162,28 +147,6 @@ def update_template(template_id: int, data: MenuTemplateUpdateSchema, svc: MenuS
 @router.delete("/{template_id}")
 def delete_template(template_id: int, svc: MenuService = Depends(_svc)):
     return svc.delete_template(template_id)
-
-
-# ── Sub-Meals (סעודות משנה) ───────────────────────────────────────────
-
-@router.get("/sub-meals/{sub_meal_id}")
-def get_sub_meal(sub_meal_id: int, svc: MenuService = Depends(_svc)):
-    return svc.get_sub_meal(sub_meal_id)
-
-
-@router.post("/sub-meals", status_code=201)
-def create_sub_meal(data: SubMealCreateSchema, svc: MenuService = Depends(_svc)):
-    return svc.create_sub_meal(data.model_dump())
-
-
-@router.put("/sub-meals/{sub_meal_id}")
-def update_sub_meal(sub_meal_id: int, data: SubMealUpdateSchema, svc: MenuService = Depends(_svc)):
-    return svc.update_sub_meal(sub_meal_id, data.model_dump(exclude_unset=True))
-
-
-@router.delete("/sub-meals/{sub_meal_id}")
-def delete_sub_meal(sub_meal_id: int, svc: MenuService = Depends(_svc)):
-    return svc.delete_sub_meal(sub_meal_id)
 
 
 # ── Categories ────────────────────────────────────────────────────────

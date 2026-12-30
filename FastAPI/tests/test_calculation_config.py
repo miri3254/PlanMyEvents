@@ -87,7 +87,7 @@ def test_settings_change_every_draft_at_once(db):
         config["tablecloths"]["spare_per"] = 0
         config["drinks"]["items"][0]["portions_per_bottle"]["regular"] = 20
         config["drinks"]["items"].append({"key": "", "name": "לימונדה", "round": "up", "portions_per_bottle": {
-            "regular": 25, "sweet": 0, "shabbat": 0, "shabbat_split": 0}, "product_id": None})
+            "regular": 25, "sweet": 0, "shabbat": 0, "tray": 0}, "product_id": None})
         config["crackers"]["portions_per_pack"]["regular"] = 50
 
     _save(db, change)

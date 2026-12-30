@@ -24,7 +24,7 @@ from app.schemas.calculation import (
 from app.schemas.event import (
     EventCreate, EventUpdate, EventStatusUpdate, EventPriceUpdate,
     EventDishCreate, EventDishUpdate, EventDishBulkRequest,
-    EventTrayCreate, EventTrayUpdate, MorningSplitUpdate,
+    EventTrayCreate, EventTrayUpdate,
     EventResponse, EventListResponse, EventMealCreate,
     DeliveryNoteTemplateResponse,
     EventPricePreviewRequest,
@@ -212,11 +212,6 @@ def set_dish_trays(event_id: int, dish_id: int, tray_count: int = Body(..., embe
 
 
 # ── Morning split ────────────────────────────────────────────────────
-
-@router.patch("/{event_id}/morning-split", response_model=EventResponse)
-def toggle_morning_split(event_id: int, data: MorningSplitUpdate, svc: EventService = Depends(_svc)):
-    return svc.toggle_morning_split(event_id, data.is_morning_split)
-
 
 @router.post("/{event_id}/restore-stock", response_model=SuccessResponse)
 def restore_stock(event_id: int, svc: EventService = Depends(_svc)):

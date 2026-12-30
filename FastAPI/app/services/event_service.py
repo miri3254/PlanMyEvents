@@ -427,8 +427,6 @@ class EventService:
             "city": event.city,
             "guest_count": event.guest_count,
             "is_real_dishes": getattr(event, 'is_real_dishes', False),
-            "is_morning_split": event.is_morning_split,
-            "split_extra_charge": event.split_extra_charge,
             "stock_deducted_at": event.stock_deducted_at,
             "stock_difference": self._stock_difference_rows(event),
             "base_price_per_guest": event.base_price_per_guest,
@@ -695,7 +693,7 @@ class EventService:
         logger.info(f"📋 Owners in request: {data.owners}")
 
         # The UI sends the whole form, so only real changes count.
-        frozen_fields = ("guest_count", "is_real_dishes", "is_morning_split", "menu_type")
+        frozen_fields = ("guest_count", "is_real_dishes", "menu_type")
         changed_frozen = [
             f for f in frozen_fields
             if f in update_data and update_data[f] != (str(event.menu_type) if f == "menu_type" else getattr(event, f, None))
@@ -758,7 +756,7 @@ class EventService:
         DocumentTextService(self.db).replace_event_overrides(event_id, data.driver_texts)
 
         # Recalculate price if relevant fields changed
-        if menu_changed or any(field in update_data for field in ['guest_count', 'is_real_dishes', 'is_morning_split', 'final_price']):
+        if menu_changed or any(field in update_data for field in ['guest_count', 'is_real_dishes', 'final_price']):
             self._recalc_total(event)
             new_total = event.calculated_price or 0
             if self._is_status(event, EventStatus.APPROVED) and round(new_total, 2) != round(old_total, 2):
@@ -810,8 +808,6 @@ class EventService:
             is_real_dishes=data.is_real_dishes,
             dishes=dishes,
             tray_selections=list(event.tray_selections) if event else [],
-            is_morning_split=getattr(event, "is_morning_split", False) if event else False,
-            split_extra_charge=getattr(event, "split_extra_charge", None) if event else None,
             menu_type=menu_type,
             final_price=event.final_price if event else None,
             status=event.status if event else EventStatus.DRAFT,
@@ -1436,8 +1432,6 @@ class EventService:
         self.db.commit()
         return {"success": True, "message": "המגש הוסר"}
 
-    # ── morning split ────────────────────────────────────────────────
-
     def approval_check(self, event_id: int) -> dict:
         """Shown before approving (user 2026-12-10): real-tool shortages on the date, food/drink
         shortages, and whether approving will take the stock (and close the event) right away.
@@ -1537,27 +1531,6 @@ class EventService:
         self.db.commit()
         return {"success": True, "message": "המלאי ירד"}
 
-    def toggle_morning_split(self, event_id: int, split: bool) -> dict:
-        event = self._get_or_404(event_id)
-        if bool(event.is_morning_split) != bool(split):
-            self._ensure_editable(event)
-        event.is_morning_split = split
-        if split:
-            # Find split charge from Shabbat morning sub-meal
-            from app.models.menu import MenuSubMeal
-            sm = (
-                self.db.query(MenuSubMeal)
-                .filter(MenuSubMeal.is_splittable == True)  # noqa: E712
-                .first()
-            )
-            event.split_extra_charge = sm.split_extra_charge if sm else 0
-        else:
-            event.split_extra_charge = None
-
-        self._recalc_total(event)
-        self.db.commit()
-        return self.get_event(event_id)
-
     # ── price calculation ─────────────────────────────────────────────
 
     def _price_parts(self, event) -> list[dict]:
@@ -1591,9 +1564,6 @@ class EventService:
             parts.append({"label": "מגשים", "amount": trays})
 
         # Morning split charge
-        if getattr(event, 'is_morning_split', False) and getattr(event, 'split_extra_charge', None):
-            parts.append({"label": "פיצול בוקר", "per_guest": event.split_extra_charge, "quantity": guests,
-                          "amount": event.split_extra_charge * guests})
 
         calculation_settings = self.calculations.get_settings(event.id, create=False) if event.id else None
         # Desserts, priced as chosen in Settings (user 2026-12-26)
@@ -1698,7 +1668,7 @@ class EventService:
                     *({"name": name, **((payload or {}).get(section) or {})} for section, name in (("rolls", "לחמניות"), ("crackers", "מציות")))]:
             links.check(row)
         config = service.save(payload) if payload is not None else service.reset()
-        service.link_menus(menu_links or {})
+        service.link_menus(menu_links or {}, before)
         TableSettingService(self.db).drop_missing_rows()
         self.calculations = EventCalculationService(self.db)
         new_vat = vat_multiplier(config)

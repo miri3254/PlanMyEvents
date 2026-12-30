@@ -21,11 +21,10 @@ RowAmounts = dict[RowKey, Amount]  # one number per calculation row; 0 = not cal
 
 
 class MenuRow(Strict):
-    """One calculation row: the menus linked to it are counted by its numbers."""
+    """One category: the menus that belong to it are counted by its numbers."""
     key: RowKey
     name: RequiredName = Field(max_length=60)
-    kind: Literal["regular", "sweet", "shabbat", "shabbat_split"] = "regular"
-    split_to: str = Field("", max_length=30)  # the row of an event with a split morning meal
+    kind: Literal["regular", "sweet", "shabbat", "tray"] = "regular"
 
 
 class TablesConfig(Strict):
@@ -65,6 +64,7 @@ class TableclothsConfig(Strict):
 
 class RollsConfig(Strict):
     per_portion: RowAmounts
+    multipliers: RowAmounts
     product_id: Optional[int] = None
 
 
@@ -197,7 +197,7 @@ class CalculationConfigPayload(Strict):
 
     @model_validator(mode="after")
     def _unique_names(self):
-        lists = (("שורות החישוב", self.menu_rows), ("משקאות", self.drinks.items), ("תוספות וסלטים", self.garnishes),
+        lists = (("הקטגוריות", self.menu_rows), ("משקאות", self.drinks.items), ("תוספות וסלטים", self.garnishes),
                  ("בשר", self.meat))
         for title, rows in lists:
             names = [row.name for row in rows]
@@ -210,16 +210,13 @@ class CalculationConfigPayload(Strict):
     def _rows_fit(self):
         rows = {row.key: row for row in self.menu_rows}
         if len(rows) != len(self.menu_rows):
-            raise ValueError("שתי שורות חישוב נשמרו עם אותו מזהה. יש לרענן את הדף ולנסות שוב")
+            raise ValueError("שתי קטגוריות נשמרו עם אותו מזהה. יש לרענן את הדף ולנסות שוב")
         if self.default_row not in rows:
-            raise ValueError("יש לבחור איזו שורה היא ברירת המחדל")
-        for row in self.menu_rows:
-            if row.split_to and (row.split_to not in rows or row.split_to == row.key):
-                raise ValueError(f"בשורה '{row.name}' צריך לבחור מחדש לפי מה מחשבים סעודת בוקר מפוצלת")
+            raise ValueError("יש לבחור איזו קטגוריה היא ברירת המחדל")
         for table in row_tables(self.model_dump()):
             missing = next((row.name for key, row in rows.items() if key not in table), None)
             if missing:
-                raise ValueError(f"חסרים מספרים בשורה '{missing}'")
+                raise ValueError(f"חסרים מספרים בקטגוריה '{missing}'")
         return self
 
     def with_keys(self) -> dict:

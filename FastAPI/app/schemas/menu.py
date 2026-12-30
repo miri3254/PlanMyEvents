@@ -33,8 +33,6 @@ class MenuSubMealResponse(BaseModel):
     id: int
     name: str
     display_order: int = 0
-    is_splittable: bool = False
-    split_extra_charge: Optional[float] = None
     categories: List[MenuCategoryResponse] = []
 
     model_config = {"from_attributes": True}
@@ -46,8 +44,8 @@ class MenuTemplateResponse(BaseModel):
     disposable_setting_id: Optional[int] = None
     real_setting_id: Optional[int] = None
     tray_setting_id: Optional[int] = None
-    tablecloth_profile: str = ''  # key of a calculation row in Settings; '' = the default row
-    calculation_kind: str = 'regular'  # regular / sweet / shabbat / shabbat_split, of that row
+    tablecloth_profile: str = ''  # key of its category in Settings; '' = the default one
+    calculation_kind: str = 'regular'  # regular / sweet / shabbat / tray, of that category
     id: int
     menu_type: str
     name: str
@@ -73,8 +71,6 @@ class MenuTemplateResponse(BaseModel):
                 id=sm.id,
                 name=sm.name,
                 display_order=sm.display_order,
-                is_splittable=sm.is_splittable,
-                split_extra_charge=sm.split_extra_charge,
                 categories=cats,
             ))
 

@@ -693,6 +693,10 @@ class EventCalculationService:
         return product if product and not product.is_deleted and product.unit == unit else None
 
     def _allocate_by_percent(self, total: int, rows: list[dict[str, Any]]) -> list[tuple[dict[str, Any], int]]:
+        """Each kind gets its percent of the total. 100% is divided exactly; more than 100% (user 2026-12-30: 50 + 50 +
+        20) sends more than the total, each kind rounded up by itself."""
+        if round(sum(float(row.get("percent") or 0) for row in rows), 4) > 100:
+            return [(row, math.ceil(total * number(row.get("percent")) / 100)) for row in rows]
         raw = [(row, total * (float(row.get("percent") or 0) / 100.0)) for row in rows]
         floors = [(row, int(math.floor(value)), value - math.floor(value)) for row, value in raw]
         remaining = total - sum(value for _, value, _ in floors)
@@ -720,17 +724,10 @@ class EventCalculationService:
         return {"menu_id": template.id, "row": template.tablecloth_profile or ""}
 
     def menu_row(self, event) -> tuple[dict, Any]:
-        """(calculation row of Settings, menu): the row the menu is linked to, else the default row."""
-        row = self._linked_row(event)
-        if row.get("split_to") and event.is_morning_split:
-            row = menu_row(self.config(event), row["split_to"])
-        return row, self._template(event)
-
-    def _linked_row(self, event) -> dict:
-        """The row of the menu itself, before a split morning meal moves the event to another row."""
+        """(category of Settings, menu): the category the menu belongs to, else the default one."""
         config = self.config(event)
         link = self._menu_link(event, config)
-        return menu_row(config, link["row"] if link else LEGACY_PROFILES.get(event.menu_type))
+        return menu_row(config, link["row"] if link else LEGACY_PROFILES.get(event.menu_type)), self._template(event)
 
     def menu_row_view(self, event) -> dict[str, Any]:
         """Shown in the event: the row its drinks, rolls, tablecloths, matzot and waiters are counted by."""
@@ -827,7 +824,7 @@ class EventCalculationService:
             return None
         settings = self.get_settings(event.id, create=False)
         return TableSettingService(self.db).for_event(
-            template, group_for(template.is_tray_menu, event.is_real_dishes), profile_keys(row, self._linked_row(event)),
+            template, group_for(template.is_tray_menu, event.is_real_dishes), profile_keys(row),
             settings.table_setting if settings else None)
 
     def _table_setting_view(self, event) -> dict[str, Any] | None:
@@ -1224,7 +1221,7 @@ class EventCalculationService:
 
     def _fixed_rows(self, event: Event) -> list[tuple[dict, float, str]]:
         profile, template = self._menu_calculation_profile(event)
-        menu = "tray" if template and template.is_tray_menu else "shabbat" if profile.startswith("shabbat") else profile
+        menu = "tray" if template and template.is_tray_menu else profile
         kosher = (template.kosher_type if template else "") or ""
         names = [ed.dish.name for ed in event.dishes if ed.dish]
         dish_ids = {ed.dish_id for ed in event.dishes}

@@ -107,8 +107,6 @@ class MenuService:
                 "id": sm.id,
                 "name": sm.name,
                 "display_order": sm.display_order,
-                "is_splittable": sm.is_splittable,
-                "split_extra_charge": sm.split_extra_charge,
                 "categories": categories,
             })
         
@@ -155,13 +153,15 @@ class MenuService:
                     "dish_mappings": dishes_data,
                 })
 
-        kind = menu_row(self._calculation_config(), t.tablecloth_profile)["kind"]
+        category = menu_row(self._calculation_config(), t.tablecloth_profile)
         return {
             "id": t.id,
             "menu_type": t.menu_type.value if hasattr(t.menu_type, "value") else str(t.menu_type),
             "name": t.name,
             "tablecloth_profile": t.tablecloth_profile,
-            "calculation_kind": kind,
+            "calculation_kind": category["kind"],
+            "category_key": category["key"],
+            "category_name": category["name"],
             "disposable_setting_id": t.disposable_setting_id,
             "real_setting_id": t.real_setting_id,
             "tray_setting_id": t.tray_setting_id,
@@ -337,9 +337,25 @@ class MenuService:
     def _calculation_config(self) -> dict:
         return CalculationConfigService(self.db).get()
 
-    def _check_row(self, key: str) -> None:
-        if key and all(row["key"] != key for row in self._calculation_config()["menu_rows"]):
-            raise AppException(422, "השורה שנבחרה כבר לא קיימת בהגדרות. יש לבחור שוב")
+    def _set_category(self, data: dict, menu: MenuTemplate | None = None) -> None:
+        """Every menu belongs to one category of Settings, which also says whether it is a menu of trays."""
+        config = self._calculation_config()
+        rows = {row["key"]: row for row in config["menu_rows"]}
+        wants_trays, key = data.pop("is_tray_menu", None), data.pop("tablecloth_profile", None)
+        if key and key not in rows:
+            raise AppException(422, "הקטגוריה שנבחרה כבר לא קיימת בהגדרות. יש לבחור שוב")
+        if key is None and menu is not None:
+            if wants_trays is None or wants_trays == bool(menu.is_tray_menu):
+                return
+            key = menu.tablecloth_profile
+        row = menu_row(config, key)
+        if wants_trays and row["kind"] != "tray":  # an older file has a column for trays
+            row = next((other for other in config["menu_rows"] if other["kind"] == "tray"), row)
+            data["is_tray_menu"] = True
+        elif wants_trays is False and key is None and row["kind"] == "tray":
+            row = next((other for other in config["menu_rows"] if other["kind"] != "tray"), row)
+        data.setdefault("is_tray_menu", row["kind"] == "tray")
+        data["tablecloth_profile"] = row["key"]
 
     def create_template(self, data: dict) -> dict:
         TableSettingService(self.db).validate_menu(data)
@@ -347,9 +363,7 @@ class MenuService:
         self._free_deleted_name(data.get("name", ""))
         # menu_type is derived from name (internal, not exposed to UI)
         data['menu_type'] = data.get('name', '')
-        # Not linked to a calculation row = the default row of Settings (user 2026-12-28), whatever the name is.
-        data['tablecloth_profile'] = data.get('tablecloth_profile') or ''
-        self._check_row(data['tablecloth_profile'])
+        self._set_category(data)
         template = MenuTemplate(**data)
         self.db.add(template)
         self.db.commit()
@@ -359,12 +373,6 @@ class MenuService:
 
     def update_template(self, template_id: int, data: dict) -> dict:
         TableSettingService(self.db).validate_menu(data)
-        # The calculation row is chosen in the menu dialog or in Settings ("" = the default row). Approved
-        # events keep the row of their approval; drafts recalculate.
-        if data.get('tablecloth_profile') is None:
-            data.pop('tablecloth_profile', None)
-        else:
-            self._check_row(data['tablecloth_profile'])
         t = (
             self.db.query(MenuTemplate)
             .filter(MenuTemplate.id == template_id, MenuTemplate.is_deleted == False)  # noqa: E712
@@ -372,6 +380,8 @@ class MenuService:
         )
         if not t:
             raise AppException(404, "תבנית תפריט לא נמצאה")
+        # Approved events keep the category of their approval; drafts recalculate.
+        self._set_category(data, t)
         self._reject_empty(MenuTemplate, data)
         if data.get("name") and data["name"] != t.name:
             self._ensure_free_name(data["name"], template_id)
@@ -397,71 +407,6 @@ class MenuService:
         self.db.commit()
         logger.info(f"תבנית תפריט נמחקה: {t.name} (ID={t.id})")
         return {"message": "תבנית תפריט נמחקה בהצלחה"}
-
-    # ── SubMeal CRUD ──────────────────────────────────────────────────
-
-    def get_sub_meal(self, sub_meal_id: int) -> dict:
-        sm = self.db.query(MenuSubMeal).filter(MenuSubMeal.id == sub_meal_id).first()
-        if not sm:
-            raise AppException(404, "תת-סעודה לא נמצאה")
-        return self._sub_meal_response(sm)
-
-    def _sub_meal_response(self, sm: MenuSubMeal) -> dict:
-        return {
-            "id": sm.id,
-            "template_id": sm.template_id,
-            "name": sm.name,
-            "display_order": sm.display_order,
-            "is_splittable": sm.is_splittable,
-            "split_extra_charge": sm.split_extra_charge,
-            "categories": [
-                {
-                    "id": cat.id,
-                    "name": cat.name,
-                    "name_hebrew": cat.name_hebrew,
-                    "display_order": cat.display_order,
-                    "quota": cat.quota,
-                }
-                for cat in sm.categories
-            ],
-        }
-
-    def create_sub_meal(self, data: dict) -> dict:
-        # Verify template exists
-        template_id = data.get("template_id")
-        template = self.db.query(MenuTemplate).filter(MenuTemplate.id == template_id).first()
-        if not template:
-            raise AppException(404, "תבנית תפריט לא נמצאה")
-
-        sm = MenuSubMeal(**data)
-        self.db.add(sm)
-        self.db.commit()
-        self.db.refresh(sm)
-        logger.info(f"תת-סעודה נוצרה: {sm.name} (ID={sm.id}) בתפריט {template.name}")
-        return self._sub_meal_response(sm)
-
-    def update_sub_meal(self, sub_meal_id: int, data: dict) -> dict:
-        sm = self.db.query(MenuSubMeal).filter(MenuSubMeal.id == sub_meal_id).first()
-        if not sm:
-            raise AppException(404, "תת-סעודה לא נמצאה")
-        self._reject_empty(MenuSubMeal, data)
-        for key, value in data.items():
-            setattr(sm, key, value)
-        self.db.commit()
-        self.db.refresh(sm)
-        logger.info(f"תת-סעודה עודכנה: {sm.name} (ID={sm.id})")
-        return self._sub_meal_response(sm)
-
-    def delete_sub_meal(self, sub_meal_id: int) -> dict:
-        sm = self.db.query(MenuSubMeal).filter(MenuSubMeal.id == sub_meal_id).first()
-        if not sm:
-            raise AppException(404, "תת-סעודה לא נמצאה")
-        ensure_unused(sm.name, UsageService(self.db).sub_meal(sub_meal_id), "להסיר קודם את המנות שלה מהאירועים האלה.")
-        self._hand_over_sharers([mapping for cat in sm.categories for mapping in cat.dish_mappings])
-        self.db.delete(sm)  # Hard delete with cascade to categories
-        self.db.commit()
-        logger.info(f"תת-סעודה נמחקה: {sm.name} (ID={sub_meal_id})")
-        return {"message": "תת-סעודה נמחקה בהצלחה"}
 
     # ── Category CRUD ─────────────────────────────────────────────────
 

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db import upgrade
 from app.services.dish_service import DishService
-from app.services.excel_io.columns import BlockedRow, RowError, clean, name_key, read_cell
+from app.services.excel_io.columns import Column, BlockedRow, RowError, clean, name_key, read_cell
 from app.services.excel_io.handlers import CREATED, SKIPPED, UPDATED, Handlers, readable
 from app.services.excel_io.sheets import EXAMPLE_PREFIX, GROUPS, SHEETS, Sheet, sheets_of
 from app.utils.app_logging import logger
@@ -60,6 +60,10 @@ def _open(content: bytes):
                                 "(באקסל: שמירה בשם, חוברת עבודה של Excel).") from exc
 
 
+def _by_header(sheet: Sheet) -> dict[str, Column]:
+    return {_header(text): column for column in sheet.columns for text in (column.old_header, column.header) if text}
+
+
 def _headers(worksheet) -> dict[int, str]:
     """{column number: header} of the first row."""
     first = next(worksheet.iter_rows(min_row=1, max_row=1), ())
@@ -78,7 +82,7 @@ def _match_sheets(workbook, group: str | None, notes: list[dict]) -> list[tuple[
             continue
         sheet = by_title.get(name_key(worksheet.title))
         if sheet is None:  # a sheet that was renamed is known by its columns
-            fits = [s for s in wanted if headers <= {_header(c.header) for c in s.columns}
+            fits = [s for s in wanted if headers <= set(_by_header(s))
                     and {_header(c.header) for c in s.columns if c.required} <= headers]
             sheet = fits[0] if len(fits) == 1 else None
         if sheet is None:
@@ -153,7 +157,7 @@ def _read_row(sheet: Sheet, cells: dict[int, object], columns: dict) -> tuple[di
 
 def _run_sheet(db: Session, handlers: Handlers, sheet: Sheet, worksheet, report: _Report) -> None:
     headers = _headers(worksheet)
-    by_header = {_header(column.header): column for column in sheet.columns}
+    by_header = _by_header(sheet)
     columns = {number: by_header[text] for number, text in headers.items() if text in by_header}
     for text in headers.values():
         if text not in by_header:
@@ -221,7 +225,7 @@ def _recipe_rows(sheets: list[tuple[Sheet, object]]) -> dict[tuple[str, str], li
     for sheet, worksheet in sheets:
         if sheet.key != "ingredients":
             continue
-        by_header = {_header(column.header): column for column in sheet.columns}
+        by_header = _by_header(sheet)
         columns = {number: by_header[text] for number, text in _headers(worksheet).items() if text in by_header}
         for row in worksheet.iter_rows(min_row=2):
             values, problems = _read_row(sheet, {cell.column: cell for cell in row if cell.value is not None}, columns)

@@ -18,19 +18,19 @@ from app.models.dish import Dish
 from app.models.menu import MenuTemplate
 from app.services.settings_links import LinkResolver
 
-# The kinds of menu. Every calculation row of Settings ("menu_rows") has one of them, and a menu is linked to a
-# row by its key (MenuTemplate.tablecloth_profile, "" = not linked, so the default row counts). The four rows of
-# the client's workbook carry the key of their kind. Tray menus are recognised separately.
-PROFILES = ("regular", "sweet", "shabbat", "shabbat_split")
-PROFILE_LABELS = {"regular": "אירוע רגיל", "sweet": "שולחן מתוק", "shabbat": "שבת", "shabbat_split": "שבת מפוצלת"}
+# The kinds of menu. Every category of Settings ("menu_rows") has one of them, and every menu belongs to a category by
+# its key (MenuTemplate.tablecloth_profile; "" = the default one). The kind "tray" makes it a menu of trays.
+PROFILES = ("regular", "sweet", "shabbat", "tray")
+PROFILE_LABELS = {"regular": "אירוע רגיל", "sweet": "שולחן מתוק", "shabbat": "שבת", "tray": "תפריט מגשים"}
 FIXED_GROUPS = {"extras": "תוספות וציוד נלווה", "spare": "ספייר", "waiter_event": "כלי מלצר לאירוע",
                 "waiter_each": "כלי מלצר לכל מלצר"}
 FIXED_BASIS_LABELS = {"event": "לאירוע", "table": "לשולחן", "waiter": "למלצר", "guest": "לסועד",
                       "beyond_setting": "לסועד מעבר למקומות הערוכים"}
 
 
-def _profiles(regular, sweet, shabbat, split) -> dict:
-    return dict(zip(PROFILES, (regular, sweet, shabbat, split)))
+def _profiles(regular, sweet, shabbat) -> dict:
+    """The numbers of the workbook; it has none for trays, which start with those of a regular event."""
+    return dict(zip(PROFILES, (regular, sweet, shabbat, regular)))
 
 
 def _garnish(key, name, factor, divisor, unit, group, audience=1.0) -> dict:
@@ -45,38 +45,38 @@ def _fixed(key, group, name, quantity=1, unit="יחידות", basis="event", per
 
 
 _SET_MENUS = ("regular", "shabbat")
-_BOTTLE = lambda sweet: _profiles(9, sweet, 8, 8)  # noqa: E731
+_BOTTLE = lambda sweet: _profiles(9, sweet, 8)  # noqa: E731
 
 SWEET_LIST_PORTIONS = 3
 
 # The tables of numbers with one entry per calculation row: (section, field or None).
 ROW_TABLES = (("waiters", None), ("drinks", "multipliers"), ("tablecloths", "portions_per_cloth"),
-              ("tablecloths", "multipliers"), ("rolls", "per_portion"), ("crackers", "portions_per_pack"))
+              ("tablecloths", "multipliers"), ("rolls", "per_portion"), ("rolls", "multipliers"), ("crackers", "portions_per_pack"))
 
 
-def _menu_row(key, split_to="") -> dict:
-    return {"key": key, "name": PROFILE_LABELS[key], "kind": key, "split_to": split_to}
+def _menu_row(key) -> dict:
+    return {"key": key, "name": PROFILE_LABELS[key], "kind": key}
 
 DEFAULTS: dict = {
-    # split_to: the row of an event whose morning meal is split; "" = the same row.
-    "menu_rows": [_menu_row("regular"), _menu_row("sweet"), _menu_row("shabbat", "shabbat_split"), _menu_row("shabbat_split")],
+    # The categories of the menus, and so of the events. A new one can be added in Settings.
+    "menu_rows": [_menu_row(key) for key in PROFILES],
     "default_row": "regular",
     "tables": {"guests_per_table": 8, "sweet_share": 0.5},
-    "waiters": {**{kind: {"guests": 50, "disposable": 2, "real": 3} for kind in ("regular", "sweet")},
-                **{kind: {"guests": 70, "disposable": 3, "real": 4} for kind in ("shabbat", "shabbat_split")}},
+    "waiters": {**{kind: {"guests": 50, "disposable": 2, "real": 3} for kind in ("regular", "sweet", "tray")},
+                "shabbat": {"guests": 70, "disposable": 3, "real": 4}},
     "drinks": {
         "items": [
             {"key": "pepsi", "name": "פפסי", "round": "up", "portions_per_bottle": _BOTTLE(15), "product_id": None},
             {"key": "pepsi_max", "name": "פפסי מקס", "round": "up", "portions_per_bottle": _BOTTLE(15), "product_id": None},
             {"key": "orange_flavored", "name": "מיץ", "round": "up", "portions_per_bottle": _BOTTLE(15), "product_id": None},
-            {"key": "water", "name": "מים", "round": "down", "portions_per_bottle": _profiles(15, 15, 10, 10), "product_id": None},
-            {"key": "soda", "name": "סודה", "round": "down", "portions_per_bottle": _profiles(15, 15, 10, 10), "product_id": None},
+            {"key": "water", "name": "מים", "round": "down", "portions_per_bottle": _profiles(15, 15, 10), "product_id": None},
+            {"key": "soda", "name": "סודה", "round": "down", "portions_per_bottle": _profiles(15, 15, 10), "product_id": None},
         ],
-        "multipliers": _profiles(1, 1, 2, 2.7),
+        "multipliers": _profiles(1, 1, 2),
     },
-    "tablecloths": {"portions_per_cloth": _profiles(8, 16, 8, 8), "multipliers": _profiles(1, 1, 2, 3), "spare_per": 6},
-    "rolls": {"per_portion": _profiles(1.5, 0.375, 3, 4.2), "product_id": None},
-    "crackers": {"portions_per_pack": _profiles(0, 16, 0, 0), "product_id": None},  # 0 = not in this kind of event
+    "tablecloths": {"portions_per_cloth": _profiles(8, 16, 8), "multipliers": _profiles(1, 1, 2), "spare_per": 6},
+    "rolls": {"per_portion": _profiles(1.5, 0.375, 1.5), "multipliers": _profiles(1, 1, 2), "product_id": None},
+    "crackers": {"portions_per_pack": _profiles(0, 16, 0), "product_id": None},  # 0 = not in this kind of event
     # How many portions one guest eats. The amounts of a sweet table menu are built for SWEET_LIST_PORTIONS (the
     # workbook: 1 first + 2 last), so another number scales them all. Trays: 3 by the user (not in the workbook), 0 = off.
     "portions": {"sweet": 3, "tray": 3},
@@ -201,9 +201,9 @@ def row_tables(config: dict) -> list[dict]:
 
 
 def _waiter_rows(value: dict) -> dict:
-    """Before the rows (2026-12-28) a sweet table counted waiters as "regular" and a split Shabbat as "shabbat"."""
+    """Before the rows (2026-12-28) a sweet table counted waiters as "regular"."""
     return {**({"sweet": value["regular"]} if "regular" in value else {}),
-            **({"shabbat_split": value["shabbat"]} if "shabbat" in value else {}), **value}
+            **value}
 
 
 def merged(payload: dict | None) -> dict:
@@ -218,7 +218,14 @@ def merged(payload: dict | None) -> dict:
             value = _waiter_rows(value)
         config[section] = {**config[section], **deepcopy(value)} if isinstance(config[section], dict) else deepcopy(value)
     keys = [row["key"] for row in config["menu_rows"]]
-    for table in row_tables(config):  # no numbers of a row that was deleted
+    if "multipliers" not in ((payload or {}).get("rolls") or {"multipliers": None}):  # saved when the rolls had one number
+        config["rolls"]["multipliers"] = {key: 1 for key in keys}
+    for table in row_tables(config):
+        for row in config["menu_rows"]:  # a category added after the save
+            if row["key"] not in table:
+                source = next((key for key in (config["default_row"], "regular", *table) if key in table), None)
+                table[row["key"]] = deepcopy(table[source]) if source else 0
+        # no numbers of a category that was deleted
         for key in [key for key in table if key not in keys]:
             del table[key]
     return config
@@ -248,13 +255,17 @@ class CalculationConfigService:
         return [{"id": menu.id, "name": menu.name, "is_tray_menu": bool(menu.is_tray_menu),
                  "row": menu.tablecloth_profile if menu.tablecloth_profile in keys else ""} for menu in self._menus()]
 
-    def link_menus(self, links: dict[int, str]) -> None:
-        """Links menus to calculation rows. A menu of a row that no longer exists goes back to the default row."""
-        keys = {row["key"] for row in self.get()["menu_rows"]}
+    def link_menus(self, links: dict[int, str], before: dict | None = None) -> None:
+        """Moves menus to other categories. A menu of a category that no longer exists goes to the default one.
+        before: the numbers before the change, to notice a category that turned into trays or stopped being one."""
+        config = self.get()
+        kinds = {row["key"]: row["kind"] for row in config["menu_rows"]}
+        old = {row["key"]: row["kind"] for row in (before or config)["menu_rows"]}
         for menu in self._menus():
             key = links.get(menu.id, menu.tablecloth_profile)
-            key = key if key in keys else ""
-            if key != menu.tablecloth_profile:
+            key = key if key in kinds else config["default_row"] if key else ""
+            if key != menu.tablecloth_profile or (key and kinds[key] != old.get(key)):
+                menu.is_tray_menu = kinds.get(key or config["default_row"]) == "tray"
                 menu.tablecloth_profile = key
         self.db.flush()
 

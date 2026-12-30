@@ -32,6 +32,8 @@ class Column:
     choices: dict[str, Any] | None = None
     open_list: bool = False
     hint: str = ""
+    old_header: str = ""  # the title of this column in files that were filled before it was renamed
+    legacy: bool = False  # read from older files, no longer offered in the template
 
     @property
     def title(self) -> str:
