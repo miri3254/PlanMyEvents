@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Observable, Subject, map, takeUntil } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { MultiSelectModule } from 'primeng/multiselect';
@@ -43,7 +44,7 @@ export const CALCULATION_TABS = Object.keys(TAB_SECTIONS) as CalculationTab[];
 @Component({
   selector: 'app-calculation-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, ButtonModule, MultiSelectModule, SelectModule],
+  imports: [CommonModule, FormsModule, RouterLink, ButtonModule, MultiSelectModule, SelectModule],
   templateUrl: './calculation-settings.component.html',
   styleUrls: ['./calculation-settings.component.scss'],
 })
@@ -65,7 +66,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   creating = false;
   /** The menus of the system, and the category of each. */
   menus: MenuLink[] = [];
-  private savedLinks: Record<number, string> = {};
   usage: CalculationUsage | null = null;
   usageFailed = false;
   /** Fixed items whose extra details are shown. */
@@ -167,7 +167,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     this.defaults = response.defaults;
     this.saved = JSON.stringify(response.config);
     this.menus = response.menus.map(menu => ({ ...menu }));
-    this.savedLinks = Object.fromEntries(response.menus.map(menu => [menu.id, menu.row]));
     this.open.clear();
     this.changed();
     this.cdr.markForCheck();
@@ -178,9 +177,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     const saved = JSON.parse(this.saved) as CalculationConfig;
     const tabs = CALCULATION_TABS.filter(tab => TAB_SECTIONS[tab].some(section =>
       JSON.stringify(saved[section]) !== JSON.stringify(this.config![section])));
-    if (Object.keys(this.changedLinks()).length) {
-      if (!tabs.includes('categories')) tabs.push('categories');
-    }
     this.dirty = tabs.length > 0;
     this.unsaved.emit(tabs);
   }
@@ -222,19 +218,10 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     return this.menus.filter(menu => menu.row === row.key);
   }
 
-  menusOutside(row: MenuCalculationRow): MenuLink[] {
-    return this.menus.filter(menu => menu.row !== row.key);
-  }
-
-  placeOf(menu: MenuLink): string {
-    const row = this.config!.menu_rows.find(item => item.key === menu.row);
-    return row ? ` (עכשיו ב"${row.name}")` : '';
-  }
-
   /** Why a category cannot be deleted now, or ''. */
   keepReason(row: MenuCalculationRow): string {
     if (row.key === this.config!.default_row) return 'זו הקטגוריה של תפריט חדש. כדי למחוק צריך לבחור קודם קטגוריה אחרת לתפריט חדש';
-    return this.menusOf(row).length ? 'כדי למחוק צריך להעביר קודם את התפריטים לקטגוריה אחרת' : '';
+    return this.menusOf(row).length ? 'כדי למחוק צריך להעביר קודם את התפריטים לקטגוריה אחרת, במסך התפריטים' : '';
   }
 
   menuNames(row: MenuCalculationRow): string {
@@ -243,17 +230,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
 
   fieldsOf(row: MenuCalculationRow) {
     return row.kind === 'tray' ? this.rowFields.filter(field => !field.cloths) : this.rowFields;
-  }
-
-  link(menu: MenuLink, row: string): void {
-    menu.row = row;
-    this.changed();
-  }
-
-  pick(picker: HTMLSelectElement, row: MenuCalculationRow): void {
-    const menu = this.menus.find(item => String(item.id) === picker.value);
-    picker.value = '';
-    if (menu) this.link(menu, row.key);
   }
 
   /** The tables that hold one entry for every category. */
@@ -284,10 +260,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
       if (left.length) item.menus = left; // empty would mean every category
     }
     this.changed();
-  }
-
-  private changedLinks(): Record<number, string> {
-    return Object.fromEntries(this.menus.filter(menu => menu.row !== this.savedLinks[menu.id]).map(menu => [menu.id, menu.row]));
   }
 
   meatDishes(key: string): string {
@@ -485,7 +457,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
       return;
     }
     this.saving = true;
-    this.api.save(this.config, this.changedLinks()).pipe(takeUntil(this.destroy$)).subscribe({
+    this.api.save(this.config).pipe(takeUntil(this.destroy$)).subscribe({
       next: response => {
         this.saving = false;
         this.apply(response);

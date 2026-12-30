@@ -281,4 +281,14 @@ describe('MenusComponent', () => {
     component.saveDishEdit(kugel);
     expect(cholent.units_per_guest).toBe(0.25);
   });
+
+  it('asks for units per guest only where they are used, or where an old amount still counts', () => {
+    const kind = (calculation_kind: string) => component.selectedMenu = { id: 1, calculation_kind, is_tray_menu: calculation_kind === 'tray', categories: [] } as any;
+    const shown = (key: string) => { kind(key); return component.countsPerGuest; };
+    expect(['regular', 'shabbat', 'sweet', 'tray'].map(shown)).toEqual([true, true, false, false]);
+    component.openCategoryEdit({ id: 3, name_hebrew: 'חמים', units_per_guest: 2 } as any);
+    expect(component.categoryHasUnits).toBeTrue();
+    component.openCategoryEdit({ id: 4, name_hebrew: 'קינוחים' } as any);
+    expect(component.categoryHasUnits).toBeFalse();
+  });
 });

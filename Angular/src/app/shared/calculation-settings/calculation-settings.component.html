@@ -7,7 +7,7 @@
     <ng-container *ngIf="tab === 'categories'">
       <section class="cs-card">
         <h3>הקטגוריות</h3>
-        <p class="cs-hint">כל תפריט שייך לקטגוריה אחת. באירוע בוחרים קודם קטגוריה, ואז תפריט מתוכה, והכמויות יוצאות לפי ההגדרות של הקטגוריה.</p>
+        <p class="cs-hint">כל תפריט שייך לקטגוריה אחת. באירוע בוחרים קודם קטגוריה, ואז תפריט מתוכה, והכמויות יוצאות לפי ההגדרות של הקטגוריה. את הקטגוריה של כל תפריט בוחרים במסך <a routerLink="/menus">תפריטים</a>.</p>
         <p class="cs-hint">את הכמויות של כל קטגוריה קובעים בנושאים "שתייה, לחמניות ומפות" ו"שולחנות ומלצרים".</p>
       </section>
       <section class="cs-card" *ngFor="let row of c.menu_rows; trackBy: trackByItem">
@@ -24,9 +24,6 @@
           <span class="cs-links-title">תפריטים:</span>
           <span class="cs-chip" *ngFor="let menu of menusOf(row)">{{ menu.name }}</span>
           <span class="cs-muted" *ngIf="!menusOf(row).length">אין עדיין תפריטים</span>
-          <select #picker (change)="pick(picker, row)" [attr.aria-label]="'העברת תפריט לקטגוריה ' + row.name">
-            <option value="">+ העברת תפריט לכאן</option>
-            <option *ngFor="let menu of menusOutside(row)" [value]="menu.id">{{ menu.name }}{{ placeOf(menu) }}</option></select>
         </div>
       </section>
       <div><p-button label="הוספת קטגוריה" icon="pi pi-plus" size="small" [outlined]="true" (onClick)="addMenuRow()"></p-button></div>

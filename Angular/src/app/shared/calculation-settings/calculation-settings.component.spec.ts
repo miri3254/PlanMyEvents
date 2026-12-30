@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { MessageService } from 'primeng/api';
 import { of, throwError } from 'rxjs';
@@ -47,7 +48,7 @@ describe('CalculationSettingsComponent', () => {
     api.save.and.callFake(saved => of({ config: saved, defaults: config(), menus: menus(), updated_drafts: 2 }));
     TestBed.configureTestingModule({
       imports: [CalculationSettingsComponent],
-      providers: [MessageService, { provide: ApiCalculationSettingsService, useValue: api },
+      providers: [MessageService, provideRouter([]), { provide: ApiCalculationSettingsService, useValue: api },
         { provide: ApiProductService, useValue: { getProducts: () => of({ items: [
           { id: 1, name: 'כפפות ניטריל', unit: 'חבילה' }, { id: 2, name: 'פקאן', unit: 'ק"ג' }] }), createProduct } },
         { provide: ApiToolService, useValue: { getAllTools: () => of([{ id: 1, name: 'מצקת' }]) } },
@@ -155,18 +156,6 @@ describe('CalculationSettingsComponent', () => {
     expect(component.dirty).toBeTrue();
   });
 
-  it('moves a menu to a category and sends only the links that changed', () => {
-    const [wedding, shabbat] = component.menus;
-    component.link(wedding, 'sweet');
-    expect(component.dirty).toBeTrue();
-    expect(component.menusOf(component.config!.menu_rows[1])).toEqual([wedding]);
-    component.save();
-    expect(api.save.calls.mostRecent().args[1]).toEqual({ 1: 'sweet' });
-    component.link(shabbat, 'sweet');
-    component.link(shabbat, 'shabbat');
-    expect(component.dirty).toBeFalse();
-  });
-
   it('a new category starts with the numbers of the default one, and only an empty one can be deleted', () => {
     component.addMenuRow();
     const c = component.config!;
@@ -176,10 +165,10 @@ describe('CalculationSettingsComponent', () => {
     expect(c.waiters['regular'].guests).toBe(50);
     component.save();
     expect(api.save).not.toHaveBeenCalled(); // no name yet
-    component.link(component.menus[0], row.key);
+    component.menus[0].row = row.key;
     component.removeMenuRow(row);
     expect(c.menu_rows).toContain(row); // it still has a menu
-    component.link(component.menus[0], 'regular');
+    component.menus[0].row = 'regular';
     component.removeMenuRow(row);
     expect(component.dirty).toBeFalse();
     component.removeMenuRow(c.menu_rows[0]);
