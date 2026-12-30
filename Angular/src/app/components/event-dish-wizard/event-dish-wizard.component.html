@@ -174,10 +174,6 @@
       <aside class="steps-sidebar">
         <div class="steps-list">
           <ng-container *ngFor="let step of steps; let i = index">
-            <!-- Sub-meal group divider -->
-            <div class="sub-meal-divider" *ngIf="isSubMealBoundary(i)">
-              <span>{{ step.subMealName }}</span>
-            </div>
             <!-- Step item -->
             <div class="step-item"
                  [class.active]="activeStepIndex === i && !showSummary"
@@ -211,11 +207,6 @@
 
         <!-- ==================== CATEGORY STEP VIEW ==================== -->
         <ng-container *ngIf="!showSummary && currentStep">
-
-          <!-- Sub-meal header (shown on first category of each sub-meal) -->
-          <div class="sub-meal-header" *ngIf="currentStep.subMealName && isNewSubMealGroup">
-            <h2>{{ currentStep.subMealName }}</h2>
-          </div>
 
           <!-- Category header -->
           <div class="category-header">
@@ -304,7 +295,6 @@
                     <i class="pi pi-gift"></i> <span>{{ isGiftDish(dish.dish_id) ? 'מתנה' : 'הגדר כמתנה' }}</span>
                   </button>
                   <span class="dish-price" *ngIf="isTrayMenu && (dish.tray_price ?? currentStep.trayPrice) as trayPrice">₪{{ trayPrice }} למגש</span>
-                  <span class="dish-price" *ngIf="!isTrayMenu && dish.dish_client_price">₪{{ dish.dish_client_price }}</span>
                   <span class="dish-kosher" *ngIf="dish.dish_kosher_type">
                     <p-tag [value]="dish.dish_kosher_type" [severity]="dish.dish_kosher_type === 'בשרי' ? 'warn' : dish.dish_kosher_type === 'חלבי' ? 'info' : 'success'" [rounded]="true" size="small"></p-tag>
                   </span>
@@ -374,7 +364,6 @@
                     <i class="pi pi-gift"></i> <span>{{ isGiftDish(dish.dish_id) ? 'מתנה' : 'הגדר כמתנה' }}</span>
                   </button>
                   <span class="dish-price" *ngIf="isTrayMenu && (dish.tray_price ?? currentStep.trayPrice) as trayPrice">₪{{ trayPrice }} למגש</span>
-                  <span class="dish-price" *ngIf="!isTrayMenu && dish.dish_client_price">₪{{ dish.dish_client_price }}</span>
                 </div>
                 <div class="dish-saving" *ngIf="savingDishIds.has(dish.dish_id)">
                   <i class="pi pi-spin pi-spinner"></i>
@@ -412,9 +401,8 @@
             </div>
 
             <div class="summary-groups">
-              <div class="summary-group" *ngFor="let group of subMealGroups">
-                <h3 *ngIf="group.name" class="group-title">{{ group.name }}</h3>
-                <div class="summary-category" *ngFor="let step of group.steps">
+              <div class="summary-group">
+                <div class="summary-category" *ngFor="let step of steps">
                   <div class="summary-category-header">
                     <span class="cat-name">{{ step.categoryNameHebrew }}</span>
                     <span class="cat-count">{{ getSelectionLabel(step) }}</span>
