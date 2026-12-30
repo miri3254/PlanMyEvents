@@ -214,7 +214,6 @@
                   <ng-container *ngIf="!dishEditMap[$any(dish.id)]">
                     <span class="dish-name">{{ dish.dish_name }}</span><small *ngIf="dish.default_serving_mode">{{ dish.default_serving_mode === "personal" ? "הגשה אישית" : "הגשה במרכז השולחן" }}</small>
                     <span class="dish-kosher kosher-badge small" [ngClass]="getKosherClass(dish.dish_kosher_type || '')">{{ dish.dish_kosher_type }}</span>
-                    <span *ngIf="dish.dish_client_price" class="dish-price">₪{{ dish.dish_client_price }}</span>
                     <p-tag *ngIf="dish.is_upgrade" value="שדרוג" severity="warn" styleClass="upgrade-tag"></p-tag>
                     <span *ngIf="dish.is_upgrade && dish.extra_charge" class="dish-extra-charge-badge">+₪{{ dish.extra_charge }} לסועד</span>
                     <span *ngIf="dishAmounts(dish, cat) as amounts" class="dish-amounts">{{ amounts }}</span>
@@ -287,7 +286,6 @@
                 <ng-container *ngIf="!dishEditMap[$any(dish.id)]">
                   <span class="dish-name">{{ dish.dish_name }}</span><small *ngIf="dish.default_serving_mode">{{ dish.default_serving_mode === "personal" ? "הגשה אישית" : "הגשה במרכז השולחן" }}</small>
                   <span class="dish-kosher kosher-badge small" [ngClass]="getKosherClass(dish.dish_kosher_type || '')">{{ dish.dish_kosher_type }}</span>
-                  <span *ngIf="dish.dish_client_price" class="dish-price">₪{{ dish.dish_client_price }}</span>
                   <p-tag *ngIf="dish.is_upgrade" value="שדרוג" severity="warn" styleClass="upgrade-tag"></p-tag>
                   <span *ngIf="dish.is_upgrade && dish.extra_charge" class="dish-extra-charge-badge">+₪{{ dish.extra_charge }} לסועד</span>
                   <span *ngIf="dishAmounts(dish, cat) as amounts" class="dish-amounts">{{ amounts }}</span>
@@ -371,7 +369,6 @@
         </p-checkbox>
         <span class="picker-dish-name">{{ dish.name }}</span>
         <span class="kosher-badge small" [ngClass]="getKosherClass(dish.kosher_type)">{{ dish.kosher_type }}</span>
-        <span *ngIf="dish.client_price" class="picker-dish-price">₪{{ dish.client_price }}</span>
       </div>
       <div *ngIf="filteredPickerDishes.length === 0" class="empty-picker-msg">
         <small>לא נמצאו מנות</small>

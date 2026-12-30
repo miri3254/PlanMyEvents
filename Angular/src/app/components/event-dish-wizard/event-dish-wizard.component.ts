@@ -782,11 +782,6 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     return 'info';
   }
 
-  getDishPrice(dish: DishMenuMapping): string {
-    if (dish.dish_client_price) return `₪${dish.dish_client_price}`;
-    return '';
-  }
-
   /** Check if this step index starts a new sub-meal group */
   isSubMealBoundary(index: number): boolean {
     if (index === 0) return !!this.steps[0]?.subMealName;

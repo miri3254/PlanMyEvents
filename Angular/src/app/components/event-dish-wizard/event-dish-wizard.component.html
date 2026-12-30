@@ -304,7 +304,6 @@
                     <i class="pi pi-gift"></i> <span>{{ isGiftDish(dish.dish_id) ? 'מתנה' : 'הגדר כמתנה' }}</span>
                   </button>
                   <span class="dish-price" *ngIf="isTrayMenu && (dish.tray_price ?? currentStep.trayPrice) as trayPrice">₪{{ trayPrice }} למגש</span>
-                  <span class="dish-price" *ngIf="!isTrayMenu && dish.dish_client_price">₪{{ dish.dish_client_price }}</span>
                   <span class="dish-kosher" *ngIf="dish.dish_kosher_type">
                     <p-tag [value]="dish.dish_kosher_type" [severity]="dish.dish_kosher_type === 'בשרי' ? 'warn' : dish.dish_kosher_type === 'חלבי' ? 'info' : 'success'" [rounded]="true" size="small"></p-tag>
                   </span>
@@ -374,7 +373,6 @@
                     <i class="pi pi-gift"></i> <span>{{ isGiftDish(dish.dish_id) ? 'מתנה' : 'הגדר כמתנה' }}</span>
                   </button>
                   <span class="dish-price" *ngIf="isTrayMenu && (dish.tray_price ?? currentStep.trayPrice) as trayPrice">₪{{ trayPrice }} למגש</span>
-                  <span class="dish-price" *ngIf="!isTrayMenu && dish.dish_client_price">₪{{ dish.dish_client_price }}</span>
                 </div>
                 <div class="dish-saving" *ngIf="savingDishIds.has(dish.dish_id)">
                   <i class="pi pi-spin pi-spinner"></i>
