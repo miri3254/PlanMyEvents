@@ -29,11 +29,12 @@ from app.core.enums import UnitType
 from app.services.cost_rules import product_unit_price
 from app.services import dessert_rules
 from app.services.calculation_config import (
-    CalculationConfigService, FIXED_BASIS_LABELS, LEGACY, ROUND_LABELS, SWEET_LIST_PORTIONS, fixed_quantity,
+    CalculationConfigService, LEGACY, ROUND_LABELS, SWEET_LIST_PORTIONS, fixed_quantity,
     matches, menu_row, merged, number, per_guest, rounded, text,
 )
 from app.services.dessert_service import DessertService
 from app.services.drink_rules import drink_quantity
+from app.services.plain_words import SET_PLACE, amount, every, sweet_part, with_old_labels
 from app.services.unit_conversion_service import UnitConversionService
 from app.services.table_setting_rules import GROUP_LABELS, group_for, item_quantity, profile_keys
 from app.services.table_setting_service import TableSettingService
@@ -77,9 +78,8 @@ def tablecloth_rows(split: dict | None, main_shape: str) -> list[dict]:
     rows += [{"shape": main_shape, "quantity": int(row.get("quantity") or 0), "mode": "add",
               "name": str(row.get("name") or "מפה נוספת").strip()} for row in split.get("extra") or []]
     return rows
-BASIS_LABELS = {"table": "לפי שולחנות", "event": "לאירוע", "guest": "לפי סועדים", "dish_unit": "לפי יחידות מנה",
-                "place_setting": "לפי מקומות ערוכים", "serving_group": "כלי לכל שולחן ערוך",
-                "auto": "אוטומטי לפי צורת ההגשה"}
+BASIS_LABELS = {"table": "לכל שולחן", "event": "לאירוע", "guest": "לכל סועד", "dish_unit": "לכל יחידה של המנה",
+                "place_setting": "לכל סועד", "serving_group": "לכל שולחן"}
 
 
 def tray_value(tray: EventTraySelection, field: str):
@@ -247,7 +247,7 @@ class EventCalculationService:
             # shortage figures are live; after completion they stay as frozen (stock already taken).
             # Disposable cost stays as approved (the snapshot's estimated_price).
             frozen_tools = self._price_disposable_tools(
-                self._refresh_tool_stock(event, snapshots.get("tool_requirements", []), live), reprice=False)
+                self._refresh_tool_stock(event, with_old_labels(snapshots.get("tool_requirements", [])), live), reprice=False)
             self._add_disposable_cost(operational_summary, frozen_tools)
             self._add_dessert_cost(operational_summary, snapshots.get("formula_trace", []))
             return EventCalculationSummary(
@@ -259,9 +259,9 @@ class EventCalculationService:
                 table_setting=self._table_setting_view(event),
                 desserts=DessertService(self.db).event_summary(event, settings),
                 **operational_summary,
-                product_requirements=self._refresh_product_stock(snapshots.get("product_requirements", []), live),
+                product_requirements=self._refresh_product_stock(with_old_labels(snapshots.get("product_requirements", []), self.config(event)["garnishes"]), live),
                 tool_requirements=frozen_tools,
-                charge_requirements=snapshots.get("charge_requirements", []),
+                charge_requirements=with_old_labels(snapshots.get("charge_requirements", [])),
                 warnings=snapshots.get("warnings", []),
                 formula_trace=snapshots.get("formula_trace", []),
             )
@@ -856,7 +856,7 @@ class EventCalculationService:
         for item in chosen["rows"]:
             quantity, formula = item_quantity(
                 item, places, group, float(self.config(event)["tables"]["guests_per_table"]),
-                None if group == "tray" else self.set_tables(event))
+                None if group == "tray" else self.set_tables(event), part=places < (event.guest_count or 0))
             if quantity <= 0:
                 continue
             tool = item["tool"]
@@ -885,7 +885,7 @@ class EventCalculationService:
                 name,
                 guests * per_guest,
                 "יחידות",
-                f"סט כלים לאירוע: {guests} סועדים × {per_guest}",
+                f"סט כלים לאירוע: {per_guest:g} לכל סועד",
                 tool_id,
                 self._tool_is_reusable(tool, row.get("is_reusable")),
             ))
@@ -953,7 +953,7 @@ class EventCalculationService:
                             else 'מציות: עוד לא נבחר בהגדרות מוצר שנספר בחבילות, ולכן הכמות לא תרד מהמלאי')
         how = self.config(event)["rounding"]["crackers"]
         row = self._product_req('workbook_crackers', 'מציות', rounded(raw, how), 'חבילה',
-            f'{event.guest_count} / {text(portions)}, {ROUND_LABELS[how]}', raw, linked.id if linked else None)
+            f'חבילה {every(portions)}', raw, linked.id if linked else None)
         row.details = {'source_sheet': 'חישוב מציות', 'source_cell': 'C4:C5'}
         return [row]
 
@@ -962,7 +962,7 @@ class EventCalculationService:
             return []
         base_amount = self._fee_base(event, settings)
         fee = self.clearing_fee(event, base_amount, settings)
-        formula = f"סכום העסקה {base_amount:,.2f} × {clearing_rate(settings, self.config(event)):g}% × מע״מ {settings.credit_card_vat_multiplier:g}; {settings.credit_card_installments} תשלומים"
+        formula = f"{clearing_rate(settings, self.config(event)):g}% מסכום העסקה (₪{base_amount:,.2f}), ועוד מע״מ; {settings.credit_card_installments} תשלומים"
         trace.append({"type": "credit_card_fee", "base_amount": base_amount, "fee": fee, "formula": formula})
         return [CalculationCharge(source_type="credit_card_fee", name="עמלת סליקה", amount=fee, formula_label=formula)]
 
@@ -1003,7 +1003,7 @@ class EventCalculationService:
                     raw = number(params.get("quantity_per_bowl") or params.get("quantity")) * bowls
                     qty = rounded(raw, config["rounding"]["garnishes"])
                     unit = params.get("unit") or "גרם"
-                    formula = f"{params.get('label') or 'תוספת'}: {text(bowls)} קערות × {params.get('quantity_per_bowl') or params.get('quantity')}"
+                    formula = f"{amount(params.get('quantity_per_bowl') or params.get('quantity') or 0, unit)} לכל קערה, קערה {every(config['tables']['guests_per_table'])}{sweet_part(share)}"
                     result.append(self._product_req("salad_garnish", rule.name or "תוספת לסלט", qty, unit, formula, float(raw), rule.product_id))
                 elif rule.rule_type == "meat":
                     key = params.get("formula")
@@ -1017,7 +1017,7 @@ class EventCalculationService:
                     factor = float(params.get("factor") or 1)
                     base = guests if basis == "guest" else ed.quantity
                     qty = math.ceil(base * factor) if params.get("round") == "up" else base * factor
-                    formula = params.get("formula_label") or f"{'סועדים' if basis == 'guest' else 'מנות'} × {text(factor)}"
+                    formula = params.get("formula_label") or f"{amount(factor, params.get('unit') or 'יחידות')} {'לכל סועד' if basis == 'guest' else 'לכל יחידה של המנה'}"
                     result.append(self._product_req("custom_product", rule.name or "חישוב מנה", qty, params.get("unit") or "יחידות", formula, qty, rule.product_id))
         return result
 
@@ -1029,13 +1029,14 @@ class EventCalculationService:
         kind = next((row for row in config["meat"] if row["key"] == formula_key), None)
         if kind:
             portions, unit = kind["portions_per_unit"], kind["unit"]
-            raw, formula = guests / number(portions), f"סועדים / {text(portions)} {unit}"
+            raw, formula = guests / number(portions), f"{amount(1, unit)} {every(portions)}"
             if self.conversions.is_measured(unit):
                 return float(raw), unit, formula  # weight and volume may be a part of a unit
             how = config["rounding"].get("meat", "up")
-            return rounded(raw, how), unit, f"{formula}, {ROUND_LABELS[how]}"
+            return rounded(raw, how), unit, formula
         factor = float(params.get("kg_per_guest") or params.get("factor") or 1)
-        return guests * factor, params.get("unit") or 'ק"ג', f"סועדים * {factor}"
+        unit = params.get("unit") or 'ק"ג'
+        return guests * factor, unit, f"{amount(factor, unit)} לכל סועד"
 
 
     # ── order quantity of a dish (user 2026-12-27: flexible in Settings, in the menu and in the event) ──
@@ -1114,27 +1115,27 @@ class EventCalculationService:
                 raw, formula = number(value) / times[dish.id], "כמות שהוזנה באירוע"
             elif source == "trays":
                 units = tray_value(value, "tray_quantity")
-                raw, formula = number(value.tray_count * units), f"{value.tray_count} מגשים × {units} יחידות"
+                raw, formula = number(value.tray_count * units), f"{amount(value.tray_count, 'מגשים')}, {amount(units, 'יחידות')} בכל מגש"
             elif source == "menu_dish":
                 shared, units = per_group[value.id], value.units_per_guest
                 raw = guests * per_guest(units) / shared
                 # A menu of a sweet table is typed as "one unit for every X guests"; 0 = typed in every event.
                 formula = ("מקלידים את הכמות באירוע" if sweet and not units
-                           else f"סועדים / {text(round(1 / units, 4))}, לפי התפריט" if sweet and units < 1
-                           else f"סועדים × {text(units)} לסועד, לפי התפריט")
+                           else f"יחידה אחת {every(round(1 / units, 4))}, לפי התפריט" if sweet and units < 1
+                           else f"{amount(units, 'יחידות')} לכל סועד, לפי התפריט")
             elif source == "menu_category":
                 shared = per_category[value.id]
                 raw = guests * per_guest(value.units_per_guest) / shared
-                formula = f"סועדים × {text(value.units_per_guest)} לסועד מהקטגוריה {value.name_hebrew}, לפי התפריט"
+                formula = f"{amount(value.units_per_guest, 'יחידות')} לכל סועד מכל המנות של {value.name_hebrew}, לפי התפריט"
             elif source == "tray_portions":
                 shared = len(event.dishes)
                 raw = guests * number(tray_portions) / shared
-                formula = f"סועדים × {text(tray_portions)} מנות לאדם"
+                formula = f"{amount(tray_portions, 'יחידות')} לכל סועד מכל המגשים"
             sheet_row = sheet_rows[ed.id]
             by_menu = sweet and source in ("menu_dish", "menu_category")
             if raw and by_menu and portions_rule["value"] != SWEET_LIST_PORTIONS:
                 raw = raw * number(portions_rule["value"]) / SWEET_LIST_PORTIONS
-                formula += f" × {text(portions_rule['value'])} מנות לאדם / {SWEET_LIST_PORTIONS}"
+                formula += f", מותאם ל־{text(portions_rule['value'])} מנות לאדם במקום {SWEET_LIST_PORTIONS}"
             if shared > 1 and raw:
                 formula += f"; מתחלק בין {shared} מנות שנבחרו"
             result.append(CalculationRequirement(
@@ -1242,9 +1243,10 @@ class EventCalculationService:
             quantity = fixed_quantity(item, counts[basis])
             if quantity <= 0:
                 continue
-            label = FIXED_BASIS_LABELS[basis] if per == 1 else f"לכל {per:g}, {FIXED_BASIS_LABELS[basis]}"
+            label = "לאירוע"
             if basis != "event":
-                label = f"{float(item['quantity']):g} {label} × {counts[basis]}" if per == 1 else f"{float(item['quantity']):g} {label} ({counts[basis]})"
+                who = {"table": "שולחנות", "waiter": "מלצרים"}.get(basis, "סועדים")
+                label = f"{float(item['quantity']):g} {every(per, who)}" + (" מעבר למקומות הערוכים" if basis == "beyond_setting" else "")
             rows.append((item, quantity, label))
         return rows
 
@@ -1350,6 +1352,11 @@ class EventCalculationService:
                 row.need_to_buy_quantity = row.shortage
         return rows
 
+    def _basis_words(self, event, basis: str) -> str:
+        if basis == "place_setting" and self._place_setting_count(event) < (event.guest_count or 0):
+            return f"לכל {SET_PLACE}"
+        return BASIS_LABELS.get(basis, "לאירוע")
+
     def _calculate_serving_sets(self, event, settings, trace, warnings) -> list[CalculationRequirement]:
         result: list[CalculationRequirement] = []
         selections = self._selection_map(event.id, "serving")
@@ -1368,13 +1375,13 @@ class EventCalculationService:
                 if dish:
                     for sd in dish.serving_dishes:
                         tool = self.db.query(Tool).filter(Tool.id == sd.tool_id).first() if sd.tool_id else None
-                        result.append(self._tool_req("serving", sd.name or (tool.name if tool else "כלי הגשה"), sd.quantity * ed.quantity, "יחידות", "כלי הגשה ישן * כמות מנה", sd.tool_id, self._tool_is_reusable(tool)))
+                        result.append(self._tool_req("serving", sd.name or (tool.name if tool else "כלי הגשה"), sd.quantity * ed.quantity, "יחידות", "לפי כמות המנה", sd.tool_id, self._tool_is_reusable(tool)))
                 continue
             for item in self.serving_set_items(serving_set):
                 basis = self._effective_basis(item.quantity_basis, serving_set.serving_mode)
                 qty = self._quantity_by_basis(item.quantity, basis, event, ed.quantity, settings)
                 tool = item.tool or (self.db.query(Tool).filter(Tool.id == item.tool_id).first() if item.tool_id else None)
-                requirement = self._tool_req("serving", (tool.name if tool else item.name) or "כלי הגשה", qty, "יחידות", f"{BASIS_LABELS.get(basis, basis)} × {item.quantity:g}", item.tool_id, self._tool_is_reusable(tool, item.is_reusable if not serving_set.serving_mode else None))
+                requirement = self._tool_req("serving", (tool.name if tool else item.name) or "כלי הגשה", qty, "יחידות", f"{item.quantity:g} {self._basis_words(event, basis)}", item.tool_id, self._tool_is_reusable(tool, item.is_reusable if not serving_set.serving_mode else None))
                 dish_row = ed.dish if getattr(ed, "dish", None) is not None else self.db.get(Dish, ed.dish_id)
                 requirement.details = {"event_dish_id": ed.id, "dish_id": ed.dish_id, "dish_name": dish_row.name if dish_row else None,
                                        "set_id": serving_set.id, "serving_mode": serving_set.serving_mode,

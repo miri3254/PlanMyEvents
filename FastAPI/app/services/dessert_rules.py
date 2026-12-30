@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 from fractions import Fraction
+from app.services.plain_words import amount as words_for
 
 PRICING_LABELS = {
     "included": "כלול במחיר התפריט",
@@ -89,7 +90,7 @@ def quantities(config: dict, choice: dict | None, guests: int) -> list[dict]:
     percent = {key: value for key, value in percents(config, choice).items() if key in ids}
     total = shared_total(config, guests)
     of_total = config.get("percent_of") == "total"
-    whole, whole_label = (total, f"{total} קינוחים") if of_total else (guests, "סועדים")
+    whole, whole_label = (total, f"מ־{total} הקינוחים של האירוע") if of_total else (guests, "מהסועדים")
     by_percent = {key: math.ceil(whole * _exact(value) / 100) for key, value in percent.items()}
     in_total = [item for item in items if item["id"] in percent or item.get("units_per_guest") is None]
     automatic = [item for item in in_total if item["id"] not in typed and item["id"] not in percent]
@@ -103,15 +104,15 @@ def quantities(config: dict, choice: dict | None, guests: int) -> list[dict]:
             quantity, formula = typed[item["id"]], "כמות שהוזנה באירוע"
         elif item["id"] in percent:
             quantity = by_percent[item["id"]]
-            formula = f"עיגול למעלה({whole_label} × {percent[item['id']]:g}%) = {quantity}"
+            formula = f"{percent[item['id']]:g}% {whole_label}"
         elif own is not None:
             quantity = math.ceil(guests * _exact(own))
-            formula = f"עיגול למעלה(סועדים × {own:g}) = {quantity}"
+            formula = f"{words_for(own, 'יחידות')} לכל סועד"
         else:
             quantity = split[item["id"]]
-            formula = f"עיגול למעלה(סועדים × {config['per_guest']:g}) = {total}; חלוקה שווה בין {len(automatic)} סוגים"
+            formula = f"{words_for(config['per_guest'], 'קינוחים')} לכל סועד" + (f", מתחלק שווה בין {len(automatic)} סוגים" if len(automatic) > 1 else "")
             if left != total:
-                formula += f" אחרי הכמויות שנקבעו לאחרים ({left})"
+                formula += ", אחרי הקינוחים שנקבעה להם כמות"
         rows.append({"item": item, "quantity": quantity, "manual": item["id"] in typed,
                      "percent": percent.get(item["id"]), "formula": formula})
     return rows
@@ -127,10 +128,10 @@ def client_charge(config: dict, choice: dict | None, guests: int) -> dict:
         return {"amount": 0.0, "per_guest": None, "formula": PRICING_LABELS["included"] if mode == "included" else ""}
     if mode == "per_guest":
         return {"amount": round(float(price * guests), 2), "per_guest": float(price),
-                "formula": f"{guests} סועדים × ₪{float(price):g}"}
+                "formula": f"₪{float(price):g} לכל סועד"}
     if mode == "per_event":
         return {"amount": round(float(price), 2), "per_guest": None, "formula": PRICING_LABELS["per_event"]}
     amount = sum((row["quantity"] * _exact(row["item"].get("client_price")) for row in rows), Fraction(0))
-    formula = " + ".join(f"{row['item']['name']} {row['quantity']} × ₪{row['item']['client_price']:g}"
+    formula = "; ".join(f"{row['item']['name']}: {words_for(row['quantity'], 'יחידות')}, ₪{row['item']['client_price']:g} ליחידה"
                          for row in rows if row["quantity"] and row["item"].get("client_price"))
     return {"amount": round(float(amount), 2), "per_guest": None, "formula": formula}

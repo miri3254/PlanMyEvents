@@ -24,8 +24,6 @@ PROFILES = ("regular", "sweet", "shabbat", "tray")
 PROFILE_LABELS = {"regular": "אירוע רגיל", "sweet": "שולחן מתוק", "shabbat": "שבת", "tray": "תפריט מגשים"}
 FIXED_GROUPS = {"extras": "תוספות וציוד נלווה", "spare": "ספייר", "waiter_event": "כלי מלצר לאירוע",
                 "waiter_each": "כלי מלצר לכל מלצר"}
-FIXED_BASIS_LABELS = {"event": "לאירוע", "table": "לשולחן", "waiter": "למלצר", "guest": "לסועד",
-                      "beyond_setting": "לסועד מעבר למקומות הערוכים"}
 
 
 def _profiles(regular, sweet, shabbat) -> dict:
