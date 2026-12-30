@@ -124,7 +124,7 @@ export class MenusComponent implements OnInit, OnDestroy {
   selectedPickerDishes: any[] = [];  // Multi-select - dishes selected in picker
   dishPickerSubmitting = false;      // Loading state for adding multiple dishes
   dishEditMap: Record<number, { is_upgrade: boolean; extra_charge: number | null; default_serving_mode: "personal" | "central" | null;
-    units_per_guest: number | null; tray_quantity: number | null; tray_price: number | null; tray_cost: number | null; tray_packaging: string | null }> = {};
+    units_per_guest: number | null; shares_with_id: number | null; tray_quantity: number | null; tray_price: number | null; tray_cost: number | null; tray_packaging: string | null }> = {};
 
   // Kosher type options for menu form
   // How drinks, rolls and tablecloths are calculated for events on this menu
@@ -603,9 +603,9 @@ export class MenusComponent implements OnInit, OnDestroy {
   }
 
   /** What was set for this dish in the menu, in one short line; empty when nothing was. */
-  dishAmounts(dish: any, category?: any): string {
+  dishAmounts(dish: any): string {
     return [
-      this.isSweetMenu ? this.sweetAmountText(dish, category)
+      this.isSweetMenu ? this.sweetAmountText(dish)
         : dish.units_per_guest != null ? `${dish.units_per_guest} יחידות לסועד` : '',
       this.selectedMenu?.is_tray_menu && dish.tray_quantity != null ? `${dish.tray_quantity} במגש` : '',
       this.selectedMenu?.is_tray_menu && dish.tray_price != null ? `₪${dish.tray_price} למגש` : '',
@@ -626,11 +626,33 @@ export class MenusComponent implements OnInit, OnDestroy {
     return guests == null ? null : guests === 0 ? 0 : 1 / guests;
   }
 
-  private sweetAmountText(dish: any, category?: any): string {
-    const text = (guests: number | null) => guests === 0 ? 'הכמות מוזנת באירוע' : `יחידה לכל ${guests} סועדים`;
-    if (dish.units_per_guest != null) return `${text(this.guestsPerUnit(dish.units_per_guest))}, נקבע בתפריט`;
-    if (category?.units_per_guest != null) return '';
-    return dish.sweet_default ? `${text(dish.sweet_default.portions_per_unit)}, מההגדרות` : '';
+  private sweetAmountText(dish: any): string {
+    if (dish.units_per_guest == null) return '';
+    const guests = this.guestsPerUnit(dish.units_per_guest);
+    const partner = this.sweetDishes.find(other => other.id === dish.shares_with_id);
+    return (guests === 0 ? 'הכמות מוזנת באירוע' : `יחידה לכל ${guests} סועדים`) + (partner ? `, מתחלק עם ${partner.dish_name}` : '');
+  }
+
+  private get sweetCategories(): any[] {
+    return [...(this.selectedMenu?.categories ?? []), ...(this.selectedMenu?.sub_meals ?? []).flatMap(meal => meal.categories ?? [])];
+  }
+
+  private get sweetDishes(): any[] {
+    return this.sweetCategories.flatMap(category => category.dish_mappings ?? []);
+  }
+
+  /** The dishes whose amount this one can share: they have an amount of their own. */
+  shareOptions(dish: any): any[] {
+    return this.sweetDishes.filter(other => other.id !== dish.id && other.units_per_guest != null
+      && !this.sweetDishes.some(leader => leader.id === other.shares_with_id));
+  }
+
+  /** On a sweet table a dish without an amount comes out wrong. A category where no dish has one (the salads) is
+      made by the bowl and is not marked, unless the whole menu has no amounts yet. */
+  missingAmount(dish: any, category: any): boolean {
+    if (!this.isSweetMenu || dish.units_per_guest != null || category.units_per_guest != null) return false;
+    const counted = (cat: any) => (cat.dish_mappings ?? []).some((other: any) => other.units_per_guest != null);
+    return counted(category) || !this.sweetCategories.some(cat => counted(cat) || cat.units_per_guest != null);
   }
 
   isDishSelected(dish: any): boolean {
@@ -797,6 +819,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       is_upgrade: dish.is_upgrade ?? false,
       extra_charge: dish.extra_charge ?? null,
       units_per_guest: dish.units_per_guest ?? null,
+      shares_with_id: this.sweetDishes.some(other => other.id === dish.shares_with_id) ? dish.shares_with_id : null,
       tray_quantity: dish.tray_quantity ?? null,
       tray_price: dish.tray_price ?? null,
       tray_cost: dish.tray_cost ?? null,
@@ -811,7 +834,8 @@ export class MenusComponent implements OnInit, OnDestroy {
   saveDishEdit(dish: any): void {
     const edit = this.dishEditMap[dish.id];
     if (!edit) return;
-    const amounts = { units_per_guest: edit.units_per_guest, tray_quantity: edit.tray_quantity, tray_price: edit.tray_price,
+    const shared = this.sweetDishes.find(other => other.id === edit.shares_with_id);
+    const amounts = { units_per_guest: shared ? shared.units_per_guest : edit.units_per_guest, shares_with_id: edit.shares_with_id, tray_quantity: edit.tray_quantity, tray_price: edit.tray_price,
       tray_cost: edit.tray_cost, tray_packaging: edit.tray_packaging?.trim() || null };
     this.menuService.updateDishMapping(dish.id, {
       default_serving_mode: edit.default_serving_mode,
@@ -824,6 +848,10 @@ export class MenusComponent implements OnInit, OnDestroy {
         dish.is_upgrade = edit.is_upgrade;
         dish.extra_charge = edit.is_upgrade ? edit.extra_charge : null;
         Object.assign(dish, amounts);
+        for (const other of this.sweetDishes.filter(item => item.shares_with_id === dish.id)) {  // they follow this dish
+          Object.assign(other, { units_per_guest: amounts.units_per_guest },
+            amounts.shares_with_id ? { shares_with_id: amounts.shares_with_id } : amounts.units_per_guest == null ? { shares_with_id: null } : {});
+        }
         delete this.dishEditMap[dish.id];
         this.messageService.add({ severity: 'success', summary: 'עודכן', detail: 'הגדרות מנה עודכנו' });
       },
@@ -847,8 +875,10 @@ export class MenusComponent implements OnInit, OnDestroy {
           .subscribe({
             next: () => {
               if (category.dish_mappings) {
-                category.dish_mappings = category.dish_mappings.filter((d: any) => d.mapping_id !== mappingId);
+                category.dish_mappings = category.dish_mappings.filter((d: any) => d.id !== mappingId);
               }
+              const sharers = this.sweetDishes.filter(dish => dish.shares_with_id === mappingId);  // as the server hands the amount over
+              sharers.sort((a, b) => a.id - b.id).forEach((dish, i) => dish.shares_with_id = i ? sharers[0].id : null);
               this.messageService.add({
                 severity: 'success',
                 summary: 'מנה הוסרה',

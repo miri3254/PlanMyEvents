@@ -126,6 +126,8 @@ class DishMenuMapping(BaseModel):
     extra_charge = Column(Float, nullable=True)        # cost if upgrade
     display_order = Column(Integer, default=0, nullable=False)
     units_per_guest = Column(Float, nullable=True)     # of this dish; wins over the category's
+    # Shares the amount of another dish of the same menu: 20 + 20 and not 40 + 40 (that dish's mapping id).
+    shares_with_id = Column(Integer, nullable=True)
     # Tray menus: this dish's own tray; empty = the category's
     tray_quantity = Column(Integer, nullable=True)
     tray_price = Column(Float, nullable=True)

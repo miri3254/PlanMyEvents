@@ -8,7 +8,7 @@ import { SelectModule } from 'primeng/select';
 import { MessageService } from 'primeng/api';
 import {
   CalculationConfig, CalculationConfigResponse, CalculationProfile, CalculationUsage, FixedItemGroup, FixedItemRule, GarnishRule, MenuCalculationRow,
-  MenuLink, ProductCreate, RowAmounts, RoundingKey, RoundingMode, SweetDishRule,
+  MenuLink, ProductCreate, RowAmounts, RoundingKey, RoundingMode,
 } from '../../core/models/api.models';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
@@ -17,13 +17,12 @@ import { ApiProductService } from '../../services/api-product.service';
 import { ApiToolService } from '../../services/api-tool.service';
 
 interface StockItem { id: number; name: string; unit: string; }
-export type CalculationTab = 'waiters' | 'portions' | 'drinks' | 'sweet' | 'garnish' | 'fixed' | 'rounding' | 'prices' | 'events' | 'stock' | 'waiter' | 'display';
+export type CalculationTab = 'waiters' | 'portions' | 'drinks' | 'garnish' | 'fixed' | 'rounding' | 'prices' | 'events' | 'stock' | 'waiter' | 'display';
 /** The parts of the numbers in each tab: what "original numbers" restores, and what counts as a change in it. */
 const TAB_SECTIONS: Record<CalculationTab, (keyof CalculationConfig)[]> = {
   waiters: ['tables', 'waiters'],
   portions: ['portions'],
   drinks: ['menu_rows', 'default_row', 'drinks', 'rolls', 'tablecloths', 'crackers'],
-  sweet: ['sweet_dishes'],
   garnish: ['garnishes', 'meat'],
   fixed: ['fixed_items'],
   rounding: ['rounding'],
@@ -68,9 +67,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   private savedLinks: Record<number, string> = {};
   usage: CalculationUsage | null = null;
   usageFailed = false;
-  /** Dishes that are in no row of the sweet table yet, so a dish can never be in two rows. */
-  freeDishes: { id: number; name: string }[] = [];
-  private dishNames = new Map<number, string>();
   /** Fixed items whose extra details are shown. */
   readonly open = new Set<FixedItemRule>();
 
@@ -146,18 +142,10 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
       next: usage => {
         this.usage = usage;
         this.usageFailed = false;
-        this.dishNames = new Map(usage.dishes.map(dish => [dish.id, dish.name]));
-        this.sortDishes();
         this.cdr.markForCheck();
       },
       error: () => { this.usageFailed = true; this.cdr.markForCheck(); },
     });
-  }
-
-  private sortDishes(): void {
-    if (!this.config || !this.usage) return;
-    const taken = new Set(this.config.sweet_dishes.flatMap(row => row.dish_ids));
-    this.freeDishes = this.usage.dishes.filter(dish => !taken.has(dish.id));
   }
 
   private refreshLinkOptions(): void {
@@ -195,7 +183,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
       for (const tab of ['waiters', 'drinks'] as CalculationTab[]) if (!tabs.includes(tab)) tabs.push(tab);
     }
     this.dirty = tabs.length > 0;
-    this.sortDishes();
     this.unsaved.emit(tabs);
   }
 
@@ -303,32 +290,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
 
   private changedLinks(): Record<number, string> {
     return Object.fromEntries(this.menus.filter(menu => menu.row !== this.savedLinks[menu.id]).map(menu => [menu.id, menu.row]));
-  }
-
-  addSweetDish(): void {
-    this.config!.sweet_dishes.push({ key: '', name: '', dish_ids: [], portions_per_unit: 0 });
-    this.changed();
-  }
-
-  dishName(id: number): string {
-    return this.dishNames.get(id) ?? '';
-  }
-
-  addDishTo(row: SweetDishRule, dishId: number | null): void {
-    if (dishId == null || row.dish_ids.includes(dishId)) return;
-    row.dish_ids = [...row.dish_ids, dishId];
-    this.changed();
-  }
-
-  removeDishFrom(row: SweetDishRule, dishId: number): void {
-    row.dish_ids = row.dish_ids.filter(id => id !== dishId);
-    this.changed();
-  }
-
-  /** The menus whose own amount wins over this row, with the dishes it is about; empty when there are none. */
-  menuAmounts(row: SweetDishRule): string {
-    return (this.usage?.menu_amounts ?? []).filter(item => row.dish_ids.includes(item.dish_id))
-      .map(item => `${this.dishName(item.dish_id)} (${item.menus.join(', ')})`).join(', ');
   }
 
   meatDishes(key: string): string {
@@ -495,7 +456,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   /** The first field that was left empty, or null. */
   private missing(): string | null {
     const c = this.config!;
-    const named = [...c.menu_rows, ...c.drinks.items, ...c.sweet_dishes, ...c.garnishes, ...c.meat, ...c.fixed_items];
+    const named = [...c.menu_rows, ...c.drinks.items, ...c.garnishes, ...c.meat, ...c.fixed_items];
     if (c.fixed_items.some(row => !row.name.trim())) return 'יש פריט קבוע שלא נבחר לו מוצר או כלי';
     if (named.some(row => !row.name.trim())) return 'יש שורה בלי שם';
     const empty = (value: unknown): boolean => value !== null && typeof value === 'object'

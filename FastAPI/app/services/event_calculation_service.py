@@ -30,7 +30,7 @@ from app.services.cost_rules import product_unit_price
 from app.services import dessert_rules
 from app.services.calculation_config import (
     CalculationConfigService, FIXED_BASIS_LABELS, LEGACY, ROUND_LABELS, SWEET_LIST_PORTIONS, fixed_quantity,
-    matches, menu_row, merged, number, per_guest, rounded, sweet_row, text,
+    matches, menu_row, merged, number, per_guest, rounded, text,
 )
 from app.services.dessert_service import DessertService
 from app.services.drink_rules import drink_quantity
@@ -289,7 +289,7 @@ class EventCalculationService:
         tool_requirements.extend(self._calculate_fixed_tools(event, warnings))
         charges.extend(self._calculate_credit_card_fee(event, settings, trace))
 
-        product_requirements.extend(self._calculate_dish_orders(event, settings, trace))
+        product_requirements.extend(self._calculate_dish_orders(event, settings, trace, warnings))
 
         product_requirements = self._apply_overrides(self._enrich_product_requirements(product_requirements), settings)
         warnings.extend(row.details["unit_warning"] for row in product_requirements if (row.details or {}).get("unit_warning"))
@@ -1073,12 +1073,13 @@ class EventCalculationService:
         typed = settings.portions_per_guest if settings else None
         return {"kind": kind, "value": typed if typed is not None else default, "default": default, "typed": typed is not None}
 
-    def _calculate_dish_orders(self, event: Event, settings, trace) -> list[CalculationRequirement]:
+    def _calculate_dish_orders(self, event: Event, settings, trace, warnings=None) -> list[CalculationRequirement]:
         """How many units of each dish to prepare, when somebody decided it. First answer wins:
-        typed in the event → the dish's units per guest in the menu → the category's units per guest, shared by
-        the dishes chosen from it → on a sweet table, the Settings row the dish is linked to → in
-        a tray menu, the portions per guest shared by all the chosen dishes.
-        A dish without any of these keeps its usual quantity (guests ÷ how many one unit serves)."""
+        typed in the event → the dish's units per guest in the menu (shared with the dishes that are linked to it
+        there) → the category's units per guest, shared by the dishes chosen from it → in a tray menu, the
+        portions per guest shared by all the chosen dishes.
+        A dish without any of these keeps its usual quantity (guests ÷ how many one unit serves); on a sweet
+        table that is usually a mistake, so it is said in the warnings."""
         guests = max(0, event.guest_count or 0)
         config = self.config(event)
         typed_quantities = (settings.dish_order_quantities if settings else None) or {}
@@ -1087,31 +1088,35 @@ class EventCalculationService:
         tray_portions = portions_rule["value"] if portions_rule and portions_rule["kind"] == "tray" else 0
         times = Counter(ed.dish_id for ed in event.dishes)  # one dish may be chosen in two meals of the menu
         trays = {tray.dish_id: tray for tray in event.tray_selections if tray.tray_count and tray_value(tray, "tray_quantity")}
-        plans, per_category, per_slot = [], Counter(), Counter()
+        plans, per_category, per_group, missing, sheet_rows = [], Counter(), Counter(), [], {}
         for ed in event.dishes:
             dish = self.db.get(Dish, ed.dish_id)
             if not dish:
                 continue
             typed, mapping = typed_quantities.get(str(dish.id)), self._menu_mapping(event, ed)
+            if mapping is None and sweet:  # added to the event outside the categories of the menu
+                mapping = self._dish_in_menu(event, dish.id) or None
             category = mapping.category if mapping else None
-            slot = sweet_row(config, dish) if sweet else None
+            counted = sweet and mapping is not None and (mapping.units_per_guest is not None or category.units_per_guest is not None)
+            sheet_rows[ed.id] = counted
             if typed is not None:
-                plans.append((ed, dish, "typed", typed, slot))
+                plans.append((ed, dish, "typed", typed))
             elif dish.id in trays:
-                plans.append((ed, dish, "trays", trays[dish.id], slot))
+                plans.append((ed, dish, "trays", trays[dish.id]))
             elif mapping is not None and mapping.units_per_guest is not None:
-                plans.append((ed, dish, "menu_dish", mapping.units_per_guest, slot))
+                leader = self._amount_leader(mapping)
+                per_group[leader.id] += 1
+                plans.append((ed, dish, "menu_dish", leader))
             elif category is not None and category.units_per_guest is not None:
                 per_category[category.id] += 1
-                plans.append((ed, dish, "menu_category", category, slot))
-            elif slot and not tray_portions:
-                per_slot[slot["key"]] += 1
-                plans.append((ed, dish, "settings", slot, slot))
+                plans.append((ed, dish, "menu_category", category))
             elif tray_portions:
-                plans.append((ed, dish, "tray_portions", self._units_in_tray(mapping, category or ed.category), None))
+                plans.append((ed, dish, "tray_portions", self._units_in_tray(mapping, category or ed.category)))
+            elif sweet:
+                missing.append((dish.name, category or ed.category))
 
         result: list[CalculationRequirement] = []
-        for ed, dish, source, value, slot in plans:
+        for ed, dish, source, value in plans:
             shared = 1
             if source == "typed":
                 raw, formula = number(value) / times[dish.id], "כמות שהוזנה באירוע"
@@ -1119,10 +1124,12 @@ class EventCalculationService:
                 units = tray_value(value, "tray_quantity")
                 raw, formula = number(value.tray_count * units), f"{value.tray_count} מגשים × {units} יחידות"
             elif source == "menu_dish":
-                raw = guests * per_guest(value)
-                # A menu of a sweet table is typed as "one unit for every X guests".
-                formula = (f"סועדים / {text(round(1 / value, 4))}, לפי התפריט" if sweet and 0 < value < 1
-                           else f"סועדים × {text(value)} לסועד, לפי התפריט")
+                shared, units = per_group[value.id], value.units_per_guest
+                raw = guests * per_guest(units) / shared
+                # A menu of a sweet table is typed as "one unit for every X guests"; 0 = typed in every event.
+                formula = ("מקלידים את הכמות באירוע" if sweet and not units
+                           else f"סועדים / {text(round(1 / units, 4))}, לפי התפריט" if sweet and units < 1
+                           else f"סועדים × {text(units)} לסועד, לפי התפריט")
             elif source == "menu_category":
                 shared = per_category[value.id]
                 raw = guests * per_guest(value.units_per_guest) / shared
@@ -1131,25 +1138,55 @@ class EventCalculationService:
                 shared = len(event.dishes)
                 raw = guests * number(tray_portions) / shared
                 formula = f"סועדים × {text(tray_portions)} מנות לאדם"
-            else:
-                shared, portions = per_slot[value["key"]], number(value["portions_per_unit"])
-                raw = guests / portions / shared if portions > 0 else number(0)
-                formula = f"מנות / {text(portions)}" if portions > 0 else "מקלידים את הכמות באירוע"
-                if raw and portions_rule and portions_rule["kind"] == "sweet" and portions_rule["value"] != SWEET_LIST_PORTIONS:
-                    raw = raw * number(portions_rule["value"]) / SWEET_LIST_PORTIONS
-                    formula += f" × {text(portions_rule['value'])} מנות לאדם / {SWEET_LIST_PORTIONS}"
+            sheet_row = sheet_rows[ed.id]
+            by_menu = sweet and source in ("menu_dish", "menu_category")
+            if raw and by_menu and portions_rule["value"] != SWEET_LIST_PORTIONS:
+                raw = raw * number(portions_rule["value"]) / SWEET_LIST_PORTIONS
+                formula += f" × {text(portions_rule['value'])} מנות לאדם / {SWEET_LIST_PORTIONS}"
             if shared > 1 and raw:
-                formula += f"; מתחלק בין {shared} מנות " + ("מאותו סוג" if source == "settings" else "שנבחרו")
+                formula += f"; מתחלק בין {shared} מנות שנבחרו"
             result.append(CalculationRequirement(
-                source_type="sweet_hot" if slot else "dish_order", item_type="product", name=dish.name,
+                source_type="sweet_hot" if sheet_row else "dish_order", item_type="product", name=dish.name,
                 quantity=rounded(raw, config["rounding"]["dishes"]), raw_quantity=float(raw), unit="יחידות", formula_label=formula,
                 details={"dish_id": dish.id, "event_dish_id": ed.id, "order_quantity": True, "order_source": source,
                          "suggested_trays": math.ceil(raw / value) if source == "tray_portions" and value else None,
-                         "manual": source == "typed", "source_sheet": "חישוב מנות שולחן מתוק" if slot else None}))
+                         "manual": source == "typed", "source_sheet": "חישוב מנות שולחן מתוק" if sheet_row else None}))
         if result:
             trace.append({"type": "dish_orders", "guests": guests,
                           "dishes": {row.name: row.quantity for row in result}})
+        if missing and warnings is not None:
+            self._warn_missing_amounts(event, missing, warnings)
         return result
+
+    def _dish_in_menu(self, event, dish_id: int):
+        from app.models.menu import DishMenuMapping, MenuCategory, MenuSubMeal
+        from sqlalchemy import or_
+        template = self._template(event)
+        return template and self.db.query(DishMenuMapping).join(MenuCategory).outerjoin(
+            MenuSubMeal, MenuCategory.sub_meal_id == MenuSubMeal.id).filter(
+            DishMenuMapping.dish_id == dish_id, DishMenuMapping.is_deleted == False, MenuCategory.is_deleted == False,  # noqa: E712
+            or_(MenuCategory.template_id == template.id, MenuSubMeal.template_id == template.id)).order_by(DishMenuMapping.id).first()
+
+    def _amount_leader(self, mapping):
+        """The menu dish whose amount this one shares; itself when it shares with nobody."""
+        from app.models.menu import DishMenuMapping
+        leader = self.db.get(DishMenuMapping, mapping.shares_with_id) if mapping.shares_with_id else None
+        return leader if leader and not leader.is_deleted and leader.units_per_guest is not None else mapping
+
+    def _warn_missing_amounts(self, event, missing, warnings) -> None:
+        """Dishes of a sweet table without an amount. A category where no dish has one (the salads, which are made
+        by the bowl) is not a mistake; a menu without any amount is one warning."""
+        template = self._template(event)
+        categories = [*template.categories, *(cat for meal in template.sub_meals for cat in meal.categories)] if template else []
+        counted = {cat.id for cat in categories if not cat.is_deleted
+                   and any(m.units_per_guest is not None and not m.is_deleted for m in cat.dish_mappings)}
+        if not counted and not any(cat.units_per_guest is not None and not cat.is_deleted for cat in categories):
+            warnings.append("שולחן מתוק: עוד לא נקבעו כמויות למנות של התפריט. קובעים אותן במסך התפריטים, ליד כל מנה")
+            return
+        names = sorted({name for name, category in missing if category is None or category.id in counted})
+        if names:
+            warnings.append(f"שולחן מתוק: לא נקבעה כמות ל{', '.join(names)}, ולכן הכמות באירוע יכולה להיות קטנה מדי. "
+                            "קובעים אותה בתפריט, ליד המנה, או מקלידים באירוע")
 
     @staticmethod
     def _units_in_tray(mapping, category) -> int | None:

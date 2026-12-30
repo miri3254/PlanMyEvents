@@ -11,13 +11,13 @@ from app.models.calculation import DishCalculationRule, DishServingSet, DishServ
 from app.schemas.calculation_config import CalculationConfigPayload
 from app.models.calculation_config import CalculationConfig
 from app.services.backup_service import daily_backup
-from app.services.calculation_config import DEFAULTS, SWEET_NAME_HINTS, CalculationConfigService, merged, rounded, row_tables
+from app.services.calculation_config import DEFAULTS, CalculationConfigService, merged, rounded, row_tables
 from app.services.dashboard_service import DashboardService
 from app.services.event_calculation_service import EventCalculationService
 from app.services.event_documents_service import EventDocumentsService
 from app.services.event_service import EventService
 from app.schemas.calculation import EventCalculationSettingsUpdate
-from app.models.menu import MenuCategory, MenuTemplate
+from app.models.menu import DishMenuMapping, MenuCategory, MenuTemplate
 from tests.test_calculation_config import _dish, _row, _save, _summary
 from tests.test_deep_crud_flows import assert_ok, client, create_dish, create_event, create_tool, ensure_menu  # noqa: F401
 from tests.test_event_calculations import db, event  # noqa: F401 - fixture reuse
@@ -55,8 +55,8 @@ def world(db):
             _dish(db, e, "מרק עגבניות", category)
             _dish(db, e, "שניצל", category)
         if name == "sweet":
-            for words in SWEET_NAME_HINTS.values():
-                _dish(db, e, words.split(",")[0], category)
+            sweet, _ = _dish(db, e, "צולנט", category)
+            db.add(DishMenuMapping(dish_id=sweet.id, category_id=category.id, units_per_guest=1 / 3))
         if name == "tray":
             _dish(db, e, "בורקס", category)
     db.commit()
@@ -103,10 +103,9 @@ def _base() -> dict:
 
 def test_every_number_of_settings_changes_a_result(db, world):
     base = _base()
-    base["sweet_dishes"] = CalculationConfigService(db).get()["sweet_dishes"]
     before, dead, checked = _results(db, world, base), [], 0
     for path in _numbers(base):
-        if path[0] == "general" or "dish_ids" in path or path in ELSEWHERE:
+        if path[0] == "general" or path in ELSEWHERE:
             continue
         config = deepcopy(base)
         node = config
@@ -117,7 +116,7 @@ def test_every_number_of_settings_changes_a_result(db, world):
         CalculationConfigPayload(**config)  # the Settings screen may save it
         checked += 1
         light = [name for name in world if name != "rules"]
-        only = {"garnishes": ("rules",), "meat": ("rules",), "sweet_dishes": ("sweet",),
+        only = {"garnishes": ("rules",), "meat": ("rules",),
                 "fixed_items": ("regular", "sweet"), "drinks": ("regular", "sweet", "shabbat", "split")}.get(path[0], light)
         after = _results(db, {name: world[name] for name in only}, config)
         if all(after[name] == before[name] for name in only):

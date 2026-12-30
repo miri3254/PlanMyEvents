@@ -25,7 +25,7 @@ describe('CalculationSettingsComponent', () => {
     tablecloths: { portions_per_cloth: amounts(8), multipliers: amounts(1), spare_per: 0 },
     rolls: { per_portion: amounts(1), product_id: null },
     crackers: { portions_per_pack: amounts(0), product_id: null },
-    sweet_dishes: [], garnishes: [],
+    garnishes: [],
     meat: [{ key: 'roulade', name: 'רולדה', portions_per_unit: 8, unit: 'ק"ג' }],
     rounding: { rolls: 'up', tablecloths: 'up', crackers: 'up', dishes: 'up', garnishes: 'none', waiters: 'up', meat: 'up' },
     general: { upcoming_days: 30, trend_months: 6, backups_kept: 14 },
@@ -42,8 +42,7 @@ describe('CalculationSettingsComponent', () => {
 
   beforeEach(() => {
     api = jasmine.createSpyObj('ApiCalculationSettingsService', ['load', 'save', 'usage']);
-    api.usage.and.returnValue(of({ dishes: [{ id: 1, name: 'פילו' }, { id: 2, name: 'סיגרים' }, { id: 3, name: 'סלט' }], sweet_menu_dishes: [1, 3],
-      menu_amounts: [{ dish_id: 1, menus: ['ערב'] }], meat_dishes: { roulade: ['רולדה בתנור'] } }));
+    api.usage.and.returnValue(of({ meat_dishes: { roulade: ['רולדה בתנור'] } }));
     api.load.and.callFake(() => of({ config: config(), defaults: config(), menus: menus(), updated_drafts: 0 }));
     api.save.and.callFake(saved => of({ config: saved, defaults: config(), menus: menus(), updated_drafts: 2 }));
     TestBed.configureTestingModule({
@@ -83,23 +82,8 @@ describe('CalculationSettingsComponent', () => {
     expect(component.dirty).toBeFalse();
   });
 
-  it('links dishes to a sweet table row, each dish to one row only', () => {
-    component.addSweetDish();
-    component.addSweetDish();
-    const [first, second] = component.config!.sweet_dishes;
-    first.name = 'פילו';
-    second.name = 'אחר';
-    component.addDishTo(first, 1);
-    component.addDishTo(first, 1);
-    component.addDishTo(first, null);
-    expect(first.dish_ids).toEqual([1]);
-    expect(component.freeDishes.map(dish => dish.id)).toEqual([2, 3]);
-    expect(component.menuAmounts(first)).toBe('פילו (ערב)');
+  it('shows the dishes of a kind of meat', () => {
     expect(component.meatDishes('roulade')).toBe('רולדה בתנור');
-    component.removeDishFrom(first, 1);
-    component.addDishTo(second, 1);
-    component.save();
-    expect(api.save.calls.mostRecent().args[0].sweet_dishes.map(row => row.dish_ids)).toEqual([[], [1]]);
   });
 
   it('does not save a kind of meat with 0', () => {

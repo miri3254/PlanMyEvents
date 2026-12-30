@@ -73,13 +73,6 @@ class CrackersConfig(Strict):
     product_id: Optional[int] = None
 
 
-class SweetDish(Strict):
-    key: Key = ""
-    name: RequiredName = Field(max_length=100)
-    dish_ids: list[int] = Field(default_factory=list, max_length=500)
-    portions_per_unit: Amount
-
-
 class Garnish(Strict):
     key: Key = ""
     name: RequiredName = Field(max_length=150)
@@ -190,7 +183,6 @@ class CalculationConfigPayload(Strict):
     tablecloths: TableclothsConfig
     rolls: RollsConfig
     crackers: CrackersConfig
-    sweet_dishes: list[SweetDish] = Field(max_length=100)
     garnishes: list[Garnish] = Field(max_length=200)
     meat: list[MeatKind] = Field(max_length=50)
     rounding: RoundingConfig
@@ -205,20 +197,13 @@ class CalculationConfigPayload(Strict):
 
     @model_validator(mode="after")
     def _unique_names(self):
-        lists = (("שורות החישוב", self.menu_rows), ("משקאות", self.drinks.items), ("מנות של שולחן מתוק", self.sweet_dishes), ("תוספות וסלטים", self.garnishes),
+        lists = (("שורות החישוב", self.menu_rows), ("משקאות", self.drinks.items), ("תוספות וסלטים", self.garnishes),
                  ("בשר", self.meat))
         for title, rows in lists:
             names = [row.name for row in rows]
             twice = next((name for name in names if names.count(name) > 1), None)
             if twice:
                 raise ValueError(f"'{twice}' מופיע פעמיים ברשימת {title}")
-        rows_of: dict[int, str] = {}
-        for row in self.sweet_dishes:
-            row.dish_ids = list(dict.fromkeys(row.dish_ids))
-            for dish_id in row.dish_ids:
-                if dish_id in rows_of:
-                    raise ValueError(f"אותה מנה נבחרה בשתי שורות של שולחן מתוק: '{rows_of[dish_id]}' ו'{row.name}'")
-                rows_of[dish_id] = row.name
         return self
 
     @model_validator(mode="after")
@@ -241,7 +226,7 @@ class CalculationConfigPayload(Strict):
         """Rows added in the screen get a key of their own; it is never reused for another row."""
         payload = self.model_dump()
         payload.pop("menu_links", None)
-        for rows in (payload["drinks"]["items"], payload["sweet_dishes"], payload["garnishes"], payload["fixed_items"],
+        for rows in (payload["drinks"]["items"], payload["garnishes"], payload["fixed_items"],
                      payload["meat"]):
             used: set[str] = set()
             number = max((int(row["key"][5:]) for row in rows if row["key"].startswith("added") and row["key"][5:].isdigit()), default=0)

@@ -69,7 +69,7 @@ export interface DishMenuMapping {
   is_upgrade: boolean;             // האם מנה פרימיום
   extra_charge?: number;           // תוספת מחיר לשדרוג
   units_per_guest?: number | null;  // כמות למנה הזו; ריק = לפי הקטגוריה
-  sweet_default?: { name: string; portions_per_unit: number } | null;  // בשולחן מתוק: הכמות מההגדרות כשלא נקבעה בתפריט
+  shares_with_id?: number | null;   // מתחלקת בכמות עם מנה אחרת בתפריט (המזהה של אותה שורה)
   tray_quantity?: number | null;    // מגש של המנה הזו; ריק = לפי הקטגוריה
   tray_price?: number | null;
   tray_cost?: number | null;
@@ -126,6 +126,7 @@ export interface DishMenuMappingCreate {
   is_upgrade?: boolean;
   extra_charge?: number;
   units_per_guest?: number | null;  // כמות למנה הזו; ריק = לפי הקטגוריה
+  shares_with_id?: number | null;   // מתחלקת בכמות עם מנה אחרת בתפריט (המזהה של אותה שורה)
   tray_quantity?: number | null;    // מגש של המנה הזו; ריק = לפי הקטגוריה
   tray_price?: number | null;
   tray_cost?: number | null;

@@ -40,7 +40,7 @@ Client requirements (targets): `Angular/.ai/catering_requirements.md` (R-numbers
 ## Calculation engine (EventCalculationService.summarize)
 Base N = guest count (or ordered portions per rule). The numbers come from the calculation row the menu is linked to (`menu_row(event)`, config `menu_rows` + `default_row`; `split_to` for a split morning); its `kind` (`_menu_calculation_profile`: regular/sweet/shabbat/shabbat_split) picks the behaviour. Never by menu name or event category. Approved events keep their row (snapshot config `menu_link`).
 - EVERY number below is a default only (2026-12-27): it is edited in Settings → חישובים (`calculation_config.py`) and most quantities can be typed per event (`event_calculation_settings.quantity_overrides`). Drafts follow Settings live; approval freezes the config in a snapshot; events approved before it use `LEGACY`. Never add a hard number to a rule module.
-- Dish order quantity: typed in event → trays × units per tray → units per guest of the dish in the menu → of the category (shared equally) → sweet list → by recipe.
+- Dish order quantity: typed in event → trays × units per tray → units per guest of the dish in the menu → of the category (shared equally) → by recipe. Sweet table amounts live ONLY in the menu (user 2026-12-30; `DishMenuMapping.shares_with_id` = shares the amount of another dish; a missing amount is a warning); Settings has no list.
 - Setting surcharge: menu_templates.setting_surcharge (null = tray menus only), prices in config `setting_prices`; sweet full setting = event_calculation_settings.full_setting, per table.
 - Fixed items (gloves, garbage bags, salt, spare, waiter tools) = config `fixed_items`; extra products per event = `extra_products`.
 - Drinks: drink_rules.py (workbook C6:G9). 5 types (פפסי, פפסי מקס, מיץ, מים, סודה); one pooled Product per `drink_type`.
@@ -49,8 +49,8 @@ Base N = guest count (or ordered portions per rule). The numbers come from the c
 - Default set per calculation row (2026-12-28): `TableSettingKind.default_profiles` = keys of `menu_rows`; order = event, menu, row, row it was split from, kind sweet/shabbat, group default (`profile_keys`).
 - Per-guest sets (2026-12-27): table_setting_kinds, groups disposable / real / tray, one default each, more kinds chosen per menu (*_setting_id). Regular menu: set places (sweet = half) by the event's dishware; tray menu: only the spare set × guests (source tray_spare). Rules in table_setting_rules.py. Dishware is only חד פעמי / כלים אמיתיים.
 - Tray event tablecloths (2026-12-28): not from guests; settings.tray_tablecloths typed per event → menu_templates.tray_tablecloths → default in Settings (2, services/tray_tablecloths.py). One kind only: tablecloth_split rows are ignored.
-- Portions per guest (2026-12-28): config `portions` {sweet 3, tray 3 (user 2026-12-28, not in the workbook), 0 = off} → event_calculation_settings.portions_per_guest. Sweet scales the Settings list by value/3; trays: guests × value shared by the chosen dishes, `suggested_trays` offered in the wizard, never set by itself (trays change the price).
-- Food cost (2026-12-28): dish cost per guest × the order quantity when one was decided (sweet table list, menu, typed), else × guests; approved events use the approved quantities. Trays cost per tray.
+- Portions per guest (2026-12-28): config `portions` {sweet 3, tray 3 (user 2026-12-28, not in the workbook), 0 = off} → event_calculation_settings.portions_per_guest. Sweet scales the amounts of the menu by value/3; trays: guests × value shared by the chosen dishes, `suggested_trays` offered in the wizard, never set by itself (trays change the price).
+- Food cost (2026-12-28): dish cost per guest × the order quantity when one was decided (menu, typed), else × guests; approved events use the approved quantities. Trays cost per tray.
 - Per-guest set (2026-12-28), first that exists: chosen/edited in the event → chosen in the menu → default of the kind of menu (sweet / Shabbat) → default of the group (disposable / real / tray).
 - Serving tools: DishServingSet resolution; central tools per place_settings/8.
 - Workbook presets (sides, sauces, live salads, salads to send): workbook_rules.py; mass/volume normalized before stock.
@@ -58,7 +58,7 @@ Base N = guest count (or ordered portions per rule). The numbers come from the c
 - Crackers (מציות) in sweet: ceil(N/16) packages.
 - Credit fee: installments 1–6 per workbook rates × VAT (settings-editable). Base: typed amount → agreed final_price → calculated price (2026-12-28).
 - Tables: `table_count` = ceil(N/8), sweet ceil(N/16) (one function for UI, PDFs, calc). Waiters: `waiter_count` (config, default 2/3 per 50, Shabbat 3/4 per 70).
-- Sweet-table dishes: `sweet_dish_rules.py` (sheet "חישוב מנות שולחן מתוק", 2026-11-08 file; fixed share per row, no redistribution; pies typed manually).
+- Sweet-table dishes: units per guest in the menu (sheet "חישוב מנות שולחן מתוק", 2026-11-08 file); pies = 0, typed in the event.
 - Legacy still present: legacy `serving_dishes` in waiter/catering PDF fallback.
 All formulas: Python `Fraction`, round only at the end, as the source workbook does.
 

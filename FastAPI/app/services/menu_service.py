@@ -2,7 +2,6 @@
 Menu service — CRUD for menu templates, categories, dish mappings, and validation.
 """
 
-from types import SimpleNamespace
 from typing import Optional, List
 
 from sqlalchemy.orm import Session
@@ -16,7 +15,7 @@ from app.utils.errors import AppException
 from app.utils.validation_messages import FIELD_LABELS
 from app.services.kosher_rules import allowed_dish_kosher, is_dish_allowed_in_menu, kosher_conflict_message
 from app.utils.app_logging import logger
-from app.services.calculation_config import CalculationConfigService, menu_row, sweet_row
+from app.services.calculation_config import CalculationConfigService, menu_row
 from app.services.table_setting_service import TableSettingService
 
 
@@ -82,6 +81,7 @@ class MenuService:
                             "is_upgrade": m.is_upgrade,
                             "extra_charge": m.extra_charge,
                             "units_per_guest": m.units_per_guest,
+                            "shares_with_id": m.shares_with_id,
                             "tray_quantity": m.tray_quantity,
                             "tray_price": m.tray_price,
                             "tray_cost": m.tray_cost,
@@ -131,6 +131,7 @@ class MenuService:
                             "is_upgrade": m.is_upgrade,
                             "extra_charge": m.extra_charge,
                             "units_per_guest": m.units_per_guest,
+                            "shares_with_id": m.shares_with_id,
                             "tray_quantity": m.tray_quantity,
                             "tray_price": m.tray_price,
                             "tray_cost": m.tray_cost,
@@ -155,9 +156,6 @@ class MenuService:
                 })
 
         kind = menu_row(self._calculation_config(), t.tablecloth_profile)["kind"]
-        if kind == "sweet" and not t.is_tray_menu:
-            self._add_sweet_defaults([*direct_categories, *(cat for sm in sub_meals for cat in sm["categories"])])
-
         return {
             "id": t.id,
             "menu_type": t.menu_type.value if hasattr(t.menu_type, "value") else str(t.menu_type),
@@ -177,14 +175,6 @@ class MenuService:
             "sub_meals": sub_meals,
             "categories": direct_categories,
         }
-
-    def _add_sweet_defaults(self, categories: list[dict]) -> None:
-        """What a dish without an amount of its own gets on a sweet table: its row in Settings, or null."""
-        config = CalculationConfigService(self.db).get()
-        for cat in categories:
-            for item in cat["dish_mappings"]:
-                row = sweet_row(config, SimpleNamespace(id=item["dish_id"], name=item["dish_name"]))
-                item["sweet_default"] = {"name": row["name"], "portions_per_unit": row["portions_per_unit"]} if row else None
 
     # ── Dishes for a category (standard vs upgrades) ──────────────────
 
@@ -249,6 +239,7 @@ class MenuService:
                             "is_upgrade": m.is_upgrade,
                     "extra_charge": m.extra_charge,
                     "units_per_guest": m.units_per_guest,
+                    "shares_with_id": m.shares_with_id,
                     "tray_quantity": m.tray_quantity,
                     "tray_price": m.tray_price,
                     "tray_cost": m.tray_cost,
@@ -466,6 +457,7 @@ class MenuService:
         if not sm:
             raise AppException(404, "תת-סעודה לא נמצאה")
         ensure_unused(sm.name, UsageService(self.db).sub_meal(sub_meal_id), "להסיר קודם את המנות שלה מהאירועים האלה.")
+        self._hand_over_sharers([mapping for cat in sm.categories for mapping in cat.dish_mappings])
         self.db.delete(sm)  # Hard delete with cascade to categories
         self.db.commit()
         logger.info(f"תת-סעודה נמחקה: {sm.name} (ID={sub_meal_id})")
@@ -525,6 +517,7 @@ class MenuService:
             raise AppException(404, "קטגוריה לא נמצאה")
         ensure_unused(cat.name_hebrew, UsageService(self.db).categories([category_id]),
                       "להסיר קודם את המנות שלה מהאירועים האלה.")
+        self._hand_over_sharers(cat.dish_mappings)
         self.db.delete(cat)
         self.db.commit()
         logger.info(f"קטגוריה נמחקה: {cat.name_hebrew} (ID={cat.id})")
@@ -547,6 +540,7 @@ class MenuService:
         if not self.db.query(MenuCategory).filter(MenuCategory.id == data.get("category_id")).first():
             raise AppException(404, "הקטגוריה לא נמצאה")
         self._ensure_kosher_match(data.get("dish_id"), data.get("category_id"))
+        self._check_sharing(None, data)
         mapping = DishMenuMapping(**data)
         self.db.add(mapping)
         self.db.commit()
@@ -561,6 +555,7 @@ class MenuService:
             "is_upgrade": mapping.is_upgrade,
             "extra_charge": mapping.extra_charge,
             "units_per_guest": mapping.units_per_guest,
+            "shares_with_id": mapping.shares_with_id,
             "tray_quantity": mapping.tray_quantity,
             "tray_price": mapping.tray_price,
             "tray_cost": mapping.tray_cost,
@@ -575,8 +570,11 @@ class MenuService:
             raise AppException(404, "שיוך מנה לא נמצא")
         if "dish_id" in data or "category_id" in data:
             self._ensure_kosher_match(data.get("dish_id", mapping.dish_id), data.get("category_id", mapping.category_id))
+        self._check_sharing(mapping, data)
         for key, value in data.items():
             setattr(mapping, key, value)
+        if "units_per_guest" in data:
+            self._update_sharers(mapping)
         self.db.commit()
         self.db.refresh(mapping)
         dish = self.db.query(Dish).filter(Dish.id == mapping.dish_id).first()
@@ -588,6 +586,7 @@ class MenuService:
             "is_upgrade": mapping.is_upgrade,
             "extra_charge": mapping.extra_charge,
             "units_per_guest": mapping.units_per_guest,
+            "shares_with_id": mapping.shares_with_id,
             "tray_quantity": mapping.tray_quantity,
             "tray_price": mapping.tray_price,
             "tray_cost": mapping.tray_cost,
@@ -596,10 +595,48 @@ class MenuService:
             "dish_name": dish.name if dish else None,
         }
 
+    def _check_sharing(self, mapping: DishMenuMapping | None, data: dict) -> None:
+        """A dish shares the amount of one other dish of its menu. Dishes that shared with this one move along,
+        and it keeps a copy of the amount, so it still has one when the other dish leaves the menu."""
+        target_id = data.get("shares_with_id")
+        if target_id is None:
+            if mapping is not None and mapping.shares_with_id and data.get("units_per_guest", mapping.units_per_guest) != mapping.units_per_guest:
+                data["shares_with_id"] = None  # a number of its own ends the sharing
+            return
+        target = self.db.get(DishMenuMapping, target_id)
+        while target and target.shares_with_id:
+            target = self.db.get(DishMenuMapping, target.shares_with_id)
+        category = self.db.get(MenuCategory, data.get("category_id") or mapping.category_id)
+        menu = lambda cat: cat.template_id or (cat.sub_meal.template_id if cat.sub_meal else None)  # noqa: E731
+        if not target or target.is_deleted or target is mapping or menu(target.category) != menu(category):
+            raise AppException(400, "אפשר לחלק כמות רק עם מנה אחרת מאותו תפריט")
+        if target.units_per_guest is None:
+            raise AppException(400, "קודם קובעים כמות למנה השנייה, ואז בוחרים לחלק איתה")
+        data.update(shares_with_id=target.id, units_per_guest=target.units_per_guest)
+        if mapping is not None:
+            self.db.query(DishMenuMapping).filter(DishMenuMapping.shares_with_id == mapping.id).update(
+                {"shares_with_id": target.id, "units_per_guest": target.units_per_guest})
+
+    def _update_sharers(self, mapping: DishMenuMapping) -> None:
+        """The dishes that share this amount keep a copy of it."""
+        self.db.query(DishMenuMapping).filter(DishMenuMapping.shares_with_id == mapping.id).update(
+            {"units_per_guest": mapping.units_per_guest, **({} if mapping.units_per_guest is not None else {"shares_with_id": None})})
+
+    def _hand_over_sharers(self, leaving: list[DishMenuMapping]) -> None:
+        """Dishes leave the menu: those that shared their amount go on sharing it with each other."""
+        ids = [mapping.id for mapping in leaving]
+        for mapping in leaving:
+            sharers = self.db.query(DishMenuMapping).filter(
+                DishMenuMapping.shares_with_id == mapping.id, DishMenuMapping.id.not_in(ids),
+                DishMenuMapping.is_deleted == False).order_by(DishMenuMapping.id).all()  # noqa: E712
+            for sharer in sharers:
+                sharer.shares_with_id = None if sharer is sharers[0] else sharers[0].id
+
     def remove_dish_mapping(self, mapping_id: int) -> dict:
         mapping = self.db.query(DishMenuMapping).filter(DishMenuMapping.id == mapping_id).first()
         if not mapping:
             raise AppException(404, "שיוך מנה לא נמצא")
+        self._hand_over_sharers([mapping])
         mapping.is_deleted = True
         self.db.commit()
         logger.info(f"שיוך מנה נמחק: ID={mapping_id}")

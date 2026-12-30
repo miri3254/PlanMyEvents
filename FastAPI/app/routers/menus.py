@@ -96,6 +96,7 @@ class DishMappingCreateSchema(BaseModel):
     is_upgrade: bool = False
     extra_charge: Optional[float] = Field(None, ge=0)
     units_per_guest: Optional[float] = Field(None, ge=0, le=1000)
+    shares_with_id: Optional[int] = None
     tray_quantity: Optional[int] = Field(None, ge=0)
     tray_price: Optional[float] = Field(None, ge=0)
     tray_cost: Optional[float] = Field(None, ge=0)
@@ -108,6 +109,7 @@ class DishMappingUpdateSchema(BaseModel):
     is_upgrade: Optional[bool] = None
     extra_charge: Optional[float] = Field(None, ge=0)
     units_per_guest: Optional[float] = Field(None, ge=0, le=1000)
+    shares_with_id: Optional[int] = None
     tray_quantity: Optional[int] = Field(None, ge=0)
     tray_price: Optional[float] = Field(None, ge=0)
     tray_cost: Optional[float] = Field(None, ge=0)

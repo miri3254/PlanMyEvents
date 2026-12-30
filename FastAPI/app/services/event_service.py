@@ -1697,10 +1697,6 @@ class EventService:
                     *((payload or {}).get("drinks") or {}).get("items", []),
                     *({"name": name, **((payload or {}).get(section) or {})} for section, name in (("rolls", "לחמניות"), ("crackers", "מציות")))]:
             links.check(row)
-        if payload is not None:
-            alive = {row.id for row in self.db.query(Dish.id).filter(Dish.is_deleted == False)}  # noqa: E712
-            for row in payload["sweet_dishes"]:
-                row["dish_ids"] = [dish_id for dish_id in row["dish_ids"] if dish_id in alive]
         config = service.save(payload) if payload is not None else service.reset()
         service.link_menus(menu_links or {})
         TableSettingService(self.db).drop_missing_rows()

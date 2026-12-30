@@ -1,6 +1,7 @@
 """Branded event documents (caterer instructions 2026-11, docs/catering-todo/sources/)."""
 import pytest
 
+from tests.test_calculation_config import sweet_menu
 from tests.test_event_calculations import db, event  # noqa: F401 - fixture reuse
 from app.models.dessert import DessertConfig
 from app.services import dessert_rules
@@ -222,13 +223,14 @@ def test_sweet_pies_default_zero_and_cigars_order_only(db):
     # User 2026-12-07 + workbook "חישוב מנות שולחן מתוק" C13:D14: cigars = portions/2 to order,
     # 0 portions in the calculation; pies are orderable but default to 0 and take no share.
     e = event(db, 250, "שולחן מתוק")
+    dishes = {}
     for name in ("נודלס", "אורז", "סיגרים", "פשטידת קישואים"):
         dish = Dish(name=name, serving_size=1)
         db.add(dish)
         db.flush()
-        CalculationConfigService(db).link_new_dish(dish)
+        dishes[name] = dish
         db.add(EventDish(event_id=e.id, dish_id=dish.id, quantity=1))
-    db.commit()
+    sweet_menu(db, {dishes["נודלס"]: 3, dishes["אורז"]: 3, dishes["סיגרים"]: 2, dishes["פשטידת קישואים"]: 0})
     db.refresh(e)
     rows = {r.name: r for r in EventService(db).calculations.summarize(e).product_requirements if str(r.source_type).startswith("sweet_hot")}
     assert rows["סיגרים"].quantity == 125

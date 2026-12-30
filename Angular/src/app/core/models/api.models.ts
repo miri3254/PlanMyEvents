@@ -844,7 +844,6 @@ export interface MenuCalculationRow { key: string; name: string; kind: Calculati
 export interface MenuLink { id: number; name: string; row: string; is_tray_menu: boolean; }
 export interface WaiterRule { guests: number | null; disposable: number | null; real: number | null; }
 export interface DrinkRule { key: string; name: string; round: 'up' | 'down'; portions_per_bottle: RowAmounts; product_id: number | null; }
-export interface SweetDishRule { key: string; name: string; dish_ids: number[]; portions_per_unit: number | null; }
 export interface GarnishRule {
   key: string; name: string; factor: number | null; divisor: number | null; unit: string; group: string; audience_fraction: number | null;
   product_id?: number | null;
@@ -871,7 +870,6 @@ export interface CalculationConfig {
   tablecloths: { portions_per_cloth: RowAmounts; multipliers: RowAmounts; spare_per: number | null };
   rolls: { per_portion: RowAmounts; product_id: number | null };
   crackers: { portions_per_pack: RowAmounts; product_id: number | null };
-  sweet_dishes: SweetDishRule[];
   garnishes: GarnishRule[];
   meat: MeatKind[];
   rounding: Record<RoundingKey, RoundingMode>;
@@ -885,9 +883,6 @@ export interface CalculationConfig {
 }
 /** What the lists of Settings are connected to. */
 export interface CalculationUsage {
-  dishes: { id: number; name: string }[];
-  sweet_menu_dishes: number[];                                // dishes of the sweet table menus
-  menu_amounts: { dish_id: number; menus: string[] }[];       // menus that set their own amount, which wins over the list
   meat_dishes: Record<string, string[]>;                      // kind of meat -> names of the dishes that use it
 }
 export interface CalculationConfigResponse { config: CalculationConfig; defaults: CalculationConfig; menus: MenuLink[]; updated_drafts: number; }

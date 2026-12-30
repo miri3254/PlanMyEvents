@@ -217,7 +217,8 @@
                     <span *ngIf="dish.dish_client_price" class="dish-price">₪{{ dish.dish_client_price }}</span>
                     <p-tag *ngIf="dish.is_upgrade" value="שדרוג" severity="warn" styleClass="upgrade-tag"></p-tag>
                     <span *ngIf="dish.is_upgrade && dish.extra_charge" class="dish-extra-charge-badge">+₪{{ dish.extra_charge }} לסועד</span>
-                    <span *ngIf="dishAmounts(dish, cat) as amounts" class="dish-amounts">{{ amounts }}</span>
+                    <span *ngIf="dishAmounts(dish) as amounts" class="dish-amounts">{{ amounts }}</span>
+                    <span *ngIf="missingAmount(dish, cat)" class="dish-amounts missing"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i> לא נקבעה כמות</span>
                     <p-button icon="pi pi-pencil" size="small" [text]="true" severity="secondary"
                       pTooltip="ערוך הגדרות" (onClick)="openDishEdit(dish)"></p-button>
                     <p-button icon="pi pi-trash" size="small" [text]="true" severity="danger"
@@ -237,7 +238,10 @@
                       [inputStyle]="{ width: '10rem' }">
                     </p-inputNumber>
                     <label class="dish-edit-number" *ngIf="!isSweetMenu; else sweetAmount">יחידות לסועד <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].units_per_guest" placeholder="לפי קטגוריה"></label>
-                    <ng-template #sweetAmount><label class="dish-edit-number">יחידה אחת לכל כמה סועדים <input type="number" min="0" step="any" [ngModel]="guestsPerUnit(dishEditMap[$any(dish.id)].units_per_guest)" (ngModelChange)="dishEditMap[$any(dish.id)].units_per_guest = unitsPerGuest($event)" [placeholder]="cat.units_per_guest != null ? 'לפי קטגוריה' : dish.sweet_default ? dish.sweet_default.portions_per_unit + ' (מההגדרות)' : 'לא נקבע'"><small>0 = מקלידים את הכמות באירוע</small></label></ng-template>
+                    <ng-template #sweetAmount>
+                      <label class="dish-edit-number" *ngIf="shareOptions(dish).length || dishEditMap[$any(dish.id)].shares_with_id">מתחלק בכמות עם <select [(ngModel)]="dishEditMap[$any(dish.id)].shares_with_id"><option [ngValue]="null">אף מנה, כמות משלה</option><option *ngFor="let other of shareOptions(dish)" [ngValue]="other.id">{{ other.dish_name }}</option></select></label>
+                      <label class="dish-edit-number" *ngIf="!dishEditMap[$any(dish.id)].shares_with_id">יחידה אחת לכל כמה סועדים <input type="number" min="0" step="any" [ngModel]="guestsPerUnit(dishEditMap[$any(dish.id)].units_per_guest)" (ngModelChange)="dishEditMap[$any(dish.id)].units_per_guest = unitsPerGuest($event)" [placeholder]="cat.units_per_guest != null ? 'לפי קטגוריה' : 'לא נקבע'"><small>למשל 3: ב־120 סועדים יוצאות 40 יחידות. 0 = מקלידים את הכמות באירוע</small></label>
+                    </ng-template>
                     <ng-container *ngIf="selectedMenu?.is_tray_menu">
                       <label class="dish-edit-number">יחידות במגש <input type="number" min="0" step="1" [(ngModel)]="dishEditMap[$any(dish.id)].tray_quantity" placeholder="לפי קטגוריה"></label>
                       <label class="dish-edit-number">מחיר למגש ₪ <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].tray_price" placeholder="לפי קטגוריה"></label>
@@ -290,7 +294,8 @@
                   <span *ngIf="dish.dish_client_price" class="dish-price">₪{{ dish.dish_client_price }}</span>
                   <p-tag *ngIf="dish.is_upgrade" value="שדרוג" severity="warn" styleClass="upgrade-tag"></p-tag>
                   <span *ngIf="dish.is_upgrade && dish.extra_charge" class="dish-extra-charge-badge">+₪{{ dish.extra_charge }} לסועד</span>
-                  <span *ngIf="dishAmounts(dish, cat) as amounts" class="dish-amounts">{{ amounts }}</span>
+                  <span *ngIf="dishAmounts(dish) as amounts" class="dish-amounts">{{ amounts }}</span>
+                    <span *ngIf="missingAmount(dish, cat)" class="dish-amounts missing"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i> לא נקבעה כמות</span>
                   <p-button icon="pi pi-pencil" size="small" [text]="true" severity="secondary"
                     pTooltip="ערוך הגדרות" (onClick)="openDishEdit(dish)"></p-button>
                   <p-button icon="pi pi-trash" size="small" [text]="true" severity="danger"
@@ -310,7 +315,10 @@
                     [inputStyle]="{ width: '10rem' }">
                   </p-inputNumber>
                   <label class="dish-edit-number" *ngIf="!isSweetMenu; else sweetAmount">יחידות לסועד <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].units_per_guest" placeholder="לפי קטגוריה"></label>
-                    <ng-template #sweetAmount><label class="dish-edit-number">יחידה אחת לכל כמה סועדים <input type="number" min="0" step="any" [ngModel]="guestsPerUnit(dishEditMap[$any(dish.id)].units_per_guest)" (ngModelChange)="dishEditMap[$any(dish.id)].units_per_guest = unitsPerGuest($event)" [placeholder]="cat.units_per_guest != null ? 'לפי קטגוריה' : dish.sweet_default ? dish.sweet_default.portions_per_unit + ' (מההגדרות)' : 'לא נקבע'"><small>0 = מקלידים את הכמות באירוע</small></label></ng-template>
+                    <ng-template #sweetAmount>
+                      <label class="dish-edit-number" *ngIf="shareOptions(dish).length || dishEditMap[$any(dish.id)].shares_with_id">מתחלק בכמות עם <select [(ngModel)]="dishEditMap[$any(dish.id)].shares_with_id"><option [ngValue]="null">אף מנה, כמות משלה</option><option *ngFor="let other of shareOptions(dish)" [ngValue]="other.id">{{ other.dish_name }}</option></select></label>
+                      <label class="dish-edit-number" *ngIf="!dishEditMap[$any(dish.id)].shares_with_id">יחידה אחת לכל כמה סועדים <input type="number" min="0" step="any" [ngModel]="guestsPerUnit(dishEditMap[$any(dish.id)].units_per_guest)" (ngModelChange)="dishEditMap[$any(dish.id)].units_per_guest = unitsPerGuest($event)" [placeholder]="cat.units_per_guest != null ? 'לפי קטגוריה' : 'לא נקבע'"><small>למשל 3: ב־120 סועדים יוצאות 40 יחידות. 0 = מקלידים את הכמות באירוע</small></label>
+                    </ng-template>
                   <ng-container *ngIf="selectedMenu?.is_tray_menu">
                     <label class="dish-edit-number">יחידות במגש <input type="number" min="0" step="1" [(ngModel)]="dishEditMap[$any(dish.id)].tray_quantity" placeholder="לפי קטגוריה"></label>
                     <label class="dish-edit-number">מחיר למגש ₪ <input type="number" min="0" step="any" [(ngModel)]="dishEditMap[$any(dish.id)].tray_price" placeholder="לפי קטגוריה"></label>
