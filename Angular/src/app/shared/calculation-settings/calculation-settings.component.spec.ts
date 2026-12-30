@@ -20,7 +20,7 @@ describe('CalculationSettingsComponent', () => {
       { key: 'shabbat', name: 'שבת', kind: 'shabbat' }, { key: 'tray', name: 'מגשים', kind: 'tray' }],
     default_row: 'regular',
     tables: { guests_per_table: 8, sweet_share: 0.5 },
-    portions: { sweet: 3, tray: 3 },
+    portions: { sweet: 3 },
     waiters: { regular: waiters(50), sweet: waiters(50), shabbat: waiters(70), tray: waiters(50) },
     drinks: { items: [], multipliers: amounts(1) },
     tablecloths: { multipliers: amounts(1), spare_per: 0 },

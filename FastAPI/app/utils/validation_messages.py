@@ -16,7 +16,7 @@ FIELD_LABELS = {
     "price_per_unit": "מחיר ליחידה", "estimated_price": "מחיר משוער", "package_quantity": "כמות באריזה",
     "package_price": "מחיר לאריזה", "drink_type": "סוג שתייה", "base_price": "עלות", "client_price": "מחיר ללקוח",
     "serving_size": "מספיק ל־", "yield_quantity": "כמות שיוצאת מהמתכון", "yield_unit": "יחידת הכמות שיוצאת",
-    "dish_type": "סוג מנה", "dish_id": "מנה", "product_id": "מוצר", "tool_id": "כלי", "category_id": "קטגוריה",
+    "dish_type": "סוג מנה", "tray_guests": "לכמה סועדים מגש מספיק", "tray_portions": "כמה מנות מגש מכיל", "dish_id": "מנה", "product_id": "מוצר", "tool_id": "כלי", "category_id": "קטגוריה",
     "menu_type": "תפריט", "template_id": "תפריט", "event_category": "סוג השמחה", "date": "תאריך",
     "event_time": "שעת האירוע", "hebrew_date": "תאריך עברי", "guest_count": "מספר אורחים", "address": "כתובת",
     "city": "עיר", "venue_name": "שם האולם", "floor": "קומה", "access_code": "קוד כניסה",

@@ -22,7 +22,7 @@ import { UnitConversionService } from '../../core/services/unit-conversion.servi
 import { ApiDish, ApiProduct, ApiTool, ApiEvent, DishCreate, DishUpdate, EventDishCreate, DishServingSet, DishCalculationRule, ServingTemplate, DishTypeDefault, QuantityBasis, ServingMode } from '../../core/models/api.models';
 import { UndoBarComponent } from '../../shared/undo-bar/undo-bar.component';
 import { Dish, DishIngredient, ServingDish, Product, Tool, Event, DishMenuMappingInfo, UnitConversion } from '../../core/models';
-import { KOSHER_TYPES, UNIT_TYPES, KosherType } from '../../core/models/enums';
+import { TRAY_DISH_TYPE, KOSHER_TYPES, UNIT_TYPES, KosherType } from '../../core/models/enums';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
@@ -493,6 +493,8 @@ export class DishesComponent implements OnInit, OnDestroy {
       waiterNotes: apiDish.waiter_notes || '',
       kosherWarning: apiDish.kosher_warning ?? null,
       dishType: apiDish.dish_type ?? null,
+      trayGuests: apiDish.tray_guests ?? null,
+      trayPortions: apiDish.tray_portions ?? null,
       isActive: apiDish.is_active,
       createdDate: apiDish.created_at ? new Date(apiDish.created_at) : undefined,
       lastModified: apiDish.updated_at ? new Date(apiDish.updated_at) : undefined,
@@ -567,6 +569,8 @@ export class DishesComponent implements OnInit, OnDestroy {
       serving_description: dish.servingDescription?.trim() || null,
       waiter_notes: dish.waiterNotes?.trim() || null,
       dish_type: dish.dishType || null,
+      tray_guests: dish.trayGuests?.trim() || null,
+      tray_portions: dish.trayPortions || null,
       is_active: dish.isActive
     };
   }
@@ -921,6 +925,10 @@ export class DishesComponent implements OnInit, OnDestroy {
   }
 
   /** Default combination for this dish's type, if the Settings define one (used only without own sets). */
+  get isTrayDish(): boolean {
+    return this.editingDish?.dishType === TRAY_DISH_TYPE;
+  }
+
   get dishTypeDefaultName(): string | null {
     return this.typeDefaultTemplate('central')?.name ?? this.typeDefaultTemplate('personal')?.name ?? null;
   }

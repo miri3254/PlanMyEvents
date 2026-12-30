@@ -60,6 +60,8 @@ export interface Dish {
   waiterNotes?: string;
   kosherWarning?: string | null;
   dishType?: string | null;
+  trayGuests?: string | null;
+  trayPortions?: number | null;
   isActive: boolean;
   createdDate?: Date;
   lastModified?: Date;

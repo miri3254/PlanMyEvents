@@ -433,23 +433,22 @@ def test_portions_per_guest_on_a_sweet_table(db):
     assert _row(_summary(db, e, portions_per_guest=None), "אורז").quantity == 40
 
 
-def test_portions_per_guest_of_trays(db):
+def test_trays_are_counted_only_by_the_number_typed_in_the_event(db):
+    """User 2026-12-30: whole trays, never guests × portions."""
     menu, category = _menu(db, is_tray_menu=True)
     category.tray_quantity = 12
     e = event(db, 50, "בדיקה")
     first, _ = _dish(db, e, "בורקס", category)
     _dish(db, e, "טורטיה", category)
-    s = _summary(db, e)
-    row = _row(s, "בורקס")
-    assert s.portions_per_guest["value"] == 3 and row.quantity == 75 and row.details["suggested_trays"] == 7
-    assert _row(_summary(db, e, portions_per_guest=5), "בורקס").quantity == 125
-    _save(db, lambda c: c["portions"].update(tray=0))
-    assert _row(_summary(db, e), "טורטיה").quantity == 125  # the event's own number stays
-    # A number of trays that was set wins, and the other dishes keep their part.
     EventService(db).set_dish_trays(e.id, first.id, 4)
     db.refresh(e)
     s = _summary(db, e)
-    assert (_row(s, "בורקס").quantity, _row(s, "טורטיה").quantity) == (48, 125)
+    assert s.portions_per_guest is None
+    assert (_row(s, "בורקס").quantity, _row(s, "טורטיה").quantity) == (48, 0)
+    assert [w for w in s.warnings if "כמה מגשים" in w and "טורטיה" in w and "בורקס" not in w]
+    e.guest_count = 500
+    db.commit()
+    assert _row(_summary(db, e), "בורקס").quantity == 48
 
 
 def test_regular_menus_have_no_portions_per_guest(db):

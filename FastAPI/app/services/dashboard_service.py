@@ -181,7 +181,7 @@ class DashboardService:
         on_trays = EventCalculationService.dishes_costed_by_tray(event)
         for event_dish in event.dishes:
             dish = event_dish.dish
-            if not dish or event_dish.dish_id in on_trays:
+            if not dish or event_dish.dish_id in on_trays or EventCalculationService.has_no_guest_cost(event_dish, orders):
                 continue
 
             order = (orders or {}).get(event_dish.id)

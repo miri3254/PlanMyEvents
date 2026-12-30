@@ -766,7 +766,7 @@
             <label *ngIf="summary.portions_per_guest as portions">מנות לאדם
               <input type="number" min="0.1" max="50" step="any" [ngModel]="portions.value || null" (change)="setPortions($any($event.target).value)" placeholder="לא מחושב" aria-label="מנות לאדם">
               <button type="button" class="back-to-calc" *ngIf="portions.typed; else portionsHint" (click)="setPortions(null)">לפי ההגדרות: {{ portions.default || 'לא מחושב' }}</button>
-              <ng-template #portionsHint><small>{{ portions.kind === 'sweet' ? 'כמויות המנות משתנות לפיו' : 'מתחלק בין המנות שנבחרו' }}</small></ng-template>
+              <ng-template #portionsHint><small>כמויות המנות משתנות לפיו</small></ng-template>
             </label>
             <label *ngIf="isSweetMenu(selectedEvent?.menuType) && summary.settings as settings"><input type="checkbox" class="plain-check" [ngModel]="!!settings.full_setting"
               (ngModelChange)="settings.full_setting = $event; saveCalculationSettings()"> עריכה מלאה לכל הסועדים, בתוספת תשלום לשולחן</label>

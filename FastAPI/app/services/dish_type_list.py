@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.core.dish_types import DISH_TYPES
+from app.core.dish_types import DISH_TYPES, TRAY
 from app.models.calculation import DishTypeServingTemplate
 from app.models.dish import Dish
 from app.models.lookup import LookupData
@@ -29,13 +29,20 @@ def check_length(value: str) -> None:
         raise AppException(422, f"השם ארוך מדי. אפשר עד {MAX_LENGTH} תווים.")
 
 
+def check_not_tray(value: str) -> None:
+    if value == TRAY:
+        raise AppException(409, f"הסוג '{TRAY}' קבוע, כי לפיו מזמינים מנה במגשים. אי אפשר לשנות או למחוק אותו.")
+
+
 def renamed(db: Session, old: str, new: str) -> None:
     """Deleted dishes too: a restored one must not come back with an unknown type."""
+    check_not_tray(old)
     for model in (Dish, DishTypeServingTemplate):
         db.query(model).filter(model.dish_type == old).update({model.dish_type: new}, synchronize_session=False)
 
 
 def removed(db: Session, value: str) -> None:
+    check_not_tray(value)
     count = db.query(Dish).filter(Dish.dish_type == value, Dish.is_deleted == False).count()  # noqa: E712
     if count:
         raise AppException(409, f"הסוג '{value}' בשימוש ב-{count} מנות. קודם בוחרים בהן סוג אחר.")
