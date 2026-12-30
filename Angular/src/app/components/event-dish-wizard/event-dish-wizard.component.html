@@ -293,14 +293,6 @@
                     <input type="number" min="0" step="any" [ngModel]="typedOrder(dish.dish_id)" (change)="setOrder(dish.dish_id, $any($event.target).value)"
                       [placeholder]="orderHint(dish.dish_id)" [disabled]="!editable || !calcSummary || calcSaving">
                   </label>
-                  <label class="serving-set-select" *ngIf="isDishSelected(currentStep, dish.dish_id) && getServingSets(dish.dish_id, 'packaging').length" (click)="$event.stopPropagation()">
-                    אריזה
-                    <select [ngModel]="selectedServingSets[dish.dish_id + ':packaging']"
-                      (ngModelChange)="saveServingSetSelection(dish.dish_id, 'packaging', $event)">
-                      <option [ngValue]="undefined" disabled>בחרו אפשרות הגשה</option>
-                      <option *ngFor="let set of getServingSets(dish.dish_id, 'packaging')" [ngValue]="set.id">{{ set.serving_mode ? (set.serving_mode === 'personal' ? 'אישית' : 'במרכז השולחן') + ' · ' + (set.dishware_type === 'real' ? 'אמיתי' : 'חד פעמי') + ' · ' : '' }}{{ set.name }}</option>
-                    </select>
-                  </label>
                 </div>
                 <div class="dish-meta">
                   <button *ngIf="isDishSelected(currentStep, dish.dish_id)"

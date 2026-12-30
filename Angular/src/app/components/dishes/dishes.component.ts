@@ -736,13 +736,9 @@ export class DishesComponent implements OnInit, OnDestroy {
     this.isDialogOpen = true;
   }
 
-  addDishServingSet(type: 'serving' | 'packaging'): void {
-    this.dishServingSets.push({ name: '', set_type: type, dishware_type: type === 'serving' ? 'disposable' : undefined, serving_mode: type === 'serving' ? 'central' : undefined, is_default: this.dishServingSets.every(s => s.set_type !== type), items: [] });
-  }
-
   addDishServingSetItem(set: DishServingSet): void {
     // Serving: quantity follows the serving mode (personal = per set place, central = 1 per 8).
-    set.items.push({ quantity: 1, quantity_basis: set.set_type === 'packaging' ? 'tray' : 'auto' });
+    set.items.push({ quantity: 1, quantity_basis: 'auto' });
   }
 
   /** Searchable tool options; a serving option offers the tools of its dishware kind. */
@@ -771,9 +767,9 @@ export class DishesComponent implements OnInit, OnDestroy {
     return this.dishServingSets.filter(s => s.set_type === 'serving' && s.serving_mode === mode);
   }
 
-  /** Packaging and old sets without a serving mode: kept under "מתקדם". */
-  get advancedSets(): DishServingSet[] {
-    return this.dishServingSets.filter(s => s.set_type === 'packaging' || !s.serving_mode);
+  /** Old sets without a serving mode: shown only on a dish that has them. */
+  get oldServingSets(): DishServingSet[] {
+    return this.dishServingSets.filter(s => !s.serving_mode);
   }
 
   isOwnMode(mode: ServingMode): boolean {
@@ -956,7 +952,7 @@ export class DishesComponent implements OnInit, OnDestroy {
   }
 
   isAdvancedSet(set: DishServingSet): boolean {
-    return !!(set as any)._advanced || set.set_type === 'packaging';
+    return !!(set as any)._advanced;
   }
 
   toggleAdvancedSet(set: DishServingSet): void {
@@ -1456,7 +1452,8 @@ export class DishesComponent implements OnInit, OnDestroy {
   // Set upgrade setting for a category
   setCategoryIsUpgrade(categoryId: number, isUpgrade: boolean): void {
     const current = this.categoryUpgradeSettings.get(categoryId) || { isUpgrade: false, extraCharge: null };
-    this.categoryUpgradeSettings.set(categoryId, { ...current, isUpgrade });
+    // The dish's own price is the starting surcharge; each menu can change it (user 2026-12-30).
+    this.categoryUpgradeSettings.set(categoryId, { isUpgrade, extraCharge: current.extraCharge ?? this.editingDish?.clientPrice ?? null });
     // Clear extra charge if not an upgrade
     if (!isUpgrade) {
       this.categoryUpgradeSettings.set(categoryId, { isUpgrade: false, extraCharge: null });

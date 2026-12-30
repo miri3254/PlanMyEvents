@@ -215,7 +215,7 @@
                 <ng-container *ngIf="dishEditMap[$any(dish.id)]">
                   <span class="dish-name edit-mode-name">{{ dish.dish_name }}</span>
                   <label class="dish-edit-number">הגשה בתפריט <select [(ngModel)]="dishEditMap[$any(dish.id)].default_serving_mode"><option [ngValue]="null">לפי הגדרת המנה</option><option value="personal">אישית</option><option value="central">במרכז השולחן</option></select></label>
-                  <label class="dish-edit-number upgrade">שדרוג <p-checkbox [(ngModel)]="dishEditMap[$any(dish.id)].is_upgrade" [binary]="true"></p-checkbox></label>
+                  <label class="dish-edit-number upgrade">שדרוג <p-checkbox [ngModel]="dishEditMap[$any(dish.id)].is_upgrade" (ngModelChange)="setDishUpgrade(dish, $event)" [binary]="true"></p-checkbox></label>
                   <p-inputNumber
                     [(ngModel)]="dishEditMap[$any(dish.id)].extra_charge"
                     [disabled]="!dishEditMap[$any(dish.id)].is_upgrade"

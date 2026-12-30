@@ -273,7 +273,7 @@ class Handlers:
             if ("product", name_key(name)) in self.failed:
                 raise self._missing("product", name, "product")
             self.warnings.append(f"המוצר '{name}' לא נמצא במלאי, ולכן המרכיב יישמר כטקסט בלי קישור למלאי")
-        values = {key: row[key] for key in ("quantity", "unit", "is_serving_component", "note") if key in row}
+        values = {key: row[key] for key in ("quantity", "unit", "note") if key in row}
         if "unit" not in values and product_id:
             values["unit"] = _value(self.db.get(Product, product_id).unit)
         service = DishService(self.db)
