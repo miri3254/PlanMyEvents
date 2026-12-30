@@ -36,7 +36,7 @@ def test_the_menu_amount_is_exact(db, guests_per_unit):
     db.add(DishMenuMapping(dish_id=dish.id, category_id=category.id, units_per_guest=1 / guests_per_unit))
     db.commit()
     row = _row(_summary(db, e), "סיגרים")
-    assert row.quantity == 10 and row.formula_label.startswith(f"סועדים / {guests_per_unit:g}")
+    assert row.quantity == 10 and row.formula_label.startswith(f"יחידה אחת לכל {guests_per_unit:g} סועדים")
 
 
 def test_typed_amounts_stay_as_typed():

@@ -43,6 +43,7 @@ Base N = guest count (or ordered portions per rule). The numbers come from the c
 - Setting surcharge: menu_templates.setting_surcharge (null = tray menus only), prices in config `setting_prices`; sweet full setting = event_calculation_settings.full_setting, per table.
 - No split Shabbat menu (user 2026-12-30): two menus for one occasion are two separate events. Old approved snapshots may still hold split rows.
 - Nothing is matched by words (user 2026-12-30): fixed items go out with chosen `dish_ids` when `with_dishes`; `menus` = category keys; rolls and matzot use the product chosen in Settings, drinks also the product card's drink_type.
+- Explanations of quantities (`formula_label`) are plain sentences, never calculations (user 2026-12-30): helpers in services/plain_words.py; `with_old_labels` rewords the snapshots of events approved earlier when they are read.
 - Fixed items (gloves, garbage bags, salt, spare, waiter tools) = config `fixed_items`; extra products per event = `extra_products`.
 - Drinks: drink_rules.py (workbook C6:G9). 5 types (פפסי, פפסי מקס, מיץ, מים, סודה); one pooled Product per `drink_type`.
 - Rolls: roll_rules.py (C3:C6), per guest × `rolls.multipliers` of the category (Shabbat 2, every Shabbat menu, night or morning; user 2026-12-30). Kinds may total over 100%, each percent of the multiplied total.

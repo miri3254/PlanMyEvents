@@ -6,7 +6,8 @@ Fractional bowls are intentional for food; whole serving vessels use another bas
 from fractions import Fraction
 from decimal import Decimal, ROUND_HALF_UP
 
-from app.services.calculation_config import DEFAULTS, number, rounded, text
+from app.services.calculation_config import DEFAULTS, number, rounded
+from app.services.plain_words import amount, every, part_of_guests, sweet_part
 
 _SHEETS = {"תוספות ורטבים": "חישוב תוספות לסלטים ומנות", "סלטים חיים": "חישוב סלטים חיים",
            "סלטים לשליחה": "חישוב כמות סלטים לשליחה לאירוע"}
@@ -46,10 +47,7 @@ def calculate_preset(key, guests, profile, params=None, config: dict | None = No
     raw = Fraction(max(0, guests)) * audience * factor / divisor * share
     unit = _value(key, "unit", params, rule)
     quantity = rounded(raw, "up" if params.get("round_up") else config["rounding"]["garnishes"])
-    formula = f"{guests} × {text(audience)} × {text(factor)} / {text(divisor)}"
-    if share != 1:
-        formula += " / 2" if share == Fraction(1, 2) else f" × {text(share)}"
-    return quantity, float(raw), unit, formula
+    return quantity, float(raw), unit, f"{amount(factor, unit)} {every(divisor)}{part_of_guests(audience)}{sweet_part(share)}"
 
 
 def vat_multiplier(config: dict | None = None) -> float:
