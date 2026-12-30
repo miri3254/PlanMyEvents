@@ -8,6 +8,7 @@ import { ExcelExportService } from '../../services/excel-export.service';
 import { catchError, finalize, map, takeUntil } from 'rxjs/operators';
 import { LoadingOverlayComponent } from '../../shared/loading-overlay/loading-overlay.component';
 import { ServingTemplatesComponent } from '../../shared/serving-templates/serving-templates.component';
+import { DishTypesListComponent } from '../../shared/dish-types/dish-types-list.component';
 import { TableSettingsEditorComponent } from '../../shared/table-settings/table-settings-editor.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Tool } from '../../core/models';
@@ -61,6 +62,7 @@ import { TextareaModule } from 'primeng/textarea';
     TextareaModule,
     LoadingOverlayComponent,
     ServingTemplatesComponent,
+    DishTypesListComponent,
     TableSettingsEditorComponent
   ],
   templateUrl: './tools.html',
@@ -73,7 +75,7 @@ export class ToolsComponent implements OnInit, OnDestroy {
     { key: 'inventory', label: 'מלאי', icon: 'pi pi-box', hint: 'כל הכלים והציוד: כמה יש, מינימום, ומחיר אריזה לחד פעמי.' },
     { key: 'templates', label: 'ערכות הגשה', icon: 'pi pi-th-large', hint: 'אילו כלים הולכים יחד להגשת מנה (למשל קערה + כף). במנה בוחרים ערכה.' },
     { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-users', hint: 'הכלים של כל סועד: עריכה בחד פעמי, עריכה בכלים אמיתיים, וחד פעמי ספייר לתפריט מגשים.' },
-    { key: 'defaults', label: 'ברירות מחדל לפי סוג מנה', icon: 'pi pi-sliders-h', hint: 'איזו ערכה מקבלת מנה שלא נבחרה לה ערכה, להגשה אישית ולהגשה מרכזית.' },
+    { key: 'defaults', label: 'ברירות מחדל לפי סוג מנה', icon: 'pi pi-sliders-h', hint: 'רשימת סוגי המנות, ואיזו ערכה מקבלת מנה שלא נבחרה לה ערכה, להגשה אישית ולהגשה מרכזית.' },
   ] as const;
   activeTab: string = 'inventory';
 
@@ -157,6 +159,14 @@ export class ToolsComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  /** The kits by dish type are read again after the list of types changes. */
+  dishTypeKitsShown = true;
+
+  reloadDishTypeKits(): void {
+    this.dishTypeKitsShown = false;
+    setTimeout(() => this.dishTypeKitsShown = true);
   }
 
   /** After an import of sets: the open tab is built again, so it shows what was saved. */
