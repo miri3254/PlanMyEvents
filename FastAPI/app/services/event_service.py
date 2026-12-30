@@ -1903,7 +1903,7 @@ class EventService:
             sources = [part for part in [current.source_type, item.source_type] if part]
             current.source_type = ",".join(dict.fromkeys(sources)) or "dish_ingredient"
             formulas = [part for part in [current.formula_label, item.formula_label] if part]
-            current.formula_label = " + ".join(dict.fromkeys(formulas)) or None
+            current.formula_label = "; ".join(dict.fromkeys(formulas)) or None
         return list(merged.values())
 
     def get_equipment_list(self, event_id: int) -> dict:

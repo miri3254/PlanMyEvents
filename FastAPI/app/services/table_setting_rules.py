@@ -8,6 +8,7 @@ Quantity: per set place, or per group of set places (8, edited in Settings) (rou
 (a sweet table is set for half of the guests); a tray menu counts every guest.
 """
 import math
+from app.services.plain_words import every
 
 GROUPS = ("disposable", "real", "tray")
 GROUP_LABELS = {"disposable": "עריכת שולחן בחד פעמי", "real": "עריכת שולחן בכלים אמיתיים",
@@ -36,13 +37,15 @@ def group_for(is_tray_menu: bool, is_real_dishes: bool) -> str:
     return "tray" if is_tray_menu else "real" if is_real_dishes else "disposable"
 
 
-def item_quantity(item: dict, places: int, group: str, per_table: float = 8, tables: int | None = None) -> tuple[float, str]:
-    """(quantity, formula text) of one row. tables: the set tables of the event, when they are known."""
+def item_quantity(item: dict, places: int, group: str, per_table: float = 8, tables: int | None = None,
+                  part: bool = False) -> tuple[float, str]:
+    """(quantity, explanation) of one row. tables: the set tables of the event, when they are known.
+    part: places are set only for a part of the guests."""
     quantity = float(item.get("quantity") or 0)
-    who = "סועדים" if group == "tray" else "מקומות ערוכים"
+    who = "מקומות ערוכים" if part else "סועדים"
     if item.get("quantity_basis") == "serving_group":
         base = tables if tables is not None else math.ceil(places / per_table)
         if tables is not None:
-            return base * quantity, f"{base} שולחנות ערוכים × {quantity:g}"
-        return base * quantity, f"{base} קבוצות של עד {per_table:g} {'סועדים' if group == 'tray' else 'מקומות'} × {quantity:g}"
-    return places * quantity, f"{places} {who} × {quantity:g}"
+            return base * quantity, f"{quantity:g} לכל שולחן"
+        return base * quantity, f"{quantity:g} {every(per_table, 'סועדים' if group == 'tray' else 'מקומות')}"
+    return places * quantity, f"{quantity:g} {every(1, who)}"

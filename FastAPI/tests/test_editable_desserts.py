@@ -216,7 +216,7 @@ def test_rules_percent_of_all_the_desserts_is_always_rounded_up():
     config = {**dessert_rules.DEFAULT_CONFIG, **dessert_rules.PERCENT_OF_TOTAL, "sets": [{"id": 1, "is_default": True, "items": [
         {"dessert_id": 1, "percent": 50}, {"dessert_id": 2, "percent": 33.3}, {"dessert_id": 3, "percent": None}]}]}
     rows = dessert_rules.quantities(config, None, 71)  # total ceil(71 × 1.5) = 107; 53.5 -> 54, 35.6 -> 36, 17 are left
-    assert [r["quantity"] for r in rows] == [54, 36, 17] and "107 קינוחים × 50%" in rows[0]["formula"]
+    assert [r["quantity"] for r in rows] == [54, 36, 17] and rows[0]["formula"] == "50% מ־107 הקינוחים של האירוע"
 
 
 def test_rules_an_event_approved_before_keeps_the_percent_of_the_guests():
