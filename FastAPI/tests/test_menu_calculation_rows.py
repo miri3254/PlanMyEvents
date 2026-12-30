@@ -37,7 +37,7 @@ def _add_row(key, kind="regular", source="regular", **numbers):
         for table in row_tables(config):
             table[key] = deepcopy(table[source])
         for name, value in numbers.items():
-            section, field = {"rolls": ("rolls", "per_portion"), "cloths": ("tablecloths", "portions_per_cloth"),
+            section, field = {"rolls": ("rolls", "per_portion"), "cloths": ("tablecloths", "multipliers"),
                               "matza": ("crackers", "portions_per_pack"), "drinks": ("drinks", "multipliers")}[name]
             config[section][field][key] = value
     return change
@@ -99,9 +99,9 @@ def test_linking_a_menu_changes_all_the_amounts_of_its_events(db):
     menu, other = _menu(db, "חתונה"), _menu(db, "אחר")
     e, untouched = _event(db, menu), _event(db, other)
     before = _count(db, untouched)
-    _save(db, _add_row("row_1", rolls=2, cloths=10, matza=20, drinks=3), {menu["id"]: "row_1"})
+    _save(db, _add_row("row_1", rolls=2, cloths=2, matza=20, drinks=3), {menu["id"]: "row_1"})
     after = _count(db, e)
-    assert (after["rolls"], after["cloths"], after["matza"], after["linked"]) == (160, 8 + 2, 4, True)
+    assert (after["rolls"], after["cloths"], after["matza"], after["linked"]) == (160, 20 + 4, 4, True)
     assert after["drinks"] > before["drinks"] * 2.8
     assert _count(db, untouched) == before
 

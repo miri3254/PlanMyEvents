@@ -83,7 +83,6 @@ def test_settings_change_every_draft_at_once(db):
         config["tables"]["guests_per_table"] = 10
         config["waiters"]["regular"] = {"guests": 40, "disposable": 1, "real": 2}
         config["rolls"]["per_portion"]["regular"] = 2
-        config["tablecloths"]["portions_per_cloth"]["regular"] = 10
         config["tablecloths"]["spare_per"] = 0
         config["drinks"]["items"][0]["portions_per_bottle"]["regular"] = 20
         config["drinks"]["items"].append({"key": "", "name": "לימונדה", "round": "up", "portions_per_bottle": {

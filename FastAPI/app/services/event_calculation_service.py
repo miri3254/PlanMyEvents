@@ -753,12 +753,13 @@ class EventCalculationService:
             raw = quantity = base
         else:
             raw, base, spare, cell, expression = calculate_tablecloths(
-                event.guest_count, profile, self.config(event), full_setting=bool(settings.full_setting))
+                event.guest_count, profile, self.config(event), full_setting=bool(settings.full_setting),
+                tables=self.set_tables(event) if self.typed_quantity(event, "tables") is not None else None)
             quantity = base + spare
         tool = self.db.query(Tool).filter(Tool.id == settings.tablecloth_tool_id).first() if settings.tablecloth_tool_id else None
         name = f"{tool.name} {shape_label}" if tool else f"מפות {shape_label}"
         formula = (f"תפריט מגשים: {base} מפות לאירוע, {origin}" if is_tray else
-                   f"{ROUND_LABELS[self.config(event)['rounding']['tablecloths']]}({expression}) = {base}; ספייר: מפה אחת לכל {self.config(event)['tablecloths']['spare_per']:g} = {spare}; שולחן {shape_label}")
+                   f"{expression}{f', ועוד {spare} ספייר' if spare else ''}; שולחן {shape_label}")
         details = {'profile': profile, 'base_quantity': base, 'spare_quantity': spare,
                    'source_sheet': 'חישוב מפות', 'source_cell': cell, 'reserve_cell': 'A8',
                    'rule_version': 'settings', 'menu_template_id': template.id if template else None}
@@ -1371,6 +1372,8 @@ class EventCalculationService:
                         result.append(self._tool_req("serving", sd.name or (tool.name if tool else "כלי הגשה"), sd.quantity * ed.quantity, "יחידות", "כלי הגשה ישן * כמות מנה", sd.tool_id, self._tool_is_reusable(tool)))
                 continue
             for item in self.serving_set_items(serving_set):
+                if item.quantity is not None and item.quantity <= 0:
+                    continue  # 0 = this tool does not go out
                 basis = self._effective_basis(item.quantity_basis, serving_set.serving_mode)
                 qty = self._quantity_by_basis(item.quantity, basis, event, ed.quantity, settings)
                 tool = item.tool or (self.db.query(Tool).filter(Tool.id == item.tool_id).first() if item.tool_id else None)

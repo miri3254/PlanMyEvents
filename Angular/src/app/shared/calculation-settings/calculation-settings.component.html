@@ -35,7 +35,7 @@
         <h3>שולחנות</h3>
         <div class="cs-sentence">שולחן אחד לכל <input type="number" min="1" step="any" [(ngModel)]="c.tables.guests_per_table" (ngModelChange)="changed()" aria-label="סועדים לשולחן"> סועדים.
           בשולחן מתוק עורכים מקומות לסועדים: <input type="number" min="1" max="100" step="any" [ngModel]="percent(c.tables.sweet_share)" (ngModelChange)="c.tables.sweet_share = share($event); changed()" aria-label="אחוז הערוכים בשולחן מתוק">% מהם.</div>
-        <p class="cs-hint">לפי מספר השולחנות יוצאים גם כלי ההגשה למרכז השולחן והקערות של התוספות לסלט.</p>
+        <p class="cs-hint">לפי מספר השולחנות יוצאים גם המפות, כלי ההגשה למרכז השולחן והקערות של התוספות לסלט.</p>
       </section>
 
       <section class="cs-card">

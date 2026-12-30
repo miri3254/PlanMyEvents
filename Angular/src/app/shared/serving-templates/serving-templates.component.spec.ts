@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { MessageService } from 'primeng/api';
-import { ServingTemplatesComponent, toolOptionsFor } from './serving-templates.component';
+import { ServingTemplatesComponent } from './serving-templates.component';
+import { TableSettingRowsComponent, toolOptionsFor } from '../table-settings/table-setting-rows.component';
 import { ApiServingTemplateService } from '../../services/api-serving-template.service';
 import { ApiToolService } from '../../services/api-tool.service';
 
@@ -41,5 +42,31 @@ describe('ServingTemplatesComponent', () => {
     expect(sent.items.length).toBe(1);
     expect(sent.items[0].quantity_basis).toBe('auto');
     expect(c.templates[0].id).toBe(9);
+  });
+
+  it('shows "auto" as what it means and keeps an automatic row automatic', () => {
+    const rows = TestBed.createComponent(TableSettingRowsComponent).componentInstance;
+    const item = { tool_id: 1, quantity: 1, quantity_basis: 'auto' as any };
+    rows.items = [item];
+    rows.mode = 'central';
+    expect(rows.basisOf(item)).toBe('serving_group');
+    rows.pickBasis(item, 'place_setting');
+    expect(item.quantity_basis).toBe('place_setting');
+    rows.pickBasis(item, 'serving_group');
+    expect(item.quantity_basis).toBe('auto');
+    rows.mode = 'personal';
+    expect(rows.basisOf(item)).toBe('place_setting');
+  });
+
+  it('keeps a changed quantity in the kit and shows it in the closed row', () => {
+    const c = TestBed.createComponent(ServingTemplatesComponent).componentInstance;
+    c.tools = tools;
+    const t = { id: 3, name: 'כרוב', serving_mode: 'central', items: [{ tool_id: 1, dishware_type: 'disposable', quantity: 1, quantity_basis: 'auto' }] } as any;
+    c.itemsOf(t, 'disposable')[0].quantity = 2;
+    c.itemsOf(t, 'real').push({ tool_id: 2, quantity: 1, quantity_basis: 'auto' } as any);
+    c.rowsChanged(t);
+    expect(t.items.map((i: any) => [i.dishware_type, i.quantity])).toEqual([['disposable', 2], ['real', 1]]);
+    expect(c.toolSummary(t, 'disposable')).toBe('2 קערה גלאס');
+    c.ngOnDestroy();
   });
 });

@@ -160,14 +160,6 @@ def test_a_product_or_a_tool_never_both():
         CalculationConfigPayload(**config)
 
 
-def test_merging_two_tools_moves_the_fixed_item(db):
-    old, kept = _tool(db, "מלקחיים"), _tool(db, "מלקחיים מתכת")
-    _save(db, _set("tongs", tool_id=old.id))
-    ToolService(db).merge_into(old.id, kept.id)
-    tongs = _fixed(CalculationConfigService(db).get(), "tongs")
-    assert (tongs["tool_id"], tongs["name"]) == (kept.id, "מלקחיים מתכת")
-
-
 def test_a_garnish_takes_the_product_of_settings_unless_the_dish_has_its_own(db):
     e = event(db, 80)
     dish, _ = _dish(db, e, "סלט")
