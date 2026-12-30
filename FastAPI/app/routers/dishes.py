@@ -160,7 +160,7 @@ def remove_equipment(dish_id: int, equipment_id: int, svc: DishService = Depends
     return svc.remove_serving_dish(dish_id, equipment_id)
 
 
-# Serving/packaging alternatives and special calculation rules
+# Serving alternatives and special calculation rules
 
 def _dish_or_404(dish_id: int, db: Session) -> Dish:
     dish = db.query(Dish).filter(Dish.id == dish_id, Dish.is_deleted == False).first()  # noqa: E712
@@ -174,7 +174,8 @@ def get_serving_sets(dish_id: int, db: Session = Depends(get_db)):
     from app.services.serving_template_service import ServingTemplateService
     _dish_or_404(dish_id, db)
     svc = ServingTemplateService(db)
-    return [svc.serialize_set(row) for row in db.query(DishServingSet).filter(DishServingSet.dish_id == dish_id).order_by(DishServingSet.id)]
+    return [svc.serialize_set(row) for row in db.query(DishServingSet)
+            .filter(DishServingSet.dish_id == dish_id, DishServingSet.set_type == "serving").order_by(DishServingSet.id)]
 
 
 class _ApplyTemplate(BaseModel):

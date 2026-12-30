@@ -282,7 +282,7 @@ class EventCalculationService:
         product_requirements.extend(self._calculate_dish_rules(event, settings, trace, warnings))
         tool_requirements.extend(self._calculate_table_settings(event, warnings))
         tool_requirements.extend(self._calculate_serving_sets(event, settings, trace, warnings))
-        tool_requirements.extend(self._calculate_tray_packaging(event, settings, trace, warnings))
+        tool_requirements.extend(self._tray_leftovers(event))
         tool_requirements.extend(self._calculate_tablecloths(event, settings, trace, warnings))
         tool_requirements.extend(self._calculate_event_tool_set_tools(event, settings, trace))
         tool_requirements.extend(self._manual_tools(event, trace))
@@ -1449,19 +1449,9 @@ class EventCalculationService:
             return guests
         return math.ceil(guests * number(self.config(event)["tables"]["sweet_share"]))
 
-    def _calculate_tray_packaging(self, event, settings, trace, warnings) -> list[CalculationRequirement]:
-        result: list[CalculationRequirement] = []
-        selections = self._selection_map(event.id, "packaging")
-        for tray in event.tray_selections:
-            selected_set_id = selections.get(("tray", tray.id)) or selections.get(("dish_id", tray.dish_id))
-            packaging_set = self._resolve_set(tray.dish_id, "packaging", selected_set_id)
-            if packaging_set:
-                for item in packaging_set.items:
-                    qty = self._quantity_by_basis(item.quantity, item.quantity_basis, event, tray.tray_count, settings)
-                    tool = item.tool or (self.db.query(Tool).filter(Tool.id == item.tool_id).first() if item.tool_id else None)
-                    result.append(self._tool_req("tray_packaging", item.name or (tool.name if tool else "אריזת מגש"), qty, "יחידות", f"{item.quantity_basis} * {item.quantity}", item.tool_id, self._tool_is_reusable(tool, item.is_reusable)))
-            result.append(self._tool_req("tray_leftovers", "קופסת שאריות 1 ליטר", tray.tray_count, "יחידות", "קופסת שאריות אחת לכל מגש", None, False))
-        return result
+    def _tray_leftovers(self, event) -> list[CalculationRequirement]:
+        return [self._tool_req("tray_leftovers", "קופסת שאריות 1 ליטר", tray.tray_count, "יחידות", "קופסת שאריות אחת לכל מגש", None, False)
+                for tray in event.tray_selections]
 
     def _manual_tools(self, event, trace) -> list[CalculationRequirement]:
         rows = self.db.query(EventManualToolRow).filter(EventManualToolRow.event_id == event.id).all()

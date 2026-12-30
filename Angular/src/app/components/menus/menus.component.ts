@@ -804,6 +804,13 @@ export class MenusComponent implements OnInit, OnDestroy {
     };
   }
 
+  /** Marked as an upgrade: the surcharge starts from the price on the dish and can be changed here. */
+  setDishUpgrade(dish: any, isUpgrade: boolean): void {
+    const edit = this.dishEditMap[dish.id];
+    edit.is_upgrade = isUpgrade;
+    if (isUpgrade) edit.extra_charge ??= dish.dish_client_price ?? null;
+  }
+
   cancelDishEdit(dish: any): void {
     delete this.dishEditMap[dish.id];
   }

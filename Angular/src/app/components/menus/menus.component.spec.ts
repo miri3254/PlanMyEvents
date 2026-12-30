@@ -237,6 +237,17 @@ describe('MenusComponent', () => {
     expect(component.selectedPickerDishes).toEqual([]);
   });
 
+  it('starts the surcharge of an upgrade from the price on the dish, and keeps a typed one', () => {
+    const dish: any = { id: 12, is_upgrade: false, dish_client_price: 18 };
+    component.openDishEdit(dish);
+    component.setDishUpgrade(dish, true);
+    expect(component.dishEditMap[12].extra_charge).toBe(18);
+    component.dishEditMap[12].extra_charge = 25;
+    component.setDishUpgrade(dish, false);
+    component.setDishUpgrade(dish, true);
+    expect(component.dishEditMap[12].extra_charge).toBe(25);
+  });
+
   it('saves the amounts and the tray of one dish', () => {
     const dish: any = { id: 11, is_upgrade: false };
     component.openDishEdit(dish);
