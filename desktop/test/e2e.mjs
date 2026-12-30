@@ -49,6 +49,39 @@ const clickAndLeave = (page, button) => page.click(button).catch((error) => {
   if (!/closed/.test(error.message)) throw error;
 });
 
+/** Everything that must not happen while a page is used: script errors, failed or refused requests, internet. */
+function watch(page, origin) {
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(`error: ${e}`));
+  page.on('requestfailed', (r) => { if (!/ERR_ABORTED/.test(r.failure()?.errorText)) problems.push(`failed: ${r.url()}`); });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push(`${r.status()}: ${r.url()}`); });
+  page.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(origin)) problems.push(`internet: ${r.url()}`); });
+  return problems;
+}
+
+const count = (page, kind) => page.evaluate((k) => fetch(`/api/delete-all/${k}`).then((r) => r.json()), kind);
+
+/** "מחיקת הכול" of one table through its button. Answers what stayed. */
+async function deleteAll(page, origin, address, kind, shot) {
+  const before = await count(page, kind);
+  await page.goto(`${origin}/${address}`, { waitUntil: 'networkidle' });
+  await page.locator('app-delete-all button').first().click();
+  const box = page.locator('.p-dialog').filter({ has: page.locator('.delete-all') });
+  await box.locator('.banner').first().waitFor({ timeout: 15_000 });
+  await page.waitForTimeout(400); // the entrance animation
+  await page.screenshot({ path: path.join(shots, `delete-${shot ?? kind}.png`) });
+  if (before.count) {
+    await box.locator('.delete-all-footer .p-button-danger').click();
+    await box.locator('.banner.success').waitFor({ timeout: 30_000 });
+  }
+  await box.locator('.delete-all-footer .p-button-secondary').click();
+  await box.waitFor({ state: 'hidden', timeout: 10_000 });
+  const after = await count(page, kind);
+  assert.equal(after.count, 0, `${kind}: rows that could be deleted are still there`);
+  assert.equal(after.kept.length, before.kept.length, `${kind}: a used row was deleted`);
+  return after.kept.length;
+}
+
 const previous = path.join(temp, 'documents', 'מירי', 'PlanMyEvents', 'FastAPI', 'data', 'planmyevents.db');
 const seed = spawn(python, ['-X', 'utf8', path.join(desktop, 'test', 'seed.py'), backend, previous], { stdio: ['pipe', 'pipe', 'inherit'] });
 await new Promise((resolve, reject) => {
@@ -75,11 +108,7 @@ const data = path.join(userData, 'data', 'planmyevents.db');
 
   const page = await mainWindow(app);
   const origin = new URL(page.url()).origin;
-  const problems = [];
-  page.on('pageerror', (e) => problems.push(`error: ${e}`));
-  page.on('requestfailed', (r) => { if (!/ERR_ABORTED/.test(r.failure()?.errorText)) problems.push(`failed: ${r.url()}`); });
-  page.on('response', (r) => { if (r.status() >= 400) problems.push(`${r.status()}: ${r.url()}`); });
-  page.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(origin)) problems.push(`internet: ${r.url()}`); });
+  const problems = watch(page, origin);
 
   for (const screen of ['', 'events', 'menus', 'dishes', 'products', 'tools', 'settings', 'backup']) {
     step(`screen /${screen}`);
@@ -202,6 +231,88 @@ const data = path.join(userData, 'data', 'planmyevents.db');
     });
     assert.deepEqual(failed, []);
   }
+  const problems = watch(page, origin);
+  step('every subject of the settings');
+  await page.goto(`${origin}/settings`, { waitUntil: 'networkidle' });
+  const subjects = page.locator('.settings-nav-item');
+  const total = await subjects.count();
+  assert.ok(total >= 10, `only ${total} subjects`);
+  for (let i = 0; i < total; i++) {
+    await subjects.nth(i).click();
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(250);
+    const key = new URL(page.url()).hash.slice(1);
+    const shown = await page.evaluate(() => document.querySelector('.settings-content').innerText.length);
+    assert.ok(shown > 60, `the subject ${key} is empty`);
+    await page.screenshot({ path: path.join(shots, `settings-${key}.png`) });
+  }
+
+  step('leaving the settings with a change that was not saved');
+  await page.goto(`${origin}/settings#waiters`);
+  await page.reload({ waitUntil: 'networkidle' });
+  const guests = page.getByLabel('סועדים לשולחן', { exact: true });
+  const saved = await guests.inputValue();
+  await guests.fill(String(Number(saved) + 1));
+  const products = page.locator('a[href="/products"], a[routerlink="/products"]').first();
+  const question = page.locator('.p-confirmdialog').filter({ hasText: 'שינויים שלא נשמרו' });
+  await products.click();
+  await question.waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(shots, 'settings-unsaved.png') });
+  await question.locator('.p-confirmdialog-reject-button').click();
+  await question.waitFor({ state: 'hidden', timeout: 10_000 });
+  assert.equal(new URL(page.url()).pathname, '/settings');
+  assert.equal(await guests.inputValue(), String(Number(saved) + 1), 'the change was lost');
+  await products.click();
+  await question.locator('.p-confirmdialog-accept-button').click();
+  await page.waitForURL('**/products', { timeout: 10_000 });
+
+  step('subjects that moved to the tools page');
+  await page.goto(`${origin}/settings#table-setting`);
+  await page.reload();
+  await page.waitForURL('**/tools?tab=table-setting', { timeout: 10_000 });
+  for (const tab of ['templates', 'table-setting', 'defaults']) {
+    await page.goto(`${origin}/tools?tab=${tab}`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(shots, `tools-${tab}.png`) });
+  }
+
+  step('"delete all" of every table');
+  const backups = () => fs.readdirSync(path.join(empty, 'data', 'backups')).filter((f) => f.startsWith('before_delete_') && f.endsWith('.db'));
+  assert.ok(await deleteAll(page, origin, 'dishes', 'dishes', 'dishes-in-use') > 0, 'dishes of an event must stay');
+  for (const [address, kind] of [['events', 'events'], ['menus', 'menus'], ['dishes', 'dishes'], ['products', 'products'],
+    ['tools?tab=templates', 'serving_templates'], ['tools?tab=table-setting', 'table_settings'], ['tools', 'tools']]) {
+    assert.equal(await deleteAll(page, origin, address, kind), 0, `${kind}: something stayed although nothing uses it`);
+  }
+  assert.ok(backups().length, 'no backup before deleting');
+
+  step('"delete all" of the whole system, and back from the backup');
+  assert.equal(await page.evaluate(() => fetch('/api/products', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'לפני המחיקה' }) }).then((r) => r.status)), 201);
+  const older = new Set(backups());
+  await page.goto(`${origin}/settings#display`);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('app-delete-all button').click();
+  const box = page.locator('.p-dialog').filter({ has: page.locator('.delete-all') });
+  const remove = box.locator('.delete-all-footer button.p-button-danger');
+  await box.locator('.typed input').waitFor();
+  assert.ok(await remove.isDisabled(), 'the whole system can be deleted without the typed word');
+  await box.locator('.typed input').fill('מחיקה');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(shots, 'delete-system.png') });
+  await remove.click();
+  await box.locator('.banner.success').waitFor({ timeout: 30_000 });
+  const reloaded = page.waitForEvent('load');
+  await box.locator('.delete-all-footer .p-button-secondary').click();
+  await reloaded;
+  assert.equal((await count(page, 'products')).count, 0);
+  const made = backups().filter((f) => !older.has(f));
+  assert.equal(made.length, 1);
+  assert.deepEqual(sql(path.join(empty, 'data', 'backups', made[0]), "SELECT COUNT(*) FROM products WHERE is_deleted = 0 AND name = 'לפני המחיקה'"), [[1]]);
+  for (const screen of ['', 'events', 'menus', 'dishes', 'products', 'tools', 'settings', 'backup']) {
+    await page.goto(`${origin}/${screen}`, { waitUntil: 'networkidle' });
+  }
+  assert.deepEqual(problems, []);
+
   await app.close();
   const marked = sql(path.join(empty, 'data', 'planmyevents.db'), 'SELECT version_num FROM alembic_version');
   assert.equal(marked.length, 1, 'a new database must carry its version, or later updates cannot upgrade it');
