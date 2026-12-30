@@ -15,8 +15,6 @@ import { MessageService } from 'primeng/api';
 const makeStep = (overrides: Partial<WizardStep> = {}): WizardStep => ({
   index: 0,
   title: 'סלטים',
-  subMealId: null,
-  subMealName: null,
   categoryId: 1,
   categoryName: 'salads',
   categoryNameHebrew: 'סלטים',
@@ -168,18 +166,6 @@ describe('EventDishWizardComponent', () => {
     });
     const count = component.getStandardDishCount(step);
     expect(count).toBe(2); // only standard dish IDs 1 and 2
-  });
-
-  it('should group steps by sub meal', () => {
-    component.steps = [
-      makeStep({ subMealId: 1, subMealName: 'ערב ראשון' }),
-      makeStep({ index: 1, subMealId: 1, subMealName: 'ערב ראשון' }),
-      makeStep({ index: 2, subMealId: 2, subMealName: 'ערב שני' })
-    ];
-    const groups = component.subMealGroups;
-    expect(groups.length).toBe(2);
-    expect(groups[0].steps.length).toBe(2);
-    expect(groups[1].steps.length).toBe(1);
   });
 
   it('adds a catalogue dish outside categories and prevents adding it twice', () => {

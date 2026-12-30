@@ -254,7 +254,7 @@ def test_table_setting_text_follows_the_menu(client):
         menu = MenuTemplate(name="setting-text", menu_type="setting-text", is_tray_menu=False, tablecloth_profile="regular")
         db.add(menu)
         db.flush()
-        event = type("E", (), {"id": 0, "is_real_dishes": False, "menu_type": "setting-text", "is_morning_split": False})()
+        event = type("E", (), {"id": 0, "is_real_dishes": False, "menu_type": "setting-text"})()
         ctx = {"template": menu, "is_sweet": False}
         docs, sets = EventDocumentsService(db), TableSettingService(db)
         assert docs._setting_text(event, ctx) is None  # the standard text of Settings

@@ -12,8 +12,8 @@ from app.services.event_calculation_service import EventCalculationService
 from app.services.menu_service import MenuService
 from app.schemas.calculation import EventCalculationSettingsUpdate
 
-# Original workbook C3:C6, independently evaluated in the assertion below.
-FORMULAS = {'regular': 'C2/8', 'sweet': 'C2/2/8', 'shabbat': 'C2/8*2', 'shabbat_split': 'C2/8*3'}
+# Original workbook C3:C5, independently evaluated in the assertion below.
+FORMULAS = {'regular': 'C2/8', 'sweet': 'C2/2/8', 'shabbat': 'C2/8*2'}
 
 
 @pytest.mark.parametrize('guests', [0, 1, 8, 9, 48, 49, 65, 70, 80, 300])
@@ -52,10 +52,10 @@ def test_template_rule_survives_rename_and_category_does_not_control_it(db):
     assert quantity() == 6
 
 
-@pytest.mark.parametrize('name,profile,total', [('שולחן מתוק','sweet',6), ('שבת','shabbat',21), ('אירוע בשרי','',11), ('שבת','',11)])
+@pytest.mark.parametrize('name,profile,total', [('שולחן מתוק','sweet',6), ('שבת','shabbat',21), ('אירוע בשרי','',11), ('שבת','',11), ('שבת','regular',11)])
 def test_menu_creation_links_tablecloths_by_its_row_not_by_its_name(db, name, profile, total):
     created = MenuService(db).create_template({'name': name, 'tablecloth_profile': profile})
-    assert created['tablecloth_profile'] == profile
+    assert created['tablecloth_profile'] == (profile or 'regular')  # every menu belongs to a category
     row = event(db, guests=70, category='תיאור בלבד')
     row.menu_type = created['menu_type']
     db.commit()

@@ -17,7 +17,7 @@ FIELD_LABELS = {
     "package_price": "מחיר לאריזה", "drink_type": "סוג שתייה", "base_price": "עלות", "client_price": "מחיר ללקוח",
     "serving_size": "מספיק ל־", "yield_quantity": "כמות שיוצאת מהמתכון", "yield_unit": "יחידת הכמות שיוצאת",
     "dish_type": "סוג מנה", "dish_id": "מנה", "product_id": "מוצר", "tool_id": "כלי", "category_id": "קטגוריה",
-    "menu_type": "תפריט", "template_id": "תפריט", "event_category": "קטגוריית אירוע", "date": "תאריך",
+    "menu_type": "תפריט", "template_id": "תפריט", "event_category": "סוג השמחה", "date": "תאריך",
     "event_time": "שעת האירוע", "hebrew_date": "תאריך עברי", "guest_count": "מספר אורחים", "address": "כתובת",
     "city": "עיר", "venue_name": "שם האולם", "floor": "קומה", "access_code": "קוד כניסה",
     "phone": "טלפון", "email": "אימייל", "onsite_contact_name": "איש קשר במקום",
@@ -26,7 +26,7 @@ FIELD_LABELS = {
     "status": "סטטוס", "min_guests": "מינימום אורחים", "base_price_per_guest": "מחיר לסועד",
     "real_dishes_extra_per_guest": "תוספת כלים אמיתיים לסועד", "tray_price": "מחיר למגש",
     "tray_cost": "עלות למגש", "units_per_guest": "יחידות לסועד", "tray_quantity": "כמות מגשים", "quota": "מספר מנות לבחירה",
-    "extra_charge": "תוספת מחיר", "split_extra_charge": "תוספת מחיר לפיצול", "display_order": "סדר הצגה",
+    "extra_charge": "תוספת מחיר", "display_order": "סדר הצגה",
     "box_type": "סוג ארגז", "notes": "הערות", "value": "ערך", "limit": "סף האזהרה", "hours": "מספר שעות",
     "tray_tablecloths": "מספר מפות", "serving_mode": "צורת הגשה", "quantity_basis": "בסיס הכמות", "ids": "פריטים",
 }

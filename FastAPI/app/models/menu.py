@@ -61,8 +61,6 @@ class MenuSubMeal(BaseModel):
     template_id = Column(Integer, ForeignKey("menu_templates.id", ondelete="CASCADE"), nullable=False)
     name = Column(String(255), nullable=False)         # "ליל שבת"
     display_order = Column(Integer, default=0, nullable=False)
-    is_splittable = Column(Boolean, default=False, nullable=False)
-    split_extra_charge = Column(Float, nullable=True)  # extra per-guest if split
 
     # relationships
     template = relationship("MenuTemplate", back_populates="sub_meals")
@@ -126,6 +124,8 @@ class DishMenuMapping(BaseModel):
     extra_charge = Column(Float, nullable=True)        # cost if upgrade
     display_order = Column(Integer, default=0, nullable=False)
     units_per_guest = Column(Float, nullable=True)     # of this dish; wins over the category's
+    # Shares the amount of another dish of the same menu: 20 + 20 and not 40 + 40 (that dish's mapping id).
+    shares_with_id = Column(Integer, nullable=True)
     # Tray menus: this dish's own tray; empty = the category's
     tray_quantity = Column(Integer, nullable=True)
     tray_price = Column(Float, nullable=True)

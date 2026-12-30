@@ -42,9 +42,6 @@ class Event(BaseModel):
     guest_count = Column(Integer, default=1, nullable=False)
     is_real_dishes = Column(Boolean, default=False, nullable=False)  # כלים אמיתיים או חד"פ
 
-    # Shabbat morning split
-    is_morning_split = Column(Boolean, default=False, nullable=False)
-    split_extra_charge = Column(Float, nullable=True)
 
     # Pricing
     base_price_per_guest = Column(Float, nullable=True)  # snapshot from template

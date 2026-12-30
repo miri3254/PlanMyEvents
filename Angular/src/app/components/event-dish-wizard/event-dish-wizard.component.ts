@@ -23,16 +23,14 @@ import { ApiDessertService } from '../../services/api-dessert.service';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiMenuService } from '../../services/api-menu.service';
 import { ApiEvent, EventDishCreate, ApiEventDish, ApiDish, ApiTool, EventCalculationSummary, EventDessertOption, EventDessertsUpdate, OtherDrink } from '../../core/models/api.models';
-import { MenuTemplate, MenuSubMeal, MenuCategory, DishMenuMapping, CategoryDishesResponse } from '../../models/menu.model';
+import { MenuTemplate, MenuCategory, DishMenuMapping, CategoryDishesResponse } from '../../models/menu.model';
 
 // ============================================
 // Wizard Step — שלב בודד ב-wizard
 // ============================================
 export interface WizardStep {
   index: number;
-  title: string;                     // כותרת מלאה: "ליל שבת - סלטים"
-  subMealId: number | null;
-  subMealName: string | null;
+  title: string;
   categoryId: number;
   categoryName: string;
   categoryNameHebrew: string;
@@ -315,28 +313,6 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     return Array.from(step.selectedDishIds).filter(id => this.giftDishIds.has(id)).length;
   }
 
-  /** Check if current step's sub-meal differs from previous step */
-  get isNewSubMealGroup(): boolean {
-    if (this.activeStepIndex === 0) return true;
-    const prev = this.steps[this.activeStepIndex - 1];
-    const curr = this.steps[this.activeStepIndex];
-    return prev?.subMealId !== curr?.subMealId;
-  }
-
-  /** Get distinct sub-meal groups for summary */
-  get subMealGroups(): { name: string | null; subMealId: number | null; steps: WizardStep[] }[] {
-    const groups: { name: string | null; subMealId: number | null; steps: WizardStep[] }[] = [];
-    for (const step of this.steps) {
-      const existing = groups.find(g => g.subMealId === step.subMealId);
-      if (existing) {
-        existing.steps.push(step);
-      } else {
-        groups.push({ name: step.subMealName, subMealId: step.subMealId, steps: [step] });
-      }
-    }
-    return groups;
-  }
-
   constructor(
     private route: ActivatedRoute,
     private router: Router,
@@ -402,22 +378,10 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     this.steps = [];
     let index = 0;
 
-    if (template.sub_meals && template.sub_meals.length > 0) {
-      // Sub-meal menus (e.g., שבת) — iterate sub-meals then categories
-      const sortedSubMeals = [...template.sub_meals].sort((a, b) => a.display_order - b.display_order);
-      for (const subMeal of sortedSubMeals) {
-        const sortedCats = [...(subMeal.categories || [])].sort((a, b) => a.display_order - b.display_order);
-        for (const cat of sortedCats) {
-          this.steps.push(this.createStep(index++, cat, subMeal));
-        }
-      }
-    }
-
     if (template.categories && template.categories.length > 0) {
-      // Direct categories (non-sub-meal menus)
       const sortedCats = [...template.categories].sort((a, b) => a.display_order - b.display_order);
       for (const cat of sortedCats) {
-        this.steps.push(this.createStep(index++, cat, null));
+        this.steps.push(this.createStep(index++, cat));
       }
     }
 
@@ -425,13 +389,10 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     this.populateExistingSelections();
   }
 
-  private createStep(index: number, cat: MenuCategory, subMeal: MenuSubMeal | null): WizardStep {
-    const subMealPrefix = subMeal ? `${subMeal.name} - ` : '';
+  private createStep(index: number, cat: MenuCategory): WizardStep {
     return {
       index,
-      title: `${subMealPrefix}${cat.name_hebrew}`,
-      subMealId: subMeal?.id ?? null,
-      subMealName: subMeal?.name ?? null,
+      title: cat.name_hebrew,
       categoryId: cat.id!,
       categoryName: cat.name,
       categoryNameHebrew: cat.name_hebrew,
@@ -452,10 +413,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
   private populateExistingSelections(): void {
     if (!this.event?.dishes) return;
     for (const dish of this.event.dishes) {
-      const step = this.steps.find(s =>
-        s.categoryId === dish.category_id &&
-        s.subMealId === (dish.sub_meal_id ?? null)
-      );
+      const step = this.steps.find(s => s.categoryId === dish.category_id);
       if (step) {
         step.selectedDishIds.add(dish.dish_id);
         if (dish.is_gift) this.giftDishIds.add(dish.dish_id);
@@ -492,7 +450,7 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
   private servingEventDish(dishId: number): ApiEventDish | undefined {
     const step = this.currentStep;
     return this.event?.dishes?.find(d => d.dish_id === dishId && (!step ||
-      (d.category_id === step.categoryId && (d.sub_meal_id ?? null) === step.subMealId)));
+      d.category_id === step.categoryId));
   }
 
   setServingMode(dishId: number, mode: 'personal' | 'central' | null, eventDishId?: number): void {
@@ -693,7 +651,6 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
     // Item 21: the server computes the units (guests ÷ serving size) and warns when serving size is missing.
     const payload: EventDishCreate = {
       dish_id: dish.dish_id,
-      sub_meal_id: step.subMealId ?? undefined,
       category_id: step.categoryId,
       is_upgrade: isUpgrade,
       extra_charge: isUpgrade ? (dish.extra_charge ?? 0) : undefined
@@ -783,11 +740,6 @@ export class EventDishWizardComponent implements OnInit, OnDestroy {
   }
 
   /** Check if this step index starts a new sub-meal group */
-  isSubMealBoundary(index: number): boolean {
-    if (index === 0) return !!this.steps[0]?.subMealName;
-    return this.steps[index]?.subMealId !== this.steps[index - 1]?.subMealId && !!this.steps[index]?.subMealName;
-  }
-
   /** Get summary dishes for a step (needs dishes to be loaded) */
   getSelectedDishNames(step: WizardStep): string[] {
     const allDishes = [...step.standardDishes, ...step.upgradeDishes];

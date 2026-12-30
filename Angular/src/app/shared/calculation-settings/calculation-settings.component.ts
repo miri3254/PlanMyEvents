@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Observable, Subject, map, takeUntil } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { MultiSelectModule } from 'primeng/multiselect';
@@ -8,7 +9,7 @@ import { SelectModule } from 'primeng/select';
 import { MessageService } from 'primeng/api';
 import {
   CalculationConfig, CalculationConfigResponse, CalculationProfile, CalculationUsage, FixedItemGroup, FixedItemRule, GarnishRule, MenuCalculationRow,
-  MenuLink, ProductCreate, RowAmounts, RoundingKey, RoundingMode, SweetDishRule,
+  MenuLink, ProductCreate, RowAmounts, RoundingKey, RoundingMode,
 } from '../../core/models/api.models';
 import { apiErrorMessage } from '../../core/utils/api-error.util';
 import { ApiCalculationSettingsService } from '../../services/api-calculation-settings.service';
@@ -16,14 +17,14 @@ import { ApiDishService } from '../../services/api-dish.service';
 import { ApiProductService } from '../../services/api-product.service';
 import { ApiToolService } from '../../services/api-tool.service';
 
-interface StockItem { id: number; name: string; unit: string; }
-export type CalculationTab = 'waiters' | 'portions' | 'drinks' | 'sweet' | 'garnish' | 'fixed' | 'rounding' | 'prices' | 'events' | 'stock' | 'waiter' | 'display';
+interface StockItem { id: number; name: string; unit: string; drinkType?: string | null; }
+export type CalculationTab = 'categories' | 'waiters' | 'portions' | 'drinks' | 'garnish' | 'fixed' | 'rounding' | 'prices' | 'events' | 'stock' | 'waiter' | 'display';
 /** The parts of the numbers in each tab: what "original numbers" restores, and what counts as a change in it. */
 const TAB_SECTIONS: Record<CalculationTab, (keyof CalculationConfig)[]> = {
+  categories: ['menu_rows', 'default_row'],
   waiters: ['tables', 'waiters'],
   portions: ['portions'],
-  drinks: ['menu_rows', 'default_row', 'drinks', 'rolls', 'tablecloths', 'crackers'],
-  sweet: ['sweet_dishes'],
+  drinks: ['drinks', 'rolls', 'tablecloths', 'crackers'],
   garnish: ['garnishes', 'meat'],
   fixed: ['fixed_items'],
   rounding: ['rounding'],
@@ -43,7 +44,7 @@ export const CALCULATION_TABS = Object.keys(TAB_SECTIONS) as CalculationTab[];
 @Component({
   selector: 'app-calculation-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, ButtonModule, MultiSelectModule, SelectModule],
+  imports: [CommonModule, FormsModule, RouterLink, ButtonModule, MultiSelectModule, SelectModule],
   templateUrl: './calculation-settings.component.html',
   styleUrls: ['./calculation-settings.component.scss'],
 })
@@ -63,25 +64,22 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   /** Everything a fixed item can be: 'p12' is product 12, 't5' is tool 5. */
   linkOptions: { label: string; items: { label: string; value: string }[] }[] = [];
   creating = false;
-  /** The menus of the system, and the calculation row of each ('' = not linked, the default row counts). */
+  /** The menus of the system, and the category of each. */
   menus: MenuLink[] = [];
-  private savedLinks: Record<number, string> = {};
   usage: CalculationUsage | null = null;
   usageFailed = false;
-  /** Dishes that are in no row of the sweet table yet, so a dish can never be in two rows. */
-  freeDishes: { id: number; name: string }[] = [];
-  private dishNames = new Map<number, string>();
   /** Fixed items whose extra details are shown. */
   readonly open = new Set<FixedItemRule>();
 
   readonly profiles: { key: CalculationProfile; label: string }[] = [
-    { key: 'regular', label: 'אירוע רגיל' }, { key: 'sweet', label: 'שולחן מתוק' },
-    { key: 'shabbat', label: 'שבת' }, { key: 'shabbat_split', label: 'שבת מפוצלת' },
+    { key: 'regular', label: 'אירוע רגיל' }, { key: 'shabbat', label: 'שבת' },
+    { key: 'sweet', label: 'שולחן מתוק' }, { key: 'tray', label: 'מגשים' },
   ];
-  readonly rowFields: { label: string; hint: string; values: (config: CalculationConfig) => RowAmounts }[] = [
+  readonly rowFields: { label: string; hint: string; cloths?: boolean; values: (config: CalculationConfig) => RowAmounts }[] = [
     { label: 'לחמניות', hint: 'לחמניות לכל סועד. למשל 1.5', values: c => c.rolls.per_portion },
-    { label: 'מפות', hint: 'סועדים למפה אחת. 0 = בלי מפות', values: c => c.tablecloths.portions_per_cloth },
-    { label: 'להכפיל את המפות', hint: 'פי כמה. 1 = בלי הכפלה, 2 = שתי סעודות', values: c => c.tablecloths.multipliers },
+    { label: 'להכפיל את הלחמניות', hint: 'פי כמה. למשל 1.5 לסועד, פי 2: ל־100 סועדים 300', values: c => c.rolls.multipliers },
+    { label: 'מפות', hint: 'סועדים למפה אחת. 0 = בלי מפות', cloths: true, values: c => c.tablecloths.portions_per_cloth },
+    { label: 'להכפיל את המפות', hint: 'פי כמה. 1 = בלי הכפלה', cloths: true, values: c => c.tablecloths.multipliers },
     { label: 'מציות', hint: 'סועדים לחבילה אחת. 0 = בלי מציות', values: c => c.crackers.portions_per_pack },
   ];
   readonly breads: { label: string; rule: (config: CalculationConfig) => { product_id: number | null } }[] = [
@@ -109,9 +107,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     { key: 'event', label: 'אירוע' }, { key: 'table', label: 'שולחנות' }, { key: 'waiter', label: 'מלצרים' },
     { key: 'guest', label: 'סועדים' }, { key: 'beyond_setting', label: 'סועדים מעבר לערוכים' },
   ];
-  readonly menuKinds = [
-    { key: 'regular', label: 'רגיל' }, { key: 'sweet', label: 'שולחן מתוק' }, { key: 'shabbat', label: 'שבת' }, { key: 'tray', label: 'מגשים' },
-  ];
   private readonly allUnits = ['יחידות', 'חבילה', 'אריזה', 'קופסה', 'שקית', 'בקבוק', 'שרוול', 'גרם', 'ק"ג', 'מ"ל', 'ליטר'];
   readonly units = ['יחידות', 'חבילה', 'גליל', 'גרם', 'ק"ג', 'מ"ל', 'ליטר'];
   private readonly destroy$ = new Subject<void>();
@@ -131,7 +126,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     // limit 200 = all of them: the services follow the pages.
     const lists: [string, Observable<unknown>][] = [
       ['המוצרים', this.productService.getProducts({ limit: 200 } as any).pipe(map(page =>
-        this.products = byName(page.items.map(({ id, name, unit }) => ({ id, name, unit: unit || 'יחידות' })))))],
+        this.products = byName(page.items.map(({ id, name, unit, drink_type }) => ({ id, name, unit: unit || 'יחידות', drinkType: drink_type })))))],
       ['הכלים', this.toolService.getAllTools().pipe(map(rows => this.tools = byName(rows.map(({ id, name }) => ({ id, name, unit: 'יחידות' })))))],
       ['המנות', this.dishService.getDishes({ limit: 200 } as any).pipe(map(page => this.dishes = byName(page.items.map(({ id, name }) => ({ id, name })))))],
     ];
@@ -146,18 +141,10 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
       next: usage => {
         this.usage = usage;
         this.usageFailed = false;
-        this.dishNames = new Map(usage.dishes.map(dish => [dish.id, dish.name]));
-        this.sortDishes();
         this.cdr.markForCheck();
       },
       error: () => { this.usageFailed = true; this.cdr.markForCheck(); },
     });
-  }
-
-  private sortDishes(): void {
-    if (!this.config || !this.usage) return;
-    const taken = new Set(this.config.sweet_dishes.flatMap(row => row.dish_ids));
-    this.freeDishes = this.usage.dishes.filter(dish => !taken.has(dish.id));
   }
 
   private refreshLinkOptions(): void {
@@ -180,7 +167,6 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     this.defaults = response.defaults;
     this.saved = JSON.stringify(response.config);
     this.menus = response.menus.map(menu => ({ ...menu }));
-    this.savedLinks = Object.fromEntries(response.menus.map(menu => [menu.id, menu.row]));
     this.open.clear();
     this.changed();
     this.cdr.markForCheck();
@@ -191,11 +177,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     const saved = JSON.parse(this.saved) as CalculationConfig;
     const tabs = CALCULATION_TABS.filter(tab => TAB_SECTIONS[tab].some(section =>
       JSON.stringify(saved[section]) !== JSON.stringify(this.config![section])));
-    if (Object.keys(this.changedLinks()).length) {
-      for (const tab of ['waiters', 'drinks'] as CalculationTab[]) if (!tabs.includes(tab)) tabs.push(tab);
-    }
     this.dirty = tabs.length > 0;
-    this.sortDishes();
     this.unsaved.emit(tabs);
   }
 
@@ -231,104 +213,53 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     this.changed();
   }
 
-  // ── calculation rows and their menus ──
+  // ── categories and their menus ──
   menusOf(row: MenuCalculationRow): MenuLink[] {
     return this.menus.filter(menu => menu.row === row.key);
   }
 
-  menusOutside(row: MenuCalculationRow): MenuLink[] {
-    return this.menus.filter(menu => menu.row !== row.key);
+  /** Why a category cannot be deleted now, or ''. */
+  keepReason(row: MenuCalculationRow): string {
+    if (row.key === this.config!.default_row) return 'זו הקטגוריה של תפריט חדש. כדי למחוק צריך לבחור קודם קטגוריה אחרת לתפריט חדש';
+    return this.menusOf(row).length ? 'כדי למחוק צריך להעביר קודם את התפריטים לקטגוריה אחרת, במסך התפריטים' : '';
   }
 
-  placeOf(menu: MenuLink): string {
-    const row = this.config!.menu_rows.find(item => item.key === menu.row);
-    return row ? ` (עכשיו ב"${row.name}")` : '';
+  menuNames(row: MenuCalculationRow): string {
+    return this.menusOf(row).map(menu => menu.name).join(', ') || 'אין עדיין תפריטים';
   }
 
-  emptyNote(row: MenuCalculationRow): string {
-    const from = this.config!.menu_rows.find(item => item.split_to === row.key);
-    return from ? `לסעודת בוקר מפוצלת באירוע של "${from.name}"` : 'עוד לא נבחרו תפריטים';
+  fieldsOf(row: MenuCalculationRow) {
+    return row.kind === 'tray' ? this.rowFields.filter(field => !field.cloths) : this.rowFields;
   }
 
-  get unlinkedMenus(): string {
-    return this.menus.filter(menu => !menu.row).map(menu => menu.name).join(', ');
-  }
-
-  get defaultRowName(): string {
-    return this.config!.menu_rows.find(row => row.key === this.config!.default_row)?.name || '';
-  }
-
-  link(menu: MenuLink, row: string): void {
-    menu.row = row;
-    this.changed();
-  }
-
-  pick(picker: HTMLSelectElement, row: MenuCalculationRow): void {
-    const menu = this.menus.find(item => String(item.id) === picker.value);
-    picker.value = '';
-    if (menu) this.link(menu, row.key);
-  }
-
-  /** The tables that hold one entry for every calculation row. */
+  /** The tables that hold one entry for every category. */
   private rowTables(config: CalculationConfig): Record<string, any>[] {
     return [config.waiters, config.drinks.multipliers, config.tablecloths.portions_per_cloth, config.tablecloths.multipliers,
-      config.rolls.per_portion, config.crackers.portions_per_pack, ...config.drinks.items.map(item => item.portions_per_bottle)];
+      config.rolls.per_portion, config.rolls.multipliers, config.crackers.portions_per_pack, ...config.drinks.items.map(item => item.portions_per_bottle)];
   }
 
-  /** A new row starts with the numbers of the default row; nothing changes until a menu is linked to it. */
+  /** A new category starts with the numbers of the default one; nothing changes until a menu moves to it. */
   addMenuRow(): void {
     const c = this.config!;
     const key = `row_${Date.now().toString(36)}_${c.menu_rows.length}`;
     const source = c.menu_rows.find(row => row.key === c.default_row)!;
-    c.menu_rows.push({ key, name: '', kind: source.kind, split_to: source.split_to });
+    c.menu_rows.push({ key, name: '', kind: source.kind });
     for (const table of this.rowTables(c)) table[key] = JSON.parse(JSON.stringify(table[source.key]));
+    for (const item of c.fixed_items) if (item.menus.includes(source.key)) item.menus = [...item.menus, key];
     this.changed();
   }
 
-  /** The menus of a deleted row go back to the default row. */
+  /** Only an empty category can be deleted, so a menu never loses its quantities by mistake. */
   removeMenuRow(row: MenuCalculationRow): void {
     const c = this.config!;
-    if (row.key === c.default_row) return;
+    if (this.keepReason(row)) return;
     c.menu_rows = c.menu_rows.filter(item => item !== row);
     for (const table of this.rowTables(c)) delete table[row.key];
-    for (const other of c.menu_rows) if (other.split_to === row.key) other.split_to = '';
-    for (const menu of this.menusOf(row)) menu.row = '';
+    for (const item of c.fixed_items) {
+      const left = item.menus.filter(key => key !== row.key);
+      if (left.length) item.menus = left; // empty would mean every category
+    }
     this.changed();
-  }
-
-  kindChanged(row: MenuCalculationRow): void {
-    if (row.kind !== 'shabbat') row.split_to = '';
-    this.changed();
-  }
-
-  private changedLinks(): Record<number, string> {
-    return Object.fromEntries(this.menus.filter(menu => menu.row !== this.savedLinks[menu.id]).map(menu => [menu.id, menu.row]));
-  }
-
-  addSweetDish(): void {
-    this.config!.sweet_dishes.push({ key: '', name: '', dish_ids: [], portions_per_unit: 0 });
-    this.changed();
-  }
-
-  dishName(id: number): string {
-    return this.dishNames.get(id) ?? '';
-  }
-
-  addDishTo(row: SweetDishRule, dishId: number | null): void {
-    if (dishId == null || row.dish_ids.includes(dishId)) return;
-    row.dish_ids = [...row.dish_ids, dishId];
-    this.changed();
-  }
-
-  removeDishFrom(row: SweetDishRule, dishId: number): void {
-    row.dish_ids = row.dish_ids.filter(id => id !== dishId);
-    this.changed();
-  }
-
-  /** The menus whose own amount wins over this row, with the dishes it is about; empty when there are none. */
-  menuAmounts(row: SweetDishRule): string {
-    return (this.usage?.menu_amounts ?? []).filter(item => row.dish_ids.includes(item.dish_id))
-      .map(item => `${this.dishName(item.dish_id)} (${item.menus.join(', ')})`).join(', ');
   }
 
   meatDishes(key: string): string {
@@ -338,6 +269,11 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   addGarnish(): void {
     this.config!.garnishes.push({ key: '', name: '', factor: 0, divisor: 8, unit: 'גרם', group: 'תוספות ורטבים', audience_fraction: 1, product_id: null });
     this.changed();
+  }
+
+  dishNames(item: FixedItemRule): string {
+    const names = this.dishes.filter(dish => item.dish_ids.includes(dish.id)).map(dish => dish.name);
+    return names.length > 4 ? `${names.slice(0, 4).join(', ')} ועוד ${names.length - 4}` : names.join(', ');
   }
 
   // ── fixed items ──
@@ -351,7 +287,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
 
   addFixed(group: FixedItemGroup): void {
     this.config!.fixed_items.push({ key: '', group, name: '', quantity: 1, unit: 'יחידות', basis: group === 'waiter_each' ? 'waiter' : 'event',
-      per: 1, menus: [], menu_ids: [], dish_ids: [], keywords: '', kosher: [], product_id: null, tool_id: null, notes: '' });
+      per: 1, menus: [], menu_ids: [], dish_ids: [], with_dishes: false, kosher: [], product_id: null, tool_id: null, notes: '' });
     this.changed();
   }
 
@@ -359,6 +295,12 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
     this.config!.fixed_items = this.config!.fixed_items.filter(row => row !== item);
     this.open.delete(item);
     this.changed();
+  }
+
+  /** A drink without a choice here takes the product whose card says it is this drink. */
+  noDrinkProduct(key: string): string {
+    const product = this.products.find(row => key && row.drinkType === key);
+    return product ? `לפי כרטיס המוצר: ${product.name}` : 'עוד לא נבחר מוצר';
   }
 
   // ── links to the stock ──
@@ -460,11 +402,11 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
 
   /** An empty list means every menu, also one that is added in the future. */
   setMenu(item: FixedItemRule, key: string, on: boolean): void {
-    const all = this.menuKinds.map(menu => menu.key);
+    const all = this.config!.menu_rows.map(row => row.key);
     const chosen = new Set(item.menus.length ? item.menus : all);
     if (on) chosen.add(key); else chosen.delete(key);
     if (!chosen.size) {
-      this.messages.add({ severity: 'warn', summary: 'צריך לפחות סוג תפריט אחד', detail: 'כדי שהפריט לא ייצא בכלל, אפשר למחוק אותו.' });
+      this.messages.add({ severity: 'warn', summary: 'צריך לפחות קטגוריה אחת', detail: 'כדי שהפריט לא ייצא בכלל, אפשר למחוק אותו.' });
       item.menus = [...item.menus];
       return;
     }
@@ -495,9 +437,9 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
   /** The first field that was left empty, or null. */
   private missing(): string | null {
     const c = this.config!;
-    const named = [...c.menu_rows, ...c.drinks.items, ...c.sweet_dishes, ...c.garnishes, ...c.meat, ...c.fixed_items];
+    const named = [...c.menu_rows, ...c.drinks.items, ...c.garnishes, ...c.meat, ...c.fixed_items];
     if (c.fixed_items.some(row => !row.name.trim())) return 'יש פריט קבוע שלא נבחר לו מוצר או כלי';
-    if (named.some(row => !row.name.trim())) return 'יש שורה בלי שם';
+    if (named.some(row => !row.name.trim())) return 'יש קטגוריה או שורה בלי שם';
     const empty = (value: unknown): boolean => value !== null && typeof value === 'object'
       ? Object.entries(value as object).some(([key, inner]) => !['product_id', 'tool_id'].includes(key) && empty(inner)) : value === null;
     return empty(c) ? 'יש מספר שנשאר ריק' : null;
@@ -515,7 +457,7 @@ export class CalculationSettingsComponent implements OnInit, OnDestroy {
       return;
     }
     this.saving = true;
-    this.api.save(this.config, this.changedLinks()).pipe(takeUntil(this.destroy$)).subscribe({
+    this.api.save(this.config).pipe(takeUntil(this.destroy$)).subscribe({
       next: response => {
         this.saving = false;
         this.apply(response);

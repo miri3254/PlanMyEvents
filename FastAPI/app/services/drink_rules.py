@@ -1,4 +1,4 @@
-"""Drinks by the workbook sheet "חישוב שתיה" (C6:G9): one bottle for every X portions, times the menu's
+"""Drinks by the workbook sheet "חישוב שתיה" (C6:G8): one bottle for every X portions, times the menu's
 multiplier. The numbers and the drinks are edited in Settings (calculation_config.py).
 
 The historical key orange_flavored stays for saved events; it means one pooled juice product.
@@ -6,7 +6,7 @@ The historical key orange_flavored stays for saved events; it means one pooled j
 from app.services.calculation_config import DEFAULTS, number, text
 
 _SHEET_COLUMNS = {"pepsi": "C", "pepsi_max": "D", "orange_flavored": "E", "water": "F", "soda": "G"}
-_SHEET_ROWS = {"regular": 6, "sweet": 7, "shabbat": 8, "shabbat_split": 9}
+_SHEET_ROWS = {"regular": 6, "sweet": 7, "shabbat": 8}
 
 DRINK_TYPES = {item["key"]: {"name": item["name"], "round": item["round"]} for item in DEFAULTS["drinks"]["items"]}
 

@@ -17,6 +17,8 @@ from app.services.event_calculation_service import EventCalculationService
 from app.services.workbook_rules import calculate_preset, presets, clearing_fee
 from app.services.table_setting_service import TableSettingService
 from app.services.workbook_tool_import import prepare_workbook_tools
+from app.models.calculation_config import CalculationConfig
+from app.services.calculation_config import CalculationConfigService
 
 @pytest.fixture
 def data():
@@ -109,6 +111,11 @@ def test_stock_normalization_and_unknown_unit(data):
 def test_crackers_sweet_only_and_ceil(data):
     db, menu, dish, event = data
     prepare_workbook_tools(db)
+    packs = db.query(Product).filter_by(name='מציות').one()
+    config = CalculationConfigService(db).get()
+    config['crackers']['product_id'] = packs.id
+    db.add(CalculationConfig(payload=config))
+    db.commit()
     svc = EventCalculationService(db)
     assert svc._calculate_crackers(event, []) == []
     menu.tablecloth_profile = 'sweet'

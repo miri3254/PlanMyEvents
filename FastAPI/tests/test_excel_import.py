@@ -79,7 +79,7 @@ def test_every_template_starts_with_an_example_that_is_never_saved(client, group
     assert workbook.sheetnames == [s.title for s in expected] + ["הסבר", "ערכים"]
     for sheet in expected:
         worksheet = workbook[sheet.title]
-        assert [c.value for c in worksheet[1]] == [c.title for c in sheet.columns]
+        assert [c.value for c in worksheet[1]] == [c.title for c in sheet.columns if not c.legacy]
         assert worksheet["A2"].value.startswith("דוגמה: ")
     result = send(client, answer.content, group)
     assert not result["errors"] and not result["applied"]

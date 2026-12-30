@@ -14,8 +14,10 @@ export interface MenuTemplate {
   disposable_setting_id?: number | null;  // TableSettingKind.id; null = the default set
   real_setting_id?: number | null;
   tray_setting_id?: number | null;
-  tablecloth_profile?: string;   // key of a calculation row in Settings; '' = not linked, the default row counts
-  calculation_kind?: 'regular' | 'sweet' | 'shabbat' | 'shabbat_split';  // the kind of that row
+  tablecloth_profile?: string;   // the key of its category in Settings
+  calculation_kind?: 'regular' | 'sweet' | 'shabbat' | 'tray';  // the kind of that category
+  category_key?: string;
+  category_name?: string;
   id?: number;
   name: string;
   description?: string;
@@ -37,8 +39,6 @@ export interface MenuSubMeal {
   template_id?: number;
   name: string;                    // "ליל שבת", "סעודת שבת בוקר"
   display_order: number;
-  is_splittable: boolean;          // האם תומך בפיצול בוקר
-  split_extra_charge?: number;     // תוספת מחיר אם יש פיצול
   categories?: MenuCategory[];
 }
 
@@ -69,7 +69,7 @@ export interface DishMenuMapping {
   is_upgrade: boolean;             // האם מנה פרימיום
   extra_charge?: number;           // תוספת מחיר לשדרוג
   units_per_guest?: number | null;  // כמות למנה הזו; ריק = לפי הקטגוריה
-  sweet_default?: { name: string; portions_per_unit: number } | null;  // בשולחן מתוק: הכמות מההגדרות כשלא נקבעה בתפריט
+  shares_with_id?: number | null;   // מתחלקת בכמות עם מנה אחרת בתפריט (המזהה של אותה שורה)
   tray_quantity?: number | null;    // מגש של המנה הזו; ריק = לפי הקטגוריה
   tray_price?: number | null;
   tray_cost?: number | null;
@@ -96,7 +96,7 @@ export interface MenuTemplateCreate {
   kosher_type?: string;  // בשרי/חלבי/פרווה
   setting_surcharge?: boolean | null;
   tray_tablecloths?: number | null;
-  tablecloth_profile?: string;  // key of a calculation row in Settings; '' = the default row
+  tablecloth_profile?: string;  // the key of its category in Settings
 }
 
 export interface MenuTemplateUpdate extends Partial<MenuTemplateCreate> {}
@@ -126,6 +126,7 @@ export interface DishMenuMappingCreate {
   is_upgrade?: boolean;
   extra_charge?: number;
   units_per_guest?: number | null;  // כמות למנה הזו; ריק = לפי הקטגוריה
+  shares_with_id?: number | null;   // מתחלקת בכמות עם מנה אחרת בתפריט (המזהה של אותה שורה)
   tray_quantity?: number | null;    // מגש של המנה הזו; ריק = לפי הקטגוריה
   tray_price?: number | null;
   tray_cost?: number | null;

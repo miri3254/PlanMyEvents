@@ -125,7 +125,6 @@ export interface EventCreate {
   address?: string | null;
   city?: string | null;
   is_real_dishes?: boolean;      // כלים אמיתיים (לא חד"פ)
-  is_morning_split?: boolean;    // פיצול בוקר (שבת)
   notes?: string;
   status?: EventStatus;
   owners?: EventOwnerCreate[];
@@ -222,8 +221,6 @@ export interface ApiEvent extends BaseEntity {
   address?: string;
   city?: string;
   is_real_dishes?: boolean;  // כלים אמיתיים
-  is_morning_split?: boolean;
-  split_extra_charge?: number;
   stock_deducted_at?: string | null;  // set while the event's stock is taken
   stock_difference?: EventStockDifference[];  // not empty: the event changed after its stock went down
   // Pricing fields
@@ -836,15 +833,14 @@ export interface CalculationRequirement {
 }
 
 /** Settings → חישובים. The server's defaults are the client's workbook. */
-export type CalculationProfile = 'regular' | 'sweet' | 'shabbat' | 'shabbat_split';
+export type CalculationProfile = 'regular' | 'sweet' | 'shabbat' | 'tray';
 /** One number for every calculation row, by the key of the row. */
 export type RowAmounts = Record<string, number | null>;
-/** A calculation row: the menus linked to it are counted by its numbers. split_to = the row of a split morning meal. */
-export interface MenuCalculationRow { key: string; name: string; kind: CalculationProfile; split_to: string; }
+/** A category of menus: the events on its menus are counted by its numbers. */
+export interface MenuCalculationRow { key: string; name: string; kind: CalculationProfile; }
 export interface MenuLink { id: number; name: string; row: string; is_tray_menu: boolean; }
 export interface WaiterRule { guests: number | null; disposable: number | null; real: number | null; }
 export interface DrinkRule { key: string; name: string; round: 'up' | 'down'; portions_per_bottle: RowAmounts; product_id: number | null; }
-export interface SweetDishRule { key: string; name: string; dish_ids: number[]; portions_per_unit: number | null; }
 export interface GarnishRule {
   key: string; name: string; factor: number | null; divisor: number | null; unit: string; group: string; audience_fraction: number | null;
   product_id?: number | null;
@@ -853,7 +849,7 @@ export type FixedItemGroup = 'extras' | 'spare' | 'waiter_event' | 'waiter_each'
 export interface FixedItemRule {
   key: string; group: FixedItemGroup; name: string; quantity: number | null; unit: string;
   basis: 'event' | 'table' | 'waiter' | 'guest' | 'beyond_setting'; per: number | null;
-  menus: string[]; menu_ids: number[]; dish_ids: number[]; keywords: string; kosher: string[];
+  menus: string[]; menu_ids: number[]; dish_ids: number[]; with_dishes: boolean; kosher: string[];
   product_id: number | null; tool_id: number | null; notes: string;
 }
 export interface MeatKind { key: string; name: string; portions_per_unit: number | null; unit: string; }
@@ -869,9 +865,8 @@ export interface CalculationConfig {
   waiters: Record<string, WaiterRule>;
   drinks: { items: DrinkRule[]; multipliers: RowAmounts };
   tablecloths: { portions_per_cloth: RowAmounts; multipliers: RowAmounts; spare_per: number | null };
-  rolls: { per_portion: RowAmounts; product_id: number | null };
+  rolls: { per_portion: RowAmounts; multipliers: RowAmounts; product_id: number | null };
   crackers: { portions_per_pack: RowAmounts; product_id: number | null };
-  sweet_dishes: SweetDishRule[];
   garnishes: GarnishRule[];
   meat: MeatKind[];
   rounding: Record<RoundingKey, RoundingMode>;
@@ -885,9 +880,6 @@ export interface CalculationConfig {
 }
 /** What the lists of Settings are connected to. */
 export interface CalculationUsage {
-  dishes: { id: number; name: string }[];
-  sweet_menu_dishes: number[];                                // dishes of the sweet table menus
-  menu_amounts: { dish_id: number; menus: string[] }[];       // menus that set their own amount, which wins over the list
   meat_dishes: Record<string, string[]>;                      // kind of meat -> names of the dishes that use it
 }
 export interface CalculationConfigResponse { config: CalculationConfig; defaults: CalculationConfig; menus: MenuLink[]; updated_drafts: number; }

@@ -190,7 +190,6 @@ class EventCreate(BaseModel):
     city: Optional[str] = Field(None, max_length=100)
     guest_count: int = Field(default=1, ge=1)
     is_real_dishes: bool = False  # כלים אמיתיים (לא חד"פ)
-    is_morning_split: bool = False
     notes: Optional[str] = None
     owners: Optional[List[EventOwnerCreate]] = None
     venue_name: Optional[str] = Field(None, max_length=255)
@@ -246,7 +245,6 @@ class EventUpdate(BaseModel):
     city: Optional[str] = None
     guest_count: Optional[int] = Field(None, ge=1)
     is_real_dishes: Optional[bool] = None  # כלים אמיתיים
-    is_morning_split: Optional[bool] = None
     notes: Optional[str] = None
     final_price: Optional[float] = Field(None, ge=0)  # מחיר סופי (ניתן לעריכה)
     owners: Optional[List[EventOwnerCreate]] = None
@@ -298,10 +296,6 @@ class EventPriceUpdate(BaseModel):
     final_price: float = Field(..., ge=0, description="מחיר סופי לאירוע")
 
 
-class MorningSplitUpdate(BaseModel):
-    is_morning_split: bool
-
-
 class EventMealCreate(BaseModel):
     """Another meal of an existing event: its own menu, guests, date and time (user 2026-12-09)."""
     menu_type: str
@@ -348,8 +342,6 @@ class EventResponse(BaseModel):
     city: Optional[str] = None
     guest_count: int = 1
     is_real_dishes: bool = False  # כלים אמיתיים
-    is_morning_split: bool = False
-    split_extra_charge: Optional[float] = None
     stock_deducted_at: Optional[datetime] = None  # set while the event's stock is taken
     # Needed now minus already taken, when the event changed after its stock went down; empty = up to date.
     stock_difference: List[EventStockDifference] = []
