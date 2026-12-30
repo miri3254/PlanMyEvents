@@ -43,6 +43,7 @@
                   tooltipPosition="bottom">
               </p-button>
               <app-excel-import group="tools" title="כלים" (imported)="loadTools()"></app-excel-import>
+              <app-delete-all kind="tools" title="הכלים" (deleted)="loadTools()"></app-delete-all>
           </ng-container>
           <ng-template #stockCountActions>
               <p-button
@@ -71,6 +72,8 @@
         </div>
         <div class="header-actions" *ngIf="activeTab !== 'inventory'">
           <app-excel-import group="table_settings" title="סטים של עריכה והגשה" (imported)="reloadTab()"></app-excel-import>
+          <app-delete-all *ngIf="activeTab === 'templates'" kind="serving_templates" title="ערכות ההגשה" (deleted)="reloadTab()"></app-delete-all>
+          <app-delete-all *ngIf="activeTab === 'table-setting'" kind="table_settings" title="הסטים לסועד" (deleted)="reloadTab()"></app-delete-all>
         </div>
       </div>
     </div>

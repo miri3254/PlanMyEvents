@@ -34,6 +34,7 @@ from app.routers.serving_templates import router as serving_templates_router
 from app.routers.table_settings import router as table_settings_router
 from app.routers.app_settings import router as app_settings_router
 from app.routers.excel import router as excel_router
+from app.routers.delete_all import router as delete_all_router
 from app.services.backup_service import daily_backup
 from app.services.unit_conversion_service import UnitConversionService
 from app.utils.errors import (
@@ -128,6 +129,7 @@ app.include_router(serving_templates_router, prefix=API_PREFIX)
 app.include_router(table_settings_router, prefix=API_PREFIX)
 app.include_router(app_settings_router, prefix=API_PREFIX)
 app.include_router(excel_router, prefix=API_PREFIX)
+app.include_router(delete_all_router, prefix=API_PREFIX)
 
 
 @app.get("/")

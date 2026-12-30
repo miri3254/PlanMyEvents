@@ -1,6 +1,7 @@
 import { MeatKind, WorkbookPreset } from '../../core/models/api.models';
 import { Component, OnInit, OnDestroy, ViewChild, inject } from '@angular/core';
 import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
+import { DeleteAllComponent } from '../../shared/delete-all/delete-all.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -50,7 +51,7 @@ type EditedRule = DishCalculationRule & { params: Record<string, any>; _saving?:
   selector: 'app-dishes',
   standalone: true,
   imports: [
-    ExcelImportComponent,
+    ExcelImportComponent, DeleteAllComponent,
     TableSettingRowsComponent,
     CommonModule,
     FormsModule,

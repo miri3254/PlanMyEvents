@@ -1,5 +1,6 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
+import { DeleteAllComponent } from '../../shared/delete-all/delete-all.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, EMPTY, forkJoin, of } from 'rxjs';
@@ -42,7 +43,7 @@ import { TextareaModule } from 'primeng/textarea';
   selector: 'app-tools',
   standalone: true,
   imports: [
-    ExcelImportComponent,
+    ExcelImportComponent, DeleteAllComponent,
     CommonModule,
     FormsModule,
     ButtonModule,

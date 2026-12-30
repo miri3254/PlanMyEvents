@@ -1,5 +1,6 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { ExcelImportComponent } from '../../shared/excel-import/excel-import.component';
+import { DeleteAllComponent } from '../../shared/delete-all/delete-all.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ExcelExportService } from '../../services/excel-export.service';
@@ -38,7 +39,7 @@ const FALLBACK_PRODUCT_CATEGORIES: string[] = [...PRODUCT_CATEGORIES];
   selector: 'app-products',
   standalone: true,
   imports: [
-    ExcelImportComponent,
+    ExcelImportComponent, DeleteAllComponent,
     CommonModule,
     FormsModule,
     ButtonModule,
