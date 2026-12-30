@@ -10,20 +10,20 @@ import { ApiProductService } from '../../services/api-product.service';
 import { CalculationConfig } from '../../core/models/api.models';
 
 describe('CalculationSettingsComponent', () => {
-  const amounts = (value: number) => ({ regular: value, sweet: value, shabbat: value, shabbat_split: value });
+  const amounts = (value: number) => ({ regular: value, sweet: value, shabbat: value, tray: value });
   const waiters = (guests: number) => ({ guests, disposable: 2, real: 3 });
-  const menus = () => [{ id: 1, name: 'חתונה', row: '', is_tray_menu: false }, { id: 2, name: 'שבת חתן', row: 'shabbat', is_tray_menu: false }];
+  const menus = () => [{ id: 1, name: 'חתונה', row: 'regular', is_tray_menu: false }, { id: 2, name: 'שבת חתן', row: 'shabbat', is_tray_menu: false }];
   const config = (): CalculationConfig => ({
     menu_rows: [
-      { key: 'regular', name: 'רגיל', kind: 'regular', split_to: '' }, { key: 'sweet', name: 'מתוק', kind: 'sweet', split_to: '' },
-      { key: 'shabbat', name: 'שבת', kind: 'shabbat', split_to: 'shabbat_split' }, { key: 'shabbat_split', name: 'מפוצלת', kind: 'shabbat_split', split_to: '' }],
+      { key: 'regular', name: 'רגיל', kind: 'regular' }, { key: 'sweet', name: 'מתוק', kind: 'sweet' },
+      { key: 'shabbat', name: 'שבת', kind: 'shabbat' }, { key: 'tray', name: 'מגשים', kind: 'tray' }],
     default_row: 'regular',
     tables: { guests_per_table: 8, sweet_share: 0.5 },
     portions: { sweet: 3, tray: 3 },
-    waiters: { regular: waiters(50), sweet: waiters(50), shabbat: waiters(70), shabbat_split: waiters(70) },
+    waiters: { regular: waiters(50), sweet: waiters(50), shabbat: waiters(70), tray: waiters(50) },
     drinks: { items: [], multipliers: amounts(1) },
     tablecloths: { portions_per_cloth: amounts(8), multipliers: amounts(1), spare_per: 0 },
-    rolls: { per_portion: amounts(1), product_id: null },
+    rolls: { per_portion: amounts(1), multipliers: amounts(1), product_id: null },
     crackers: { portions_per_pack: amounts(0), product_id: null },
     garnishes: [],
     meat: [{ key: 'roulade', name: 'רולדה', portions_per_unit: 8, unit: 'ק"ג' }],
@@ -34,7 +34,7 @@ describe('CalculationSettingsComponent', () => {
     setting_prices: { tray: { price: 35, per: 12 }, regular: { price: 0, per: 1 }, sweet_full_table: 0 },
     shopping: { reserve_percent: 0 }, events: { guest_change_days: 7 },
     fixed_items: [{ key: 'gloves', group: 'extras', name: 'כפפות', quantity: 1, unit: 'חבילה', basis: 'event', per: 1,
-      menus: [], menu_ids: [], dish_ids: [], keywords: '', kosher: [], product_id: null, tool_id: null, notes: '' }],
+      menus: [], menu_ids: [], dish_ids: [], with_dishes: false, kosher: [], product_id: null, tool_id: null, notes: '' }],
   });
   let api: jasmine.SpyObj<ApiCalculationSettingsService>;
   let component: CalculationSettingsComponent;
@@ -155,19 +155,19 @@ describe('CalculationSettingsComponent', () => {
     expect(component.dirty).toBeTrue();
   });
 
-  it('links a menu to a row and sends only the links that changed', () => {
+  it('moves a menu to a category and sends only the links that changed', () => {
     const [wedding, shabbat] = component.menus;
     component.link(wedding, 'sweet');
     expect(component.dirty).toBeTrue();
     expect(component.menusOf(component.config!.menu_rows[1])).toEqual([wedding]);
     component.save();
     expect(api.save.calls.mostRecent().args[1]).toEqual({ 1: 'sweet' });
-    component.link(shabbat, '');
+    component.link(shabbat, 'sweet');
     component.link(shabbat, 'shabbat');
     expect(component.dirty).toBeFalse();
   });
 
-  it('a new row starts with the numbers of the default row, and a deleted one frees its menus', () => {
+  it('a new category starts with the numbers of the default one, and only an empty one can be deleted', () => {
     component.addMenuRow();
     const c = component.config!;
     const row = c.menu_rows[4];
@@ -178,12 +178,13 @@ describe('CalculationSettingsComponent', () => {
     expect(api.save).not.toHaveBeenCalled(); // no name yet
     component.link(component.menus[0], row.key);
     component.removeMenuRow(row);
-    expect(component.menus[0].row).toBe('');
+    expect(c.menu_rows).toContain(row); // it still has a menu
+    component.link(component.menus[0], 'regular');
+    component.removeMenuRow(row);
     expect(component.dirty).toBeFalse();
     component.removeMenuRow(c.menu_rows[0]);
     expect(c.menu_rows.length).toBe(4); // the default row stays
-    component.removeMenuRow(c.menu_rows[3]);
-    expect(c.menu_rows[2].split_to).toBe('');
+    expect(component.fieldsOf(c.menu_rows[3]).some(field => field.cloths)).toBeFalse(); // trays have their own number
   });
 
   it('the original numbers keep the rows, their menus and the linked products', () => {
@@ -196,6 +197,6 @@ describe('CalculationSettingsComponent', () => {
     component.tab = 'drinks';
     component.restoreDefaults();
     expect(component.config!.menu_rows).toContain(row);
-    expect(component.config!.rolls).toEqual({ per_portion: { ...amounts(1), [row.key]: 1 }, product_id: 5 });
+    expect(component.config!.rolls).toEqual({ per_portion: { ...amounts(1), [row.key]: 1 }, multipliers: { ...amounts(1), [row.key]: 1 }, product_id: 5 });
   });
 });

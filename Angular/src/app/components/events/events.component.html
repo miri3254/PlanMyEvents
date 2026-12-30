@@ -654,9 +654,12 @@
               <input type="checkbox" [(ngModel)]="settings.rolls_enabled"> לכלול לחמניות באירוע
             </label>
             <div class="calculation-subsettings" *ngIf="settings.rolls_enabled !== false">
-              <strong>חלוקת לחמניות (סה״כ 100%)</strong>
+              <strong>סוגי הלחמניות</strong>
               <div class="roll-split-summary">
-                סה״כ לחמניות: {{ getRollTotal() | number:'1.0-0' }} · יתרה: {{ getRollSplitRemaining() | number:'1.0-0' }}
+                לפי התפריט: {{ getRollTotal() | number:'1.0-0' }} לחמניות.
+                <ng-container *ngIf="settings.roll_splits?.length">נבחרו {{ getRollPercentTotal() }}%, שהם {{ getRollSplitQuantityTotal() | number:'1.0-0' }} לחמניות.
+                  <strong class="roll-short" *ngIf="getRollPercentTotal() < 100">חסרים אחוזים עד 100%.</strong></ng-container>
+                <small>אפשר גם יותר מ־100%. למשל 50%, 50% ועוד 20%.</small>
               </div>
               <div class="roll-split-row" *ngFor="let split of settings.roll_splits; let i = index">
                 <select
@@ -684,7 +687,7 @@
                   <input type="number" min="0" step="1" [(ngModel)]="split.quantity" (ngModelChange)="onRollSplitQuantityChange(split)">
                 </label>
                 <label>%
-                  <input type="number" min="0" max="100" step="0.01" [(ngModel)]="split.percent" (ngModelChange)="onRollSplitPercentChange(split)">
+                  <input type="number" min="0" max="1000" step="0.01" [(ngModel)]="split.percent" (ngModelChange)="onRollSplitPercentChange(split)">
                 </label>
                 <button type="button" (click)="removeRollSplit(i)">הסר</button>
               </div>
@@ -850,9 +853,9 @@
                 </div>
 
                 <div class="field" [class.invalid]="fieldInvalid('category')">
-                  <label>קטגוריית אירוע * <app-field-hints [hints]="formHints['category']"></app-field-hints></label>
+                  <label>סוג השמחה * <app-field-hints [hints]="formHints['category']"></app-field-hints></label>
                   <p-select [options]="eventCategories" [(ngModel)]="eventForm.eventCategory"
-                    [loading]="loadingEventCategories" placeholder="בחרי קטגוריה" [showClear]="false"></p-select>
+                    [loading]="loadingEventCategories" placeholder="בחירת סוג השמחה" [showClear]="false"></p-select>
                 </div>
 
                 <div class="field">
@@ -904,11 +907,17 @@
             <div class="form-section">
               <h4><i class="pi pi-calculator"></i> תפריט, אורחים והושבה <small class="section-sub">משפיעים על המחיר ועל כל הכמויות</small></h4>
               <div class="form-grid form-grid-balanced form-grid-menu">
+                <div class="field" [class.invalid]="fieldInvalid('menu') && !eventMenuCategory">
+                  <label>קטגוריית התפריט *</label>
+                  <p-select [options]="menuCategoryOptions" optionLabel="label" optionValue="value" [ngModel]="eventMenuCategory"
+                    (ngModelChange)="onMenuCategoryChange($event)" [loading]="loadingMenuTemplates" placeholder="שבת, שולחן מתוק..." ariaLabel="קטגוריית התפריט"></p-select>
+                </div>
+
                 <div class="field field-wide" [class.invalid]="fieldInvalid('menu')">
                   <label>תפריט * <app-field-hints [hints]="menuHints"></app-field-hints></label>
                   <p-select [options]="menuTemplateSelectItems" optionLabel="label" optionValue="value"
                     [(ngModel)]="eventForm.menuType" (ngModelChange)="onMenuChange()"
-                    [loading]="loadingMenuTemplates" placeholder="בחרי תפריט" [showClear]="false">
+                    [loading]="loadingMenuTemplates" [placeholder]="eventMenuCategory ? 'בחירת תפריט' : 'קודם בוחרים קטגוריה'" [disabled]="!eventMenuCategory" [showClear]="false">
                     <ng-template pTemplate="item" let-item>
                       <div class="menu-template-option">
                         <div class="menu-template-name">{{ item.label }}</div>
@@ -1209,8 +1218,11 @@
 <p-dialog header="סעודה נוספת לאירוע" [(visible)]="mealDialogVisible" [modal]="true" [style]="{ width: '30rem' }" [draggable]="false" appendTo="body">
   <div class="meal-form" dir="rtl" *ngIf="selectedEvent">
     <p class="status-hint">הסעודה תקבל את פרטי האירוע "{{ selectedEvent.name }}": בעלי האירוע, מקום וסוג כלים. לכל סעודה מנות, כלים ומחיר משלה.</p>
+    <label>קטגוריית התפריט
+      <p-select [options]="menuCategoryOptions" optionLabel="label" optionValue="value" [ngModel]="mealForm.category" (ngModelChange)="onMealCategoryChange($event)"
+        placeholder="בחירת קטגוריה" appendTo="body" styleClass="w-full"></p-select></label>
     <label>תפריט
-      <p-select [options]="menuTemplateSelectItems" optionLabel="label" optionValue="value" [(ngModel)]="mealForm.menuType"
+      <p-select [options]="menuItemsOf(mealForm.category)" [disabled]="!mealForm.category" optionLabel="label" optionValue="value" [(ngModel)]="mealForm.menuType"
         [filter]="true" filterBy="label" placeholder="בחירת תפריט" appendTo="body" styleClass="w-full"></p-select></label>
     <div class="meal-form-row">
       <label>תאריך <input pInputText type="date" [(ngModel)]="mealForm.date"></label>

@@ -168,13 +168,11 @@ export interface Event {
   address?: string;
   city?: string;
   isRealDishes?: boolean;  // כלים אמיתיים (לא חד"פ)
-  isMorningSplit?: boolean;
   stockDeductedAt?: string | null;
   /** Not empty: the event changed after its stock went down. */
   stockDifference?: { name: string; amount: number; unit: string }[];
   /** The server's answer this event was mapped from, to see what another window changed. */
   source?: ApiEvent;
-  splitExtraCharge?: number;
   // Pricing fields
   basePricePerGuest?: number;
   realDishesExtraPerGuest?: number;  // תוספת כלים אמיתיים

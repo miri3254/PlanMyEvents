@@ -38,9 +38,9 @@ def _garnish(key, name, factor, divisor, unit, group, audience=1.0) -> dict:
             "audience_fraction": audience}
 
 
-def _fixed(key, group, name, quantity=1, unit="יחידות", basis="event", per=1, menus=(), keywords="", kosher=(), notes="") -> dict:
+def _fixed(key, group, name, quantity=1, unit="יחידות", basis="event", per=1, menus=(), with_dishes=False, kosher=(), notes="") -> dict:
     return {"key": key, "group": group, "name": name, "quantity": quantity, "unit": unit, "basis": basis, "per": per,
-            "menus": list(menus), "menu_ids": [], "dish_ids": [], "keywords": keywords, "kosher": list(kosher),
+            "menus": list(menus), "menu_ids": [], "dish_ids": [], "with_dishes": with_dishes, "kosher": list(kosher),
             "product_id": None, "tool_id": None, "notes": notes}
 
 
@@ -118,7 +118,7 @@ DEFAULTS: dict = {
         _fixed("salt_shakers", "extras", "מלחיות", 1, "יחידות", "table"),
         _fixed("salt", "extras", "מלח", 1, "חבילה"),
         _fixed("booklets", "extras", "ברכונים", 6, "יחידות", "table"),
-        *[_fixed(f"spare_{i}", "spare", f"{name} (פשוטים)", 1, "מכל סוג", menus=_SET_MENUS)
+        *[_fixed(f"spare_{i}", "spare", f"{name} (פשוטים)", 1, "חבילה", menus=_SET_MENUS)
           for i, name in enumerate(("צלחות", "מפיות", "מזלגות", "סכינים", "כוסות"), 1)],
         *[_fixed(f"sweet_guest_{i}", "spare", f"{name} (פשוטים) לכל מנה מעבר לעריכה", 1, "יחידות", "beyond_setting", menus=("sweet",))
           for i, name in enumerate(("צלחות", "מזלגות", "כוסות"), 1)],
@@ -126,13 +126,13 @@ DEFAULTS: dict = {
           for i, name in enumerate(("מפיות פשוטות", "מזלגות", "סכינים", "כפות"), 1)],
         *[_fixed(f"waiter_event_{i}", "waiter_event", name) for i, name in enumerate(
             ("פלטה", "כף שטוחה למלצר מטבח", "כף גדולה למלצר מטבח", "סכין", "מחתה עמוקה לאורז וכדומה", "מצקת לרוטב"), 1)],
-        _fixed("cholent_spoon", "waiter_event", "כף לצ'ולנט", keywords="צולנט, חמין"),
-        _fixed("soup_ladle", "waiter_event", "מצקת למרק", keywords="מרק"),
+        _fixed("cholent_spoon", "waiter_event", "כף לצ'ולנט", with_dishes=True),
+        _fixed("soup_ladle", "waiter_event", "מצקת למרק", with_dishes=True),
         _fixed("black_tray", "waiter_each", "מגש שחור למנה ראשונה ואיסוף", basis="waiter"),
         _fixed("tongs", "waiter_each", "מלקחיים", basis="waiter"),
-        # Only when a schnitzel or fish dish is actually served.
+        # with_dishes = goes out only with the dishes that are chosen for it in Settings.
         _fixed("steel_tray", "waiter_each", "מגש נירוסטה לחלוקת שניצל או דג", basis="waiter",
-               keywords="שניצל, דג, סלמון, סלומון, אמנון, מושט", kosher=("בשרי", "חלבי")),
+               with_dishes=True, kosher=("בשרי", "חלבי")),
     ],
 }
 

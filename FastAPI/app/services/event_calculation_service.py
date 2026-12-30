@@ -636,9 +636,6 @@ class EventCalculationService:
             if qty <= 0 and typed.get(f"drink:{key}") is None:
                 continue
             found = [p for p in products if p.id == info.get("product_id")] if info.get("product_id") else [p for p in products if p.drink_type == key]
-            # Compatibility for an existing unclassified, unambiguous pooled product.
-            if not found:
-                found = [p for p in products if not p.drink_type and p.name == info["name"]]
             product = found[0] if len(found) == 1 and found[0].unit == UnitType.UNIT else None
             if not product:
                 warnings.append(f"שתייה: ל{info['name']} עוד לא נבחר מוצר מהמלאי שנספר ביחידות, ולכן הכמות לא תרד מהמלאי. בוחרים אותו בהגדרות, בנושא 'שתייה, לחמניות ומפות'")
@@ -655,21 +652,21 @@ class EventCalculationService:
         profile = row["key"]
         raw, total, cell, formula = calculate_rolls(event.guest_count, profile, self.config(event))
         details = {'profile': profile, 'source_sheet': 'חישוב לחמניות', 'source_cell': cell,
-                   'rule_version': 'settings', 'menu_template_id': template.id if template else None}
+                   'rule_version': 'settings', 'menu_template_id': template.id if template else None, 'total': total}
 
         splits = settings.roll_splits if settings and settings.roll_splits else None
         if not splits:
-            trace.append({"type": "rolls", "formula": formula, "total": total, **details})
+            trace.append({"type": "rolls", "formula": formula, **details})
             product_id = self.config(event)["rolls"].get("product_id")
-            product = self._linked_product(product_id, UnitType.UNIT)
+            product = self._linked_product(product_id)  # one that is kept in packages is converted with the stock
             if product_id and not product:
-                warnings.append("לחמניות: המוצר שנבחר בהגדרות נמחק או לא נספר ביחידות, ולכן הכמות לא תרד מהמלאי")
+                warnings.append("לחמניות: המוצר שנבחר בהגדרות נמחק, ולכן הכמות לא תרד מהמלאי")
             req = self._product_req("rolls", product.name if product else "לחמניות", total, "יחידות", formula, float(raw), product.id if product else None)
             req.details = details
             return [req]
 
         allocations = self._allocate_by_percent(total, splits)
-        trace.append({"type": "rolls", "formula": formula, "total": total, "splits": splits, **details})
+        trace.append({"type": "rolls", "formula": formula, "splits": splits, **details})
         requirements: list[CalculationRequirement] = []
         for row, qty in allocations:
             if qty <= 0:
@@ -687,10 +684,10 @@ class EventCalculationService:
             requirements.append(req)
         return requirements
 
-    def _linked_product(self, product_id: int | None, unit: UnitType) -> Product | None:
-        """The product chosen in Settings, when it still exists and is counted in this unit."""
+    def _linked_product(self, product_id: int | None, unit: UnitType | None = None) -> Product | None:
+        """The product chosen in Settings, when it still exists (and is counted in this unit)."""
         product = self.db.get(Product, product_id) if product_id else None
-        return product if product and not product.is_deleted and product.unit == unit else None
+        return product if product and not product.is_deleted and unit in (None, product.unit) else None
 
     def _allocate_by_percent(self, total: int, rows: list[dict[str, Any]]) -> list[tuple[dict[str, Any], int]]:
         """Each kind gets its percent of the total. 100% is divided exactly; more than 100% (user 2026-12-30: 50 + 50 +
@@ -950,9 +947,7 @@ class EventCalculationService:
             return []
         raw = max(0, event.guest_count or 0) / portions
         product_id = self.config(event)["crackers"].get("product_id")
-        product = self.db.query(Product).filter(Product.name == 'מציות', Product.is_deleted == False).all()
-        linked = self._linked_product(product_id, UnitType.BUNDLE) if product_id else (
-            product[0] if len(product) == 1 and product[0].unit == UnitType.BUNDLE else None)
+        linked = self._linked_product(product_id, UnitType.BUNDLE)
         if not linked:
             warnings.append('מציות: המוצר שנבחר בהגדרות נמחק או לא נספר בחבילות, ולכן הכמות לא תרד מהמלאי' if product_id
                             else 'מציות: עוד לא נבחר בהגדרות מוצר שנספר בחבילות, ולכן הכמות לא תרד מהמלאי')
@@ -1220,8 +1215,9 @@ class EventCalculationService:
                 for item, quantity, label in self._fixed_rows(event)]
 
     def _fixed_rows(self, event: Event) -> list[tuple[dict, float, str]]:
-        profile, template = self._menu_calculation_profile(event)
-        menu = "tray" if template and template.is_tray_menu else profile
+        category, template = self.menu_row(event)
+        if template and template.is_tray_menu and category["kind"] != "tray":  # approved before trays had a category
+            category = {"key": "tray", "kind": "tray"}
         kosher = (template.kosher_type if template else "") or ""
         names = [ed.dish.name for ed in event.dishes if ed.dish]
         dish_ids = {ed.dish_id for ed in event.dishes}
@@ -1233,12 +1229,13 @@ class EventCalculationService:
             if item.get("menu_ids"):
                 if not template or template.id not in item["menu_ids"]:
                     continue
-            elif item.get("menus") and menu not in item["menus"]:
+            elif item.get("menus") and category["key"] not in item["menus"] and (
+                    "with_dishes" in item or category["kind"] not in item["menus"]):  # approved earlier: by the kind
                 continue
             if item.get("kosher") and kosher not in item["kosher"]:
                 continue
-            words = (item.get("keywords") or "").strip()
-            if (words or item.get("dish_ids")) and not (
+            words = item.get("keywords") or ""  # only in events that were approved before the dishes were chosen
+            if (words or item.get("dish_ids") or item.get("with_dishes")) and not (
                     dish_ids & set(item.get("dish_ids") or []) or any(matches(words, name) for name in names)):
                 continue
             basis, per = item.get("basis") or "event", float(item.get("per") or 1)
@@ -1587,7 +1584,7 @@ class EventCalculationService:
         product_by_name = {p.name: p for p in all_products if not p.is_deleted}
         product_by_id = {p.id: p for p in all_products}
         for row in rows:
-            product = product_by_id.get(row.product_id) if row.product_id else (None if row.source_type == "drink" or row.source_type.startswith("workbook") else product_by_name.get(row.name))
+            product = product_by_id.get(row.product_id) if row.product_id else (None if row.source_type in ("drink", "rolls") or row.source_type.startswith("workbook") else product_by_name.get(row.name))
             if product and row.source_type in CONVERTED_SOURCES:
                 target_unit = product.unit.value if hasattr(product.unit, 'value') else str(product.unit)
                 converted = self.convert(row.quantity, row.unit, target_unit)
