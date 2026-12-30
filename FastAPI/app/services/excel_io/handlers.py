@@ -28,6 +28,7 @@ from app.routers.menus import (DishMappingCreateSchema, DishMappingUpdateSchema,
 from app.routers.serving_templates import ServingTemplateIn
 from app.schemas.calculation import DessertConfigPayload
 from app.schemas.dish import DishCreate, DishIngredientCreate, DishIngredientUpdate, DishUpdate
+from app.services.event_calculation_service import is_tray_dish
 from app.schemas.event import EventCreate, EventDishCreate, EventOwnerCreate, EventTrayCreate, EventTrayUpdate, EventUpdate
 from app.schemas.product import ProductCreate, ProductUpdate
 from app.schemas.tool import ToolCreate, ToolUpdate
@@ -633,7 +634,7 @@ class Handlers:
         link = next((item for item in links if item.category_id == category.id), None)
         if not link:
             self.warnings.append(f"המנה '{row['dish']}' לא רשומה בקטגוריה '{category.name_hebrew}' בתפריט, והיא תתווסף לאירוע הזה בלבד")
-        if menu.is_tray_menu:
+        if menu.is_tray_menu or is_tray_dish(self.db.get(Dish, dish_id)):
             return self._event_tray(service, event, dish_id, category, row)
         same = self.db.query(EventDish).filter(EventDish.event_id == event.id, EventDish.dish_id == dish_id,
                                                EventDish.category_id == category.id, EventDish.is_deleted == False).first()  # noqa: E712

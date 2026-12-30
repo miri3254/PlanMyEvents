@@ -229,4 +229,14 @@ describe('EventDishWizardComponent', () => {
     component.setDessertQuantity(component.calcSummary!.desserts!.options[1], '35');
     expect(save).toHaveBeenCalledWith(7, { enabled: true, selected_ids: [1, 2], quantities: { 2: 35 } });
   });
+
+  it('counts a tray dish by trays only, and says what one tray holds', () => {
+    const step = { trayQuantity: 12 } as any;
+    component.isTrayMenu = false;
+    expect(component.countsTrays({ dish_id: 1, dish_type: 'סלט' } as any)).toBeFalse();
+    expect(component.countsTrays({ dish_id: 1, dish_type: 'מגש אירוח' } as any)).toBeTrue();
+    expect(component.trayInfo({ dish_type: 'מגש אירוח', tray_guests: '12-15' } as any, step)).toBe('מספיק ל-12-15 סועדים');
+    expect(component.trayInfo({ dish_type: 'מגש אירוח', tray_portions: 20 } as any, step)).toBe('20 מנות במגש');
+    expect(component.trayInfo({ dish_type: 'סלט' } as any, step)).toBe('12 מנות במגש');
+  });
 });

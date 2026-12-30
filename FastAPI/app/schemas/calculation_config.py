@@ -33,7 +33,12 @@ class TablesConfig(Strict):
 
 class PortionsConfig(Strict):
     sweet: float = Field(gt=0, le=50)
-    tray: float = Field(ge=0, le=50)  # 0 = not calculated
+
+    @model_validator(mode="before")
+    @classmethod
+    def _without_trays(cls, value):
+        """Settings saved before 2026-12-30 also had portions from trays; trays are typed in the event."""
+        return {key: number for key, number in value.items() if key != "tray"} if isinstance(value, dict) else value
 
 
 class WaiterGroup(Strict):

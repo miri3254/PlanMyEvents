@@ -272,14 +272,12 @@
                       <option value="personal">אישית</option><option value="central">במרכז השולחן</option>
                     </select>
                   </label>
-                  <label class="serving-set-select" *ngIf="isTrayMenu && isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
-                    כמה מגשים<ng-container *ngIf="dish.tray_quantity ?? currentStep.trayQuantity as units"> ({{ units }} יחידות במגש)</ng-container>
+                  <label class="serving-set-select" *ngIf="countsTrays(dish) && isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
+                    כמה מגשים<ng-container *ngIf="trayInfo(dish, currentStep) as info"> ({{ info }})</ng-container>
                     <input type="number" min="0" step="1" [ngModel]="trayCount(dish.dish_id)" (change)="setTrayCount(dish.dish_id, $any($event.target).value)"
                       placeholder="0" [disabled]="!editable || savingDishIds.has(dish.dish_id)">
-                    <button type="button" class="tray-suggestion" *ngIf="suggestedTrays(dish.dish_id) as trays" [disabled]="!editable || savingDishIds.has(dish.dish_id)"
-                      (click)="setTrayCount(dish.dish_id, trays); $event.preventDefault()">לפי הסועדים: {{ trays }}</button>
                   </label>
-                  <label class="serving-set-select" *ngIf="isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
+                  <label class="serving-set-select" *ngIf="(!countsTrays(dish) || typedOrder(dish.dish_id) !== null) && isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
                     כמות להזמנה
                     <input type="number" min="0" step="any" [ngModel]="typedOrder(dish.dish_id)" (change)="setOrder(dish.dish_id, $any($event.target).value)"
                       [placeholder]="orderHint(dish.dish_id)" [disabled]="!editable || !calcSummary || calcSaving">
@@ -341,14 +339,12 @@
                       <option value="personal">אישית</option><option value="central">במרכז השולחן</option>
                     </select>
                   </label>
-                  <label class="serving-set-select" *ngIf="isTrayMenu && isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
-                    כמה מגשים<ng-container *ngIf="dish.tray_quantity ?? currentStep.trayQuantity as units"> ({{ units }} יחידות במגש)</ng-container>
+                  <label class="serving-set-select" *ngIf="countsTrays(dish) && isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
+                    כמה מגשים<ng-container *ngIf="trayInfo(dish, currentStep) as info"> ({{ info }})</ng-container>
                     <input type="number" min="0" step="1" [ngModel]="trayCount(dish.dish_id)" (change)="setTrayCount(dish.dish_id, $any($event.target).value)"
                       placeholder="0" [disabled]="!editable || savingDishIds.has(dish.dish_id)">
-                    <button type="button" class="tray-suggestion" *ngIf="suggestedTrays(dish.dish_id) as trays" [disabled]="!editable || savingDishIds.has(dish.dish_id)"
-                      (click)="setTrayCount(dish.dish_id, trays); $event.preventDefault()">לפי הסועדים: {{ trays }}</button>
                   </label>
-                  <label class="serving-set-select" *ngIf="isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
+                  <label class="serving-set-select" *ngIf="(!countsTrays(dish) || typedOrder(dish.dish_id) !== null) && isDishSelected(currentStep, dish.dish_id)" (click)="$event.stopPropagation()">
                     כמות להזמנה
                     <input type="number" min="0" step="any" [ngModel]="typedOrder(dish.dish_id)" (change)="setOrder(dish.dish_id, $any($event.target).value)"
                       [placeholder]="orderHint(dish.dish_id)" [disabled]="!editable || !calcSummary || calcSaving">

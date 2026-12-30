@@ -113,6 +113,8 @@ class DishCreate(BaseModel):
     serving_description: Optional[str] = None
     waiter_notes: Optional[str] = None
     dish_type: Optional[str] = None
+    tray_guests: Optional[str] = Field(None, max_length=30)
+    tray_portions: Optional[int] = Field(None, ge=1)
     is_active: bool = True
     ingredients: Optional[List["DishIngredientCreate"]] = []
     serving_dishes: Optional[List["ServingDishCreate"]] = []
@@ -142,6 +144,8 @@ class DishUpdate(BaseModel):
     serving_description: Optional[str] = None
     waiter_notes: Optional[str] = None
     dish_type: Optional[str] = None
+    tray_guests: Optional[str] = Field(None, max_length=30)
+    tray_portions: Optional[int] = Field(None, ge=1)
     is_active: Optional[bool] = None
     # When sent, replaces the whole recipe. Omit to keep the current ingredients.
     ingredients: Optional[List[DishIngredientCreate]] = None
@@ -176,6 +180,8 @@ class DishResponse(BaseModel):
     serving_description: Optional[str] = None
     waiter_notes: Optional[str] = None
     dish_type: Optional[str] = None
+    tray_guests: Optional[str] = Field(None, max_length=30)
+    tray_portions: Optional[int] = Field(None, ge=1)
     is_active: bool = True
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -266,6 +272,8 @@ class DishResponse(BaseModel):
             serving_description=dish.serving_description,
             waiter_notes=dish.waiter_notes,
             dish_type=dish.dish_type,
+            tray_guests=dish.tray_guests,
+            tray_portions=dish.tray_portions,
             is_active=dish.is_active,
             created_at=dish.created_at,
             updated_at=dish.updated_at,
