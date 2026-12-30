@@ -1,14 +1,15 @@
-import { Component, OnDestroy, OnInit, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, ViewChild, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Observable, Subject, firstValueFrom, from } from 'rxjs';
+import { Observable, Subject, firstValueFrom, from, of } from 'rxjs';
 import { take, takeUntil } from 'rxjs/operators';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { SelectModule } from 'primeng/select';
 import { ToastModule } from 'primeng/toast';
-import { MessageService } from 'primeng/api';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { ConfirmationService, MessageService } from 'primeng/api';
 import { TooltipModule } from 'primeng/tooltip';
 import { ThemeService, Theme } from '../../core/services/theme.service';
 import { UnitConversionService, UnitConversionCreate } from '../../core/services/unit-conversion.service';
@@ -23,10 +24,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CalculationSettingsComponent, CalculationTab, CALCULATION_TABS } from '../../shared/calculation-settings/calculation-settings.component';
 import { DessertSettingsComponent } from '../../shared/dessert-settings/dessert-settings.component';
 import { ExcelSettingsComponent } from '../../shared/excel-import/excel-settings.component';
-import { ServingTemplatesComponent } from '../../shared/serving-templates/serving-templates.component';
-import { TableSettingsEditorComponent } from '../../shared/table-settings/table-settings-editor.component';
 
-type OtherSection = 'desserts' | 'kits' | 'table-setting' | 'dish-types' | 'units' | 'waiter' | 'delivery' | 'excel';
+type OtherSection = 'desserts' | 'units' | 'waiter' | 'delivery' | 'excel';
 type SettingsSectionKey = CalculationTab | OtherSection;
 type TextGroup = 'driver' | 'waiter';
 interface SettingsSection {
@@ -47,13 +46,14 @@ interface SettingsGroup { label: string; sections: SettingsSection[]; }
     InputNumberModule,
     SelectModule,
     ToastModule,
+    ConfirmDialogModule,
     TooltipModule,
     InstructionTextComponent, RouterLink, DessertSettingsComponent, CalculationSettingsComponent,
-    ExcelSettingsComponent, ServingTemplatesComponent, TableSettingsEditorComponent
+    ExcelSettingsComponent
   ],
   templateUrl: './settings.html',
   styleUrls: ['./settings.scss'],
-  providers: [MessageService],
+  providers: [MessageService, ConfirmationService],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class SettingsComponent implements OnInit, OnDestroy {
@@ -79,14 +79,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
         topics: ['עיגול למעלה או למטה', 'עיגול לחמניות, מפות, מציות ומלצרים', 'עיגול מנות, בשר ותוספות'] },
       { key: 'prices', label: 'מחירים ועמלות', icon: 'pi pi-credit-card', hint: 'תוספת עריכה בתשלום ועמלת אשראי',
         topics: ['תוספת עריכה במגשים', 'עריכה מלאה בשולחן מתוק', 'עמלת אשראי', 'מע"מ', 'תשלומים'] },
-    ] },
-    { label: 'כלים', sections: [
-      { key: 'table-setting', label: 'עריכת שולחן לסועד', icon: 'pi pi-clone', hint: 'סט הכלים של כל סועד, ואיזה סט יוצא בכל קטגוריה',
-        topics: ['סט עריכה', 'ברירת מחדל לשולחן מתוק ולשבת', 'כלים אמיתיים וחד פעמי', 'ספייר למגשים'] },
-      { key: 'kits', label: 'ערכות הגשה', icon: 'pi pi-th-large', hint: 'הכלים שבהם מגישים את המנות',
-        topics: ['כלי הגשה למנה', 'הגשה מרכזית והגשה אישית'] },
-      { key: 'dish-types', label: 'סוגי מנות', icon: 'pi pi-sliders-h', hint: 'רשימת סוגי המנות, וערכת ההגשה שכל סוג מקבל',
-        topics: ['רשימת סוגי המנות', 'ערכה לכל סוג מנה'] },
     ] },
     { label: 'אירועים ומלאי', sections: [
       { key: 'events', label: 'אירועים', icon: 'pi pi-calendar', hint: 'סוגי השמחות ואזהרות',
@@ -119,7 +111,10 @@ export class SettingsComponent implements OnInit, OnDestroy {
   unsavedTabs: CalculationTab[] = [];
   search = '';
   /** Links from other screens, and names from before the page was split (2026-12-28). */
-  private readonly oldNames: Record<string, SettingsSectionKey> = { calculations: 'waiters', tools: 'kits' };
+  private readonly oldNames: Record<string, SettingsSectionKey> = { calculations: 'waiters' };
+  /** Subjects that are only in the Tools page since 2026-12-30; an old link opens the tab there. */
+  private readonly movedToTools: Record<string, string> = {
+    tools: 'templates', kits: 'templates', 'table-setting': 'table-setting', 'dish-types': 'defaults' };
 
   /** The menu: everything, or what fits the search with the topics that fit. */
   visibleGroups: { label: string; sections: { section: SettingsSection; found: string[] }[] }[] = [];
@@ -137,6 +132,42 @@ export class SettingsComponent implements OnInit, OnDestroy {
   setUnsaved(tabs: CalculationTab[]): void {
     this.unsavedTabs = tabs;
     this.cdr.markForCheck();
+  }
+
+  @ViewChild(DessertSettingsComponent) desserts?: DessertSettingsComponent;
+
+  /** The subjects with changes that wait for a save button. */
+  unsavedSubjects(): string[] {
+    const keys = new Set<SettingsSectionKey>(this.unsavedTabs);
+    if (this.desserts?.dirty) keys.add('desserts');
+    if (this.stockTimingChanged) keys.add('stock');
+    if (this.driverTextSections['waiter'].some(text => this.isDriverTextDirty(text))) keys.add('waiter');
+    if (this.driverTextSections['driver'].some(text => this.isDriverTextDirty(text))) keys.add('delivery');
+    return this.sections.filter(section => keys.has(section.key)).map(section => section.label);
+  }
+
+  /** Moving to another page: asks before throwing away unsaved changes; answers true at once when there are none. */
+  confirmLeave(): Observable<boolean> {
+    const subjects = this.unsavedSubjects();
+    if (!subjects.length) return of(true);
+    return new Observable<boolean>(observer => {
+      const answer = (leave: boolean) => { observer.next(leave); observer.complete(); };
+      this.confirmationService.confirm({
+        header: 'שינויים שלא נשמרו',
+        message: `יש שינויים שלא נשמרו: ${subjects.join(' · ')}. לצאת בלי לשמור?`,
+        icon: 'pi pi-exclamation-triangle',
+        acceptLabel: 'יציאה בלי שמירה',
+        rejectLabel: 'חזרה להגדרות',
+        accept: () => answer(true),
+        reject: () => answer(false),
+      });
+    });
+  }
+
+  /** Refresh or closing the browser tab: the browser shows its own question. */
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.unsavedSubjects().length) event.preventDefault();
   }
 
   isDarkMode = false;
@@ -170,7 +201,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef,
     private saveCheckService: ApiSaveCheckService,
     private route: ActivatedRoute,
-    private router: Router
+    private router: Router,
+    private confirmationService: ConfirmationService
   ) {
     this.isDarkMode = this.themeService.getCurrentTheme() === 'dark';
   }
@@ -395,6 +427,11 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.filterSections();
     // The event screen links to /settings#desserts
     this.route.fragment.pipe(takeUntil(this.destroy$)).subscribe(fragment => {
+      const toolsTab = this.movedToTools[fragment || ''];
+      if (toolsTab) {
+        this.router.navigate(['/tools'], { queryParams: { tab: toolsTab }, replaceUrl: true });
+        return;
+      }
       const found = this.sections.find(s => s.key === (this.oldNames[fragment || ''] || fragment));
       if (found || !fragment) this.show(found?.key || this.section);
     });
@@ -413,8 +450,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
       hint: 'מודפסים בדף החזור, והמוביל מסמן מה חזר.' },
     { key: 'product_categories', group: 'stock', title: 'קטגוריות מוצרים', item: 'קטגוריה',
       hint: 'רשימת הקניות מחולקת לפי הקטגוריות, בסדר שמופיע כאן. שינוי שם משנה אותו גם במוצרים. קטגוריה שיש בה מוצרים לא נמחקת.' },
-    { key: 'dish_types', group: 'dish-types', title: 'רשימת סוגי המנות', item: 'סוג מנה',
-      hint: 'הסוגים שבוחרים בכרטיס המנה. שינוי שם משנה אותו גם במנות. סוג שיש בו מנות לא נמחק.' },
     { key: 'event_summary_questions', group: 'waiter', title: 'שאלות בדף סיכום האירוע', item: 'שאלה',
       hint: 'השאלות שעונים עליהן אחרי האירוע, עם שורה לכתיבת התשובה.' },
   ];
@@ -456,16 +491,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
   }
 
   driverTexts: Record<string, string[]> = {};
-  /** The kits by dish type are read again after the list of types changes. */
-  dishTypeDefaultsShown = true;
-
-  private linesChanged(key: string): void {
-    if (key !== 'dish_types') return;
-    this.dishTypeDefaultsShown = false;
-    this.cdr.markForCheck();
-    setTimeout(() => { this.dishTypeDefaultsShown = true; this.cdr.markForCheck(); });
-  }
-
   newDriverLine: Record<string, string> = {};
 
   private applyDriverTexts(data: Record<string, string[] | undefined>): void {
@@ -484,7 +509,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     const value = (this.newDriverLine[key] || '').trim();
     if (!value) return;
     this.changeList(() => this.apiLookupService.addLookupValue(key, value)).subscribe({
-      next: () => { this.newDriverLine[key] = ''; this.reloadDriverTexts(); this.linesChanged(key); },
+      next: () => { this.newDriverLine[key] = ''; this.reloadDriverTexts(); },
       error: () => this.notify('error', 'שגיאה', 'לא ניתן להוסיף (אולי השורה כבר קיימת).')
     });
   }
@@ -493,7 +518,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     const value = (this.driverTexts[key]?.[index] || '').trim();
     if (!value) { this.reloadDriverTexts(); return; }
     this.changeList(() => this.apiLookupService.updateLookupValue(key, index, value)).subscribe({
-      next: () => { this.notify('success', 'נשמר', 'השורה עודכנה.'); this.linesChanged(key); },
+      next: () => { this.notify('success', 'נשמר', 'השורה עודכנה.'); },
       error: err => { this.notify('error', 'לא עודכן', this.reason(err)); this.reloadDriverTexts(); }
     });
   }
@@ -504,7 +529,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   deleteDriverLine(key: string, index: number): void {
     this.changeList(() => this.apiLookupService.deleteLookupValue(key, index)).subscribe({
-      next: () => { this.reloadDriverTexts(); this.linesChanged(key); },
+      next: () => { this.reloadDriverTexts(); },
       error: err => this.notify('error', 'לא נמחק', this.reason(err))
     });
   }

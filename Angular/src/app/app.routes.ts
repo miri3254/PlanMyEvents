@@ -49,6 +49,8 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./components/settings/settings')
         .then(m => m.SettingsComponent),
+    // Changes that wait for a save button: ask before moving to another page
+    canDeactivate: [(component: { confirmLeave(): Observable<boolean> }) => component.confirmLeave()],
     title: 'הגדרות - PlanMyEvents'
   },
   {

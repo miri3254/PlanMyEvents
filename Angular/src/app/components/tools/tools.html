@@ -161,7 +161,10 @@
 
   <div class="tools-tab-panel" *ngIf="activeTab === 'templates'"><app-serving-templates section="templates"></app-serving-templates></div>
   <div class="tools-tab-panel" *ngIf="activeTab === 'table-setting'"><app-table-settings-editor></app-table-settings-editor></div>
-  <div class="tools-tab-panel" *ngIf="activeTab === 'defaults'"><app-serving-templates section="defaults"></app-serving-templates></div>
+  <div class="tools-tab-panel" *ngIf="activeTab === 'defaults'">
+    <app-dish-types-list (changed)="reloadDishTypeKits()"></app-dish-types-list>
+    <app-serving-templates *ngIf="dishTypeKitsShown" section="defaults"></app-serving-templates>
+  </div>
 
   <!-- תצוגת טבלה -->
     <ng-container *ngIf="activeTab === 'inventory'">

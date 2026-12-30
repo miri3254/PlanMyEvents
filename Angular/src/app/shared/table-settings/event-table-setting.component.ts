@@ -30,7 +30,7 @@ import { TableSettingRowsComponent, rowsToSave, setSummary } from './table-setti
         <p-select [options]="options" optionLabel="label" optionValue="value" [ngModel]="chosen" (ngModelChange)="choose($event)"
           [disabled]="busy" appendTo="body" styleClass="ets-select" ariaLabel="הסט של האירוע"></p-select>
         <p-button label="שינוי הכלים רק לאירוע הזה" icon="pi pi-pencil" size="small" [outlined]="true" [disabled]="busy" (onClick)="edit()"></p-button>
-        <a routerLink="/settings" fragment="table-setting">הסטים בהגדרות</a>
+        <a routerLink="/tools" [queryParams]="{ tab: 'table-setting' }">כל הסטים במסך הכלים</a>
       </div>
     </ng-container>
     <ng-template #editing>

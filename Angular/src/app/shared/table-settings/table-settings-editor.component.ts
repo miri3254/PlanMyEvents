@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, Input, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -19,7 +19,7 @@ import { TableSettingRowsComponent, rowsToSave } from './table-setting-rows.comp
 interface GroupView { key: TableSettingGroup; title: string; hint: string; icon: string }
 
 /**
- * Settings / Tools → "עריכת שולחן לסועד" (user 2026-12-27): the tools of every guest, regardless of the
+ * Tools → "עריכת שולחן לסועד" (user 2026-12-27): the tools of every guest, regardless of the
  * dishes. One default set for disposable, one for real dishware, and one of spare disposables for tray
  * menus. More kinds can be added to each group; a menu uses the default until another kind is chosen in it.
  */
@@ -136,14 +136,6 @@ export class TableSettingsEditorComponent implements OnInit, OnDestroy {
     private readonly messages: MessageService,
     private readonly cdr: ChangeDetectorRef,
   ) {}
-
-  /** Settings keeps a subject that was opened, so rows added in another subject are read when coming back. */
-  @Input() set visible(visible: boolean) {
-    if (visible && this.loaded) this.calculations.load().pipe(takeUntil(this.destroy$)).subscribe({
-      next: ({ config }) => { this.setRows(config.menu_rows); this.cdr.markForCheck(); },
-      error: () => this.messages.add({ severity: 'warn', summary: 'סוגי התפריטים לא התעדכנו' }),
-    });
-  }
 
   ngOnInit(): void {
     forkJoin({ kinds: this.api.list(), tools: this.toolService.getAllTools(), calculations: this.calculations.load() })

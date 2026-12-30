@@ -378,7 +378,7 @@
       <section class="table-setting">
         <h3>כלים לסועד</h3>
         <p class="field-help">{{ isTrayForm ? 'בתפריט מגשים לא עורכים שולחן ללקוח. יוצא איתו רק חד פעמי ספייר, לפי מספר הסועדים.' : 'מה עורכים לכל מקום, לפי סוג הכלים שנבחר באירוע.' }}
-          באירוע עצמו אפשר לשנות רק לאותו אירוע. <a routerLink="/settings" fragment="table-setting">כל הסטים בהגדרות</a></p>
+          באירוע עצמו אפשר לשנות רק לאותו אירוע. <a routerLink="/tools" [queryParams]="{ tab: 'table-setting' }">כל הסטים במסך הכלים</a></p>
         <ng-container *ngIf="!isTrayForm; else traySetting">
           <ng-container *ngTemplateOutlet="settingChoice; context: { group: 'disposable', label: 'באירוע חד פעמי' }"></ng-container>
           <ng-container *ngTemplateOutlet="settingChoice; context: { group: 'real', label: 'באירוע עם כלים אמיתיים' }"></ng-container>

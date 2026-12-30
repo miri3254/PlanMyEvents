@@ -71,11 +71,11 @@ describe('TableSettingsEditorComponent', () => {
     expect(component.defaultOf('disposable', original[2] as any)).toBeUndefined();
   });
 
-  it('shows a row that was added in another subject, and forgets a deleted one', () => {
+  it('shows a category that was added in Settings, and forgets a deleted one', () => {
     component.kinds.push(kind(4, 'disposable', { is_default: false, default_profiles: ['shabbat', 'row_old'] }) as any);
     const holiday = row('row_1', 'חג', 'shabbat');
     calculations.load.and.returnValue(of({ config: { menu_rows: [...original, holiday] } }));
-    component.visible = true;
+    component.ngOnInit();
     fixture.detectChanges();
     const labels = [...fixture.nativeElement.querySelectorAll('.ts-defaults')].map((box: any) =>
       [...box.querySelectorAll('label span')].map((span: any) => span.textContent));

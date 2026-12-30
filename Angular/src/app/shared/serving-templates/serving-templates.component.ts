@@ -160,7 +160,7 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
     private readonly cdr: ChangeDetectorRef,
   ) {}
 
-  /** The Settings page is OnPush: async results must mark this view (and its parents) for check. */
+  /** A parent may be OnPush: async results must mark this view (and its parents) for check. */
   private refresh(): void {
     this.cdr.markForCheck();
   }
@@ -180,7 +180,12 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.autosaveTimers.forEach(timer => clearTimeout(timer));
+    // Moving to another tab or page still saves what was typed in the last moment.
+    this.autosaveTimers.forEach((timer, t) => {
+      clearTimeout(timer);
+      if (this.isValid(t) && (t.id || this.saving !== t)) this.api.save(this.toSave(t)).subscribe({
+        error: () => this.messages.add({ severity: 'error', summary: 'הערכה לא נשמרה' }) });
+    });
     clearTimeout(this.savedTimer);
     this.destroy$.next();
     this.destroy$.complete();
@@ -291,12 +296,15 @@ export class ServingTemplatesComponent implements OnInit, OnDestroy {
     if (this.isValid(t)) this.saveTemplate(t);
   }
 
+  private toSave(t: ServingTemplate): ServingTemplate {
+    return { ...t, items: t.items.filter(i => i.tool_id).map(i => ({
+      tool_id: i.tool_id, dishware_type: i.dishware_type, quantity: i.quantity ?? 1, quantity_basis: i.quantity_basis })) };
+  }
+
   saveTemplate(t: ServingTemplate): void {
-    const items = t.items.filter(i => i.tool_id).map(i => ({
-      tool_id: i.tool_id, dishware_type: i.dishware_type, quantity: i.quantity ?? 1, quantity_basis: i.quantity_basis }));
     if (!this.isValid(t)) return;
     this.saving = t;
-    this.api.save({ ...t, items }).pipe(takeUntil(this.destroy$)).subscribe({
+    this.api.save(this.toSave(t)).pipe(takeUntil(this.destroy$)).subscribe({
       next: saved => {
         // Keep the object being edited (its inputs stay bound); take the server's id and usage.
         const key = this.key(t);
