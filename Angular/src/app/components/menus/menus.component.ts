@@ -150,6 +150,8 @@ export class MenusComponent implements OnInit, OnDestroy {
     trayCost: null as number | null,
     unitsPerGuest: null as number | null
   };
+  /** An amount that was typed before the menu moved to another category still counts, so it stays on the screen. */
+  categoryHasUnits = false;
 
   private readonly destroy$ = new Subject<void>();
 
@@ -599,6 +601,11 @@ export class MenusComponent implements OnInit, OnDestroy {
     ].filter(Boolean).join(' · ');
   }
 
+  /** Units for every guest suit a regular or Shabbat menu. A sweet table has an amount for each dish, and trays are ordered by the tray. */
+  get countsPerGuest(): boolean {
+    return !!this.selectedMenu && !this.isSweetMenu && !this.selectedMenu.is_tray_menu;
+  }
+
   get isSweetMenu(): boolean {
     return this.selectedMenu?.calculation_kind === 'sweet' && !this.selectedMenu.is_tray_menu;
   }
@@ -960,6 +967,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       trayCost: null,
       unitsPerGuest: null
     };
+    this.categoryHasUnits = false;
     this.categoryFormVisible = true;
   }
 
@@ -975,6 +983,7 @@ export class MenusComponent implements OnInit, OnDestroy {
       trayCost: category.tray_cost ?? null,
       unitsPerGuest: category.units_per_guest ?? null
     };
+    this.categoryHasUnits = category.units_per_guest != null;
     this.categoryFormVisible = true;
   }
 
