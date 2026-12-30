@@ -278,18 +278,6 @@ class CalculationConfigService:
         self.db.flush()
         return self.get()
 
-    def repoint_tool(self, source_id: int, target_id: int) -> int:
-        """Two tools became one (tool_service.merge_into): the fixed items follow."""
-        row = self._row()
-        items = deepcopy((row.payload or {}).get("fixed_items") or []) if row else []
-        linked = [item for item in items if item.get("tool_id") == source_id]
-        for item in linked:
-            item["tool_id"] = target_id
-        if linked:
-            row.payload = {**row.payload, "fixed_items": items}
-            self.db.flush()
-        return len(linked)
-
     def reset(self) -> dict:
         """The original numbers."""
         self.db.query(CalculationConfig).delete()

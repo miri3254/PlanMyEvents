@@ -1374,6 +1374,8 @@ class EventCalculationService:
                         result.append(self._tool_req("serving", sd.name or (tool.name if tool else "כלי הגשה"), sd.quantity * ed.quantity, "יחידות", "כלי הגשה ישן * כמות מנה", sd.tool_id, self._tool_is_reusable(tool)))
                 continue
             for item in self.serving_set_items(serving_set):
+                if item.quantity is not None and item.quantity <= 0:
+                    continue  # 0 = this tool does not go out
                 basis = self._effective_basis(item.quantity_basis, serving_set.serving_mode)
                 qty = self._quantity_by_basis(item.quantity, basis, event, ed.quantity, settings)
                 tool = item.tool or (self.db.query(Tool).filter(Tool.id == item.tool_id).first() if item.tool_id else None)
