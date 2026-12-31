@@ -254,8 +254,12 @@ const data = path.join(userData, 'data', 'planmyevents.db');
   const saved = await guests.inputValue();
   await guests.fill(String(Number(saved) + 1));
   const products = page.locator('a[href="/products"], a[routerlink="/products"]').first();
+  const toProducts = async () => { // in a narrow window the links are behind the menu button
+    if (!await products.isVisible()) await page.locator('.menu-toggle').click();
+    await products.click();
+  };
   const question = page.locator('.p-confirmdialog').filter({ hasText: 'שינויים שלא נשמרו' });
-  await products.click();
+  await toProducts();
   await question.waitFor({ timeout: 10_000 });
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(shots, 'settings-unsaved.png') });
@@ -263,7 +267,7 @@ const data = path.join(userData, 'data', 'planmyevents.db');
   await question.waitFor({ state: 'hidden', timeout: 10_000 });
   assert.equal(new URL(page.url()).pathname, '/settings');
   assert.equal(await guests.inputValue(), String(Number(saved) + 1), 'the change was lost');
-  await products.click();
+  await toProducts();
   await question.locator('.p-confirmdialog-accept-button').click();
   await page.waitForURL('**/products', { timeout: 10_000 });
 
